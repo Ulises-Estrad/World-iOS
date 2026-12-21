@@ -115,10 +115,10 @@ index 6f3a2e7..ff7ea1c 100644
 +    target_include_directories(UnleashedRecomp PRIVATE "${CMAKE_SOURCE_DIR}/thirdparty/DirectXMath/Inc")
 +endif()
 diff --git a/UnleashedRecomp/app.cpp b/UnleashedRecomp/app.cpp
-index b298ebc..d02e73d 100644
+index b298ebc..5b38f60 100644
 --- a/UnleashedRecomp/app.cpp
 +++ b/UnleashedRecomp/app.cpp
-@@ -7,10 +7,105 @@
+@@ -7,10 +7,108 @@
  #include <patches/audio_patches.h>
  #include <patches/inspire_patches.h>
  #include <ui/game_window.h>
@@ -129,6 +129,9 @@ index b298ebc..d02e73d 100644
  #include <user/registry.h>
  
 +#include "tbridge.h"
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++#include <patches/day_checkpoint.h>
++#endif
 +
 +// The shield's player has a separate automatic flight path and timed health drain.
 +// Hold its UpdateParallel and context only. Rendering, the scene clock, particles,
@@ -224,7 +227,7 @@ index b298ebc..d02e73d 100644
  void App::Restart(std::vector<std::string> restartArgs)
  {
      os::process::StartProcess(os::process::GetExecutablePath(), restartArgs, os::process::GetWorkingDirectory());
-@@ -28,10 +123,15 @@ void App::Exit()
+@@ -28,10 +126,15 @@ void App::Exit()
      std::_Exit(0);
  }
  
@@ -240,7 +243,7 @@ index b298ebc..d02e73d 100644
      App::s_isInit = true;
      App::s_isMissingDLC = !Installer::checkAllDLC(GetGamePath());
      App::s_language = Config::Language;
-@@ -44,11 +144,58 @@ PPC_FUNC(sub_824EB490)
+@@ -44,11 +147,58 @@ PPC_FUNC(sub_824EB490)
  
  static std::thread::id g_mainThreadId = std::this_thread::get_id();
  
@@ -299,17 +302,24 @@ index b298ebc..d02e73d 100644
  
      // Correct small delta time errors.
      if (Config::FPS >= FPS_MIN && Config::FPS < FPS_MAX)
-@@ -73,6 +220,9 @@ PPC_FUNC(sub_822C1130)
+@@ -73,6 +223,16 @@ PPC_FUNC(sub_822C1130)
          GameWindow::Update();
      }
  
 +    if (g_isGameThread)
++    {
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++        if (DayCheckpoint::pendingMarker)
++            if (auto doc = SWA::CGameDocument::GetInstance(); doc && doc->m_pMember)
++                DayCheckpoint::settleMarker(*doc->m_pMember.operator->());
++#endif
 +        CheckTitan();
++    }
 +
      AudioPatches::Update(App::s_deltaTime);
      InspirePatches::Update();
  
-@@ -92,6 +242,43 @@ PPC_FUNC(sub_822C1130)
+@@ -92,6 +252,43 @@ PPC_FUNC(sub_822C1130)
      if (Config::EnableStageCollisionDebugView)
          *SWA::SGlobals::ms_IsCollisionRender = true;
  
@@ -443,7 +453,7 @@ index d104e81..5807ffa 100644
  }
 +
 diff --git a/UnleashedRecomp/gpu/video.cpp b/UnleashedRecomp/gpu/video.cpp
-index 0205276..7031631 100644
+index 0205276..53bc2b6 100644
 --- a/UnleashedRecomp/gpu/video.cpp
 +++ b/UnleashedRecomp/gpu/video.cpp
 @@ -33,6 +33,17 @@
@@ -554,7 +564,18 @@ index 0205276..7031631 100644
          } addPipeline;
  
          struct
-@@ -1599,6 +1665,11 @@ static void CheckSwapChain()
+@@ -1422,8 +1488,10 @@ static void CreateImGuiBackend()
+ #endif
+ 
+     InitImGuiUtils();
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+     AchievementMenu::Init();
+     AchievementOverlay::Init();
++#endif
+     ButtonGuide::Init();
+     MessageWindow::Init();
+     OptionsMenu::Init();
+@@ -1599,6 +1667,11 @@ static void CheckSwapChain()
      g_backBuffer->height = Video::s_viewportHeight;
  }
  
@@ -566,7 +587,7 @@ index 0205276..7031631 100644
  static void BeginCommandList()
  {
      g_renderTarget = g_backBuffer;
-@@ -1615,6 +1686,9 @@ static void BeginCommandList()
+@@ -1615,6 +1688,9 @@ static void BeginCommandList()
  
          bool usingIntermediaryTexture = (width != g_swapChain->getWidth()) || (height != g_swapChain->getHeight()) ||
              Config::XboxColorCorrection || (abs(Config::Brightness - 0.5f) > 0.001f);
@@ -576,7 +597,7 @@ index 0205276..7031631 100644
  
          if (usingIntermediaryTexture)
          {
-@@ -1848,6 +1922,13 @@ bool Video::CreateHostDevice(const char *sdlVideoDriver, bool graphicsApiRetry)
+@@ -1848,6 +1924,13 @@ bool Video::CreateHostDevice(const char *sdlVideoDriver, bool graphicsApiRetry)
          return false;
      }
  
@@ -590,7 +611,23 @@ index 0205276..7031631 100644
  #ifdef UNLEASHED_RECOMP_D3D12
      if (graphicsApiRetry)
      {
-@@ -2216,9 +2297,11 @@ static void DestructResource(GuestResource* resource)
+@@ -2156,6 +2239,7 @@ void Video::WaitForGPU()
+ 
+ static uint32_t CreateDevice(uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, be<uint32_t>* a6)
+ {
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+     g_xdbfTextureCache = std::unordered_map<uint16_t, GuestTexture *>();
+ 
+     for (auto &achievement : g_xdbfWrapper.GetAchievements(XDBF_LANGUAGE_ENGLISH))
+@@ -2168,6 +2252,7 @@ static uint32_t CreateDevice(uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4,
+             LoadTexture((uint8_t *)achievement.pImageBuffer, achievement.ImageBufferSize).release();
+     }
+ 
++#endif
+     // Move backbuffer to guest memory.
+     assert(!g_memory.IsInMemoryRange(g_backBuffer) && g_backBufferHolder != nullptr);
+     g_backBuffer = g_userHeap.AllocPhysical<GuestSurface>(std::move(*g_backBufferHolder));
+@@ -2216,9 +2301,11 @@ static void DestructResource(GuestResource* resource)
      g_renderQueue.enqueue(cmd);
  }
  
@@ -602,7 +639,7 @@ index 0205276..7031631 100644
      g_tempResources[g_frame].push_back(args.resource);
  }
  
-@@ -2613,6 +2696,7 @@ static void DrawFPS()
+@@ -2613,6 +2700,7 @@ static void DrawFPS()
      drawList->AddText(font, fontSize, textPos, IM_COL32_WHITE, fmt.c_str());
  }
  
@@ -610,7 +647,21 @@ index 0205276..7031631 100644
  static void DrawImGui()
  {
      ImGui_ImplSDL2_NewFrame();
-@@ -2681,6 +2765,7 @@ static void DrawImGui()
+@@ -2668,9 +2756,13 @@ static void DrawImGui()
+     ImGui::End();
+ #endif
+ 
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+     AchievementMenu::Draw();
++#endif
+     OptionsMenu::Draw();
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+     AchievementOverlay::Draw();
++#endif
+     InstallerWizard::Draw();
+     MessageWindow::Draw();
+     ButtonGuide::Draw();
+@@ -2681,6 +2773,7 @@ static void DrawImGui()
  
      DrawFPS();
      DrawProfiler();
@@ -618,7 +669,7 @@ index 0205276..7031631 100644
      ImGui::Render();
  
      auto drawData = ImGui::GetDrawData();
-@@ -2699,6 +2784,7 @@ static void ProcDrawImGui(const RenderCommand& cmd)
+@@ -2699,6 +2792,7 @@ static void ProcDrawImGui(const RenderCommand& cmd)
      // Make sure the backbuffer is the current target.
      AddBarrier(g_backBuffer, RenderTextureLayout::COLOR_WRITE);
      FlushBarriers();
@@ -626,7 +677,7 @@ index 0205276..7031631 100644
      SetFramebuffer(g_backBuffer, nullptr, false);
  
      auto& commandList = g_commandLists[g_frame];
-@@ -2849,19 +2935,13 @@ static bool g_pendingWaitOnSwapChain = true;
+@@ -2849,19 +2943,13 @@ static bool g_pendingWaitOnSwapChain = true;
  
  void Video::HandleApplicationBackgroundState(bool isBackgrounded)
  {
@@ -653,7 +704,7 @@ index 0205276..7031631 100644
  }
  
  void Video::WaitOnSwapChain()
-@@ -2882,8 +2962,141 @@ void Video::WaitOnSwapChain()
+@@ -2882,8 +2970,141 @@ void Video::WaitOnSwapChain()
  static bool g_shouldPrecompilePipelines;
  static std::atomic<bool> g_executedCommandList;
  
@@ -795,7 +846,7 @@ index 0205276..7031631 100644
      g_readyForCommands = false;
  
      RenderCommand cmd;
-@@ -2905,6 +3118,27 @@ void Video::Present()
+@@ -2905,6 +3126,27 @@ void Video::Present()
      g_executedCommandList.wait(false);
      g_executedCommandList = false;
  
@@ -823,7 +874,7 @@ index 0205276..7031631 100644
      if (g_swapChainValid)
      {
          if (g_pendingWaitOnSwapChain)
-@@ -2914,7 +3148,11 @@ void Video::Present()
+@@ -2914,7 +3156,11 @@ void Video::Present()
              g_presentWaitProfiler.End();
          }
  
@@ -835,7 +886,7 @@ index 0205276..7031631 100644
          g_swapChainValid = g_swapChain->present(g_backBufferIndex, signalSemaphores, std::size(signalSemaphores));
      }
  
-@@ -2947,30 +3185,136 @@ void Video::Present()
+@@ -2947,30 +3193,136 @@ void Video::Present()
      cmd.type = RenderCommandType::BeginCommandList;
      g_renderQueue.enqueue(cmd);
  
@@ -844,15 +895,15 @@ index 0205276..7031631 100644
 -        using namespace std::chrono_literals;
 -
 -        static std::chrono::steady_clock::time_point s_next;
-+    if (!pacePresentation && !paceDragoon)
-+        LimitFrameRate(false);
- 
+-
 -        auto now = std::chrono::steady_clock::now();
 -
 -        if (now < s_next)
 -        {
 -            std::this_thread::sleep_for(std::chrono::floor<std::chrono::milliseconds>(s_next - now - 2ms));
--
++    if (!pacePresentation && !paceDragoon)
++        LimitFrameRate(false);
+ 
 -            while ((now = std::chrono::steady_clock::now()) < s_next)
 -                std::this_thread::yield();
 +    g_presentProfiler.Reset();
@@ -992,7 +1043,7 @@ index 0205276..7031631 100644
  }
  
  void Video::StartPipelinePrecompilation()
-@@ -3092,12 +3436,17 @@ static void ProcExecuteCommandList(const RenderCommand& cmd)
+@@ -3092,12 +3444,17 @@ static void ProcExecuteCommandList(const RenderCommand& cmd)
  
      g_executedCommandList = true;
      g_executedCommandList.notify_one();
@@ -1010,7 +1061,7 @@ index 0205276..7031631 100644
  }
  
  static GuestSurface* GetBackBuffer()
-@@ -3356,8 +3705,11 @@ static void StretchRect(GuestDevice* device, uint32_t flags, uint32_t, GuestText
+@@ -3356,8 +3713,11 @@ static void StretchRect(GuestDevice* device, uint32_t flags, uint32_t, GuestText
  static void SetTextureInRenderThread(uint32_t index, GuestTexture* texture);
  static void SetSurface(uint32_t index, GuestSurface* surface);
  
@@ -1022,7 +1073,7 @@ index 0205276..7031631 100644
      const auto& args = cmd.stretchRect;
  
      const bool isDepthStencil = (args.flags & 0x4) != 0;
-@@ -3428,6 +3780,8 @@ static void SetRenderTarget(GuestDevice* device, uint32_t index, GuestSurface* r
+@@ -3428,6 +3788,8 @@ static void SetRenderTarget(GuestDevice* device, uint32_t index, GuestSurface* r
  static void ProcSetRenderTarget(const RenderCommand& cmd)
  {
      const auto& args = cmd.setRenderTarget;
@@ -1031,7 +1082,7 @@ index 0205276..7031631 100644
  
      SetDirtyValue(g_dirtyStates.renderTargetAndDepthStencil, g_renderTarget, args.renderTarget);
      SetDirtyValue(g_dirtyStates.pipelineState, g_pipelineState.renderTargetFormat, args.renderTarget != nullptr ? args.renderTarget->format : RenderFormat::UNKNOWN);
-@@ -3450,6 +3804,8 @@ static void SetDepthStencilSurface(GuestDevice* device, GuestSurface* depthStenc
+@@ -3450,6 +3812,8 @@ static void SetDepthStencilSurface(GuestDevice* device, GuestSurface* depthStenc
  static void ProcSetDepthStencilSurface(const RenderCommand& cmd)
  {
      const auto& args = cmd.setDepthStencilSurface;
@@ -1040,7 +1091,7 @@ index 0205276..7031631 100644
  
      SetDirtyValue(g_dirtyStates.renderTargetAndDepthStencil, g_depthStencil, args.depthStencil);
      SetDirtyValue(g_dirtyStates.pipelineState, g_pipelineState.depthStencilFormat, args.depthStencil != nullptr ? args.depthStencil->format : RenderFormat::UNKNOWN);
-@@ -4288,7 +4644,32 @@ static RenderPipeline* CreateGraphicsPipelineInRenderThread(PipelineState pipeli
+@@ -4288,7 +4652,32 @@ static RenderPipeline* CreateGraphicsPipelineInRenderThread(PipelineState pipeli
      auto& pipeline = g_pipelines[hash];
      if (pipeline == nullptr)
      {
@@ -1073,7 +1124,7 @@ index 0205276..7031631 100644
  
  #ifdef ASYNC_PSO_DEBUG
          bool loading = *SWA::SGlobals::ms_IsLoading;
-@@ -4581,11 +4962,21 @@ static void ProcSetPixelShaderConstants(const RenderCommand& cmd)
+@@ -4581,11 +4970,21 @@ static void ProcSetPixelShaderConstants(const RenderCommand& cmd)
  static void ProcAddPipeline(const RenderCommand& cmd)
  {
      auto& args = cmd.addPipeline;
@@ -1095,7 +1146,7 @@ index 0205276..7031631 100644
  #ifdef ASYNC_PSO_DEBUG
          ++g_pipelinesCreatedAsynchronously;
  #endif
-@@ -4595,18 +4986,17 @@ static void ProcAddPipeline(const RenderCommand& cmd)
+@@ -4595,18 +4994,17 @@ static void ProcAddPipeline(const RenderCommand& cmd)
  #ifdef ASYNC_PSO_DEBUG
          ++g_pipelinesDropped;
  #endif
@@ -1117,7 +1168,7 @@ index 0205276..7031631 100644
      bool foundAny = PopulateBarriersForStretchRect(renderTarget, depthStencil);
  
      for (const auto surface : g_pendingMsaaResolves)
-@@ -4637,6 +5027,13 @@ static void FlushRenderStateForRenderThread()
+@@ -4637,6 +5035,13 @@ static void FlushRenderStateForRenderThread()
  
      SetFramebuffer(renderTarget, depthStencil, false);
      FlushViewport();
@@ -1131,7 +1182,7 @@ index 0205276..7031631 100644
  
      auto& commandList = g_commandLists[g_frame];
  
-@@ -4770,9 +5167,12 @@ static void DrawPrimitive(GuestDevice* device, uint32_t primitiveType, uint32_t
+@@ -4770,9 +5175,12 @@ static void DrawPrimitive(GuestDevice* device, uint32_t primitiveType, uint32_t
      queue.submit();
  }
  
@@ -1144,7 +1195,7 @@ index 0205276..7031631 100644
  
      SetPrimitiveType(args.primitiveType);
  
-@@ -4796,6 +5196,7 @@ static void ProcDrawPrimitive(const RenderCommand& cmd)
+@@ -4796,6 +5204,7 @@ static void ProcDrawPrimitive(const RenderCommand& cmd)
          commandList->drawIndexedInstanced(indexCount, args.primitiveCount / indexCount, 0, 0, 0);
      else
          commandList->drawInstanced(args.primitiveCount, 1, args.startVertex, 0);
@@ -1152,7 +1203,7 @@ index 0205276..7031631 100644
  }
  
  static void DrawIndexedPrimitive(GuestDevice* device, uint32_t primitiveType, int32_t baseVertexIndex, uint32_t startIndex, uint32_t primCount)
-@@ -4813,8 +5214,12 @@ static void DrawIndexedPrimitive(GuestDevice* device, uint32_t primitiveType, in
+@@ -4813,8 +5222,12 @@ static void DrawIndexedPrimitive(GuestDevice* device, uint32_t primitiveType, in
      queue.submit();
  }
  
@@ -1165,7 +1216,7 @@ index 0205276..7031631 100644
      const auto& args = cmd.drawIndexedPrimitive;
  
      uint32_t indexCount = CheckInstancing();
-@@ -4825,6 +5230,27 @@ static void ProcDrawIndexedPrimitive(const RenderCommand& cmd)
+@@ -4825,6 +5238,27 @@ static void ProcDrawIndexedPrimitive(const RenderCommand& cmd)
      FlushRenderStateForRenderThread();
  
      g_commandLists[g_frame]->drawIndexedInstanced(args.primCount, 1, args.startIndex, args.baseVertexIndex, 0);
@@ -1193,7 +1244,7 @@ index 0205276..7031631 100644
  }
  
  static void DrawPrimitiveUP(GuestDevice* device, uint32_t primitiveType, uint32_t primitiveCount, void* vertexStreamZeroData, uint32_t vertexStreamZeroStride)
-@@ -4846,7 +5272,14 @@ static void DrawPrimitiveUP(GuestDevice* device, uint32_t primitiveType, uint32_
+@@ -4846,7 +5280,14 @@ static void DrawPrimitiveUP(GuestDevice* device, uint32_t primitiveType, uint32_
  
  static void ProcDrawPrimitiveUP(const RenderCommand& cmd)
  {
@@ -1208,7 +1259,7 @@ index 0205276..7031631 100644
  
      uint32_t indexCount = CheckInstancing();
      if (indexCount > 0)
-@@ -4883,6 +5316,7 @@ static void ProcDrawPrimitiveUP(const RenderCommand& cmd)
+@@ -4883,6 +5324,7 @@ static void ProcDrawPrimitiveUP(const RenderCommand& cmd)
          g_commandLists[g_frame]->drawIndexedInstanced(indexCount, 1, 0, 0, 0);
      else
          g_commandLists[g_frame]->drawInstanced(args.primitiveCount, 1, 0, 0);
@@ -1216,7 +1267,7 @@ index 0205276..7031631 100644
  }
  
  static const char* ConvertDeclUsage(uint32_t usage)
-@@ -6385,6 +6819,9 @@ struct PipelineStateQueueItem
+@@ -6385,6 +6827,9 @@ struct PipelineStateQueueItem
      XXH64_hash_t pipelineHash;
      PipelineState pipelineState;
      std::shared_ptr<PipelineTaskToken> token;
@@ -1226,7 +1277,7 @@ index 0205276..7031631 100644
  #ifdef ASYNC_PSO_DEBUG
      std::string pipelineName;
  #endif
-@@ -6393,11 +6830,20 @@ struct PipelineStateQueueItem
+@@ -6393,11 +6838,20 @@ struct PipelineStateQueueItem
  static moodycamel::BlockingConcurrentQueue<PipelineStateQueueItem> g_pipelineStateQueue;
  
  static void CompilePipeline(XXH64_hash_t pipelineHash, const PipelineState& pipelineState
@@ -1247,7 +1298,7 @@ index 0205276..7031631 100644
      auto pipeline = CreateGraphicsPipeline(pipelineState);
  #ifdef ASYNC_PSO_DEBUG
      pipeline->setName(pipelineName);
-@@ -6407,8 +6853,27 @@ static void CompilePipeline(XXH64_hash_t pipelineHash, const PipelineState& pipe
+@@ -6407,8 +6861,27 @@ static void CompilePipeline(XXH64_hash_t pipelineHash, const PipelineState& pipe
      RenderCommand cmd;
      cmd.type = RenderCommandType::AddPipeline;
      cmd.addPipeline.hash = pipelineHash;
@@ -1275,7 +1326,7 @@ index 0205276..7031631 100644
  }
  
  static void PipelineCompilerThread()
-@@ -6446,6 +6911,9 @@ static void PipelineCompilerThread()
+@@ -6446,6 +6919,9 @@ static void PipelineCompilerThread()
  #endif
  
          CompilePipeline(queueItem.pipelineHash, queueItem.pipelineState
@@ -1285,7 +1336,7 @@ index 0205276..7031631 100644
  #ifdef ASYNC_PSO_DEBUG
              , queueItem.pipelineName.c_str()
  #endif
-@@ -6493,6 +6961,7 @@ static void EnqueueGraphicsPipelineCompilation(
+@@ -6493,6 +6969,7 @@ static void EnqueueGraphicsPipelineCompilation(
  
      if (shouldCompile)
      {
@@ -1293,7 +1344,7 @@ index 0205276..7031631 100644
          bool loading = *SWA::SGlobals::ms_IsLoading;
          if (!loading && isPrecompiledPipeline)
          {
-@@ -6504,7 +6973,9 @@ static void EnqueueGraphicsPipelineCompilation(
+@@ -6504,7 +6981,9 @@ static void EnqueueGraphicsPipelineCompilation(
              );
          }
          else
@@ -1303,7 +1354,7 @@ index 0205276..7031631 100644
              if (tokenPair.sharedToken == nullptr && tokenPair.token.type != PipelineTaskType::Null)
                  tokenPair.sharedToken = std::make_shared<PipelineTaskToken>(std::move(tokenPair.token));
  
-@@ -6512,10 +6983,35 @@ static void EnqueueGraphicsPipelineCompilation(
+@@ -6512,10 +6991,35 @@ static void EnqueueGraphicsPipelineCompilation(
              queueItem.pipelineHash = hash;
              queueItem.pipelineState = pipelineState;
              queueItem.token = tokenPair.sharedToken;
@@ -1339,7 +1390,7 @@ index 0205276..7031631 100644
          }
      }
  
-@@ -7086,27 +7582,85 @@ static void CompileParticleMaterialPipeline(const Hedgehog::Sparkle::CParticleMa
+@@ -7086,27 +7590,85 @@ static void CompileParticleMaterialPipeline(const Hedgehog::Sparkle::CParticleMa
      }
  }
  
@@ -1425,7 +1476,7 @@ index 0205276..7031631 100644
  }
  
  // CModelData::CheckMadeAll
-@@ -7273,6 +7827,11 @@ static void PipelineTaskConsumerThread()
+@@ -7273,6 +7835,11 @@ static void PipelineTaskConsumerThread()
  
      std::vector<PipelineTask> localPipelineTaskQueue;
      std::unique_ptr<GuestThreadContext> ctx;
@@ -1437,7 +1488,7 @@ index 0205276..7031631 100644
  
      while (true)
      {
-@@ -7291,9 +7850,26 @@ static void PipelineTaskConsumerThread()
+@@ -7291,9 +7858,26 @@ static void PipelineTaskConsumerThread()
          }
  
          bool allHandled = true;
@@ -1464,7 +1515,7 @@ index 0205276..7031631 100644
              switch (type)
              {
              case PipelineTaskType::DatabaseData:
-@@ -7358,6 +7934,21 @@ static void PipelineTaskConsumerThread()
+@@ -7358,6 +7942,21 @@ static void PipelineTaskConsumerThread()
                  else
                  {
                      allHandled = false;
@@ -1486,7 +1537,7 @@ index 0205276..7031631 100644
                  }
  
                  break;
-@@ -7365,6 +7956,9 @@ static void PipelineTaskConsumerThread()
+@@ -7365,6 +7964,9 @@ static void PipelineTaskConsumerThread()
  
              case PipelineTaskType::PrecompilePipelines:
              {
@@ -1496,15 +1547,15 @@ index 0205276..7031631 100644
                  // Deliberately leaving the type null to account for the enqueue
                  // call not incrementing the compiling pipeline task counter.
                  PipelineTaskTokenPair tokenPair;
-@@ -7513,11 +8107,54 @@ static void PipelineTaskConsumerThread()
+@@ -7513,11 +8115,54 @@ static void PipelineTaskConsumerThread()
                  break;
              }
              }
 +#ifdef UNLEASHED_RECOMP_IOS
 +            madeProgress |= previousType != type;
 +#endif
-         }
- 
++        }
++
 +#ifdef UNLEASHED_RECOMP_IOS
 +        const bool stalled = !allHandled && !madeProgress;
 +        noProgressPasses += stalled;
@@ -1526,7 +1577,7 @@ index 0205276..7031631 100644
 +                LOGFN("IOS-RETRY v1 enabled={} passes={} stalled={} backoffs={} thread_cpu_ms={} cpu_valid={}",
 +                    retryBackoffEnabled, retryPasses, noProgressPasses, backoffs, cpuMs, cpuValid);
 +            }
-+        }
+         }
 +        if (sampleUnresolved)
 +        {
 +            nextUnresolvedSample = diagnosticNow + std::chrono::seconds(5);
@@ -1536,7 +1587,7 @@ index 0205276..7031631 100644
 +            g_unresolvedPipelineDiagnosticTime = diagnosticNow;
 +        }
 +#endif
-+
+ 
          if (allHandled)
              localPipelineTaskQueue.clear();
  
@@ -1551,7 +1602,7 @@ index 0205276..7031631 100644
          std::this_thread::yield();
      }
  }
-@@ -8028,3 +8665,5 @@ GUEST_FUNCTION_STUB(sub_82BEA018);
+@@ -8028,3 +8673,5 @@ GUEST_FUNCTION_STUB(sub_82BEA018);
  GUEST_FUNCTION_STUB(sub_82BEA7C0);
  GUEST_FUNCTION_STUB(sub_82BFFF88); // D3DXFilterTexture
  GUEST_FUNCTION_STUB(sub_82BD96D0);
@@ -2261,10 +2312,10 @@ index 1cf6725..e14f1ff 100644
          pGameModeStageTitle->m_AdvertiseMovieWaitTime = 0;
  }
 diff --git a/UnleashedRecomp/patches/CHudPause_patches.cpp b/UnleashedRecomp/patches/CHudPause_patches.cpp
-index 51990fa..de57038 100644
+index 51990fa..7c3bc4e 100644
 --- a/UnleashedRecomp/patches/CHudPause_patches.cpp
 +++ b/UnleashedRecomp/patches/CHudPause_patches.cpp
-@@ -5,8 +5,16 @@
+@@ -5,18 +5,70 @@
  #include <ui/options_menu.h>
  #include <locale/locale.h>
  #include <app.h>
@@ -2279,12 +2330,15 @@ index 51990fa..de57038 100644
 +extern bool TitanRestartCheckpoint();
 +extern bool TitanRestartFading();
  
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
  float g_achievementMenuIntroTime = 0.0f;
  constexpr float g_achievementMenuIntroThreshold = 3.0f;
-@@ -14,9 +22,50 @@ float g_achievementMenuOutroTime = 0.0f;
+ float g_achievementMenuOutroTime = 0.0f;
  constexpr float g_achievementMenuOutroThreshold = 0.32f;
  bool g_isAchievementMenuOutro = false;
- 
++#endif
++
++
 +// Keep the native rows and their text rendering; exclude progression menus.
 +PPC_FUNC_IMPL(__imp__sub_824AE690);
 +PPC_FUNC(sub_824AE690)
@@ -2312,7 +2366,7 @@ index 51990fa..de57038 100644
 +#endif
 +    __imp__sub_824AE690(ctx, base);
 +}
-+
+ 
  void CHudPauseAddOptionsItemMidAsmHook(PPCRegister& pThis)
  {
      guest_stack_var<Hedgehog::Base::CSharedString> menu("TopMenu");
@@ -2332,7 +2386,7 @@ index 51990fa..de57038 100644
      guest_stack_var<Hedgehog::Base::CSharedString> name("option");
  
      GuestToHostFunction<int>(sub_824AE690, pThis.u32, menu.get(), name.get());
-@@ -49,6 +98,7 @@ bool InjectMenuBehaviour(uint32_t pThis, uint32_t count)
+@@ -49,6 +101,7 @@ bool InjectMenuBehaviour(uint32_t pThis, uint32_t count)
              break;
      }
  
@@ -2340,7 +2394,7 @@ index 51990fa..de57038 100644
      if (auto pInputState = SWA::CInputState::GetInstance())
      {
          if (pInputState->GetPadState().IsTapped(SWA::eKeyState_Select))
-@@ -62,9 +112,27 @@ bool InjectMenuBehaviour(uint32_t pThis, uint32_t count)
+@@ -62,9 +115,27 @@ bool InjectMenuBehaviour(uint32_t pThis, uint32_t count)
          }
      }
  
@@ -2369,7 +2423,7 @@ index 51990fa..de57038 100644
          {
              OptionsMenu::Open(true, pHudPause->m_Menu);
  
-@@ -78,6 +146,7 @@ bool InjectMenuBehaviour(uint32_t pThis, uint32_t count)
+@@ -78,6 +149,7 @@ bool InjectMenuBehaviour(uint32_t pThis, uint32_t count)
          }
          else if (cursorIndex == count - 1)
          {
@@ -2377,7 +2431,7 @@ index 51990fa..de57038 100644
              pHudPause->m_Action = actionType;
              pHudPause->m_Transition = transitionType;
  
-@@ -90,7 +159,13 @@ bool InjectMenuBehaviour(uint32_t pThis, uint32_t count)
+@@ -90,7 +162,13 @@ bool InjectMenuBehaviour(uint32_t pThis, uint32_t count)
  
  bool CHudPauseItemCountMidAsmHook(PPCRegister& pThis, PPCRegister& count)
  {
@@ -2391,7 +2445,7 @@ index 51990fa..de57038 100644
  
      return InjectMenuBehaviour(pThis.u32, count.u32);
  }
-@@ -126,6 +201,17 @@ PPC_FUNC(sub_824B0930)
+@@ -126,8 +204,20 @@ PPC_FUNC(sub_824B0930)
      }
  
      auto pHudPause = (SWA::CHudPause*)g_memory.Translate(ctx.r3.u32);
@@ -2408,16 +2462,32 @@ index 51990fa..de57038 100644
 +#endif
      auto pInputState = SWA::CInputState::GetInstance();
  
-     g_achievementMenuIntroTime += App::s_deltaTime;
-@@ -170,6 +256,7 @@ PPC_FUNC(sub_824B0930)
-     {
-         g_achievementMenuIntroTime = 0;
- 
 +#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+     g_achievementMenuIntroTime += App::s_deltaTime;
+ 
+     if (g_isAchievementMenuOutro)
+@@ -157,7 +247,9 @@ PPC_FUNC(sub_824B0930)
+             g_isAchievementMenuOutro = true;
+         }
+     }
+-    else if (OptionsMenu::s_isVisible && OptionsMenu::s_isPause)
++    else
++#endif
++    if (OptionsMenu::s_isVisible && OptionsMenu::s_isPause)
+     {
+         if (OptionsMenu::CanClose() && pInputState->GetPadState().IsTapped(SWA::eKeyState_B))
+         {
+@@ -168,8 +260,8 @@ PPC_FUNC(sub_824B0930)
+     }
+     else
+     {
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+         g_achievementMenuIntroTime = 0;
+-
          if (*SWA::SGlobals::ms_IsRenderHud && pHudPause->m_IsShown && !pHudPause->m_Submenu && pHudPause->m_Transition == SWA::eTransitionType_Undefined)
          {
              ButtonGuide::Open(Button("Achievements_Name", FLT_MAX, EButtonIcon::Back, EButtonAlignment::Left, EFontQuality::Low));
-@@ -180,7 +267,23 @@ PPC_FUNC(sub_824B0930)
+@@ -180,7 +272,23 @@ PPC_FUNC(sub_824B0930)
              ButtonGuide::Close();
              g_isClosed = true;
          }
@@ -2442,10 +2512,20 @@ index 51990fa..de57038 100644
      }
  }
 diff --git a/UnleashedRecomp/patches/CTitleStateIntro_patches.cpp b/UnleashedRecomp/patches/CTitleStateIntro_patches.cpp
-index 4affb80..a6fba61 100644
+index 4affb80..0b2401e 100644
 --- a/UnleashedRecomp/patches/CTitleStateIntro_patches.cpp
 +++ b/UnleashedRecomp/patches/CTitleStateIntro_patches.cpp
-@@ -25,6 +25,11 @@ static int g_updateAvailableMessageResult = -1;
+@@ -17,14 +17,21 @@ static int g_quitMessageResult = -1;
+ static std::atomic<bool> g_corruptSaveMessageOpen = false;
+ static int g_corruptSaveMessageResult = -1;
+ 
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+ static std::atomic<bool> g_corruptAchievementsMessageOpen = false;
+ static int g_corruptAchievementsMessageResult = -1;
+ 
++#endif
+ static std::atomic<bool> g_updateAvailableMessageOpen = false;
+ static int g_updateAvailableMessageResult = -1;
  
  static bool ProcessQuitMessage()
  {
@@ -2457,9 +2537,48 @@ index 4affb80..a6fba61 100644
      if (!g_quitMessageOpen)
          return false;
  
-@@ -159,11 +164,13 @@ PPC_FUNC(sub_82587E50)
+@@ -60,6 +67,7 @@ static bool ProcessCorruptSaveMessage()
+     return true;
+ }
+ 
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+ static bool ProcessCorruptAchievementsMessage()
+ {
+     if (!g_corruptAchievementsMessageOpen)
+@@ -84,6 +92,7 @@ static bool ProcessCorruptAchievementsMessage()
+     return true;
+ }
+ 
++#endif
+ static bool ProcessUpdateAvailableMessage()
+ {
+     if (!g_updateAvailableMessageOpen)
+@@ -136,6 +145,7 @@ void PressStartSaveLoadThreadMidAsmHook()
+         g_faderBegun.wait(true);
      }
-     else if (!ProcessUpdateAvailableMessage() && !ProcessCorruptSaveMessage() && !ProcessCorruptAchievementsMessage() && !g_faderBegun)
+ 
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+     if (!AchievementManager::LoadBinary())
+         LOGFN_ERROR("Failed to load achievement data... (status code {})", (int)AchievementManager::BinStatus);
+ 
+@@ -144,6 +154,7 @@ void PressStartSaveLoadThreadMidAsmHook()
+         g_corruptAchievementsMessageOpen = true;
+         g_corruptAchievementsMessageOpen.wait(true);
+     }
++#endif
+ }
+ 
+ // SWA::CTitleStateIntro::Update
+@@ -157,13 +168,19 @@ PPC_FUNC(sub_82587E50)
+     {
+         __imp__sub_82587E50(ctx, base);
+     }
+-    else if (!ProcessUpdateAvailableMessage() && !ProcessCorruptSaveMessage() && !ProcessCorruptAchievementsMessage() && !g_faderBegun)
++    else if (!ProcessUpdateAvailableMessage() && !ProcessCorruptSaveMessage() &&
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++             !ProcessCorruptAchievementsMessage() &&
++#endif
++             !g_faderBegun)
      {
 +#if !defined(UNLEASHED_RECOMP_IOS) || !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
          if (auto pInputState = SWA::CInputState::GetInstance())
@@ -2472,7 +2591,7 @@ index 4affb80..a6fba61 100644
          if (!ProcessQuitMessage())
              __imp__sub_82587E50(ctx, base);
 diff --git a/UnleashedRecomp/patches/CTitleStateMenu_patches.cpp b/UnleashedRecomp/patches/CTitleStateMenu_patches.cpp
-index 61ac40d..aee8573 100644
+index 61ac40d..4b45543 100644
 --- a/UnleashedRecomp/patches/CTitleStateMenu_patches.cpp
 +++ b/UnleashedRecomp/patches/CTitleStateMenu_patches.cpp
 @@ -15,6 +15,7 @@ static bool g_installMessageOpen = false;
@@ -2483,7 +2602,7 @@ index 61ac40d..aee8573 100644
  #if TARGET_OS_IOS
  #include <CoreFoundation/CoreFoundation.h>
  
-@@ -73,17 +74,33 @@ PPC_FUNC(sub_825882B8)
+@@ -73,38 +74,49 @@ PPC_FUNC(sub_825882B8)
      auto pGameDocument = SWA::CGameDocument::GetInstance();
  
      auto pInputState = SWA::CInputState::GetInstance();
@@ -2518,7 +2637,15 @@ index 61ac40d..aee8573 100644
  
      if (isNewGameIndex && isAccepted)
      {
-@@ -97,14 +114,7 @@ PPC_FUNC(sub_825882B8)
+         if (pContext->m_pTitleMenu->m_IsDeleteCheckMessageOpen &&
+             pGameDocument->m_pMember->m_pGeneralWindow->m_SelectedIndex == 1)
+         {
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+             LOGN("Resetting achievements...");
+ 
+             AchievementManager::Reset();
++#endif
+         }
      }
      else if (!OptionsMenu::s_isVisible && isOptionsIndex)
      {
@@ -2534,7 +2661,7 @@ index 61ac40d..aee8573 100644
          {
              Game_PlaySound("sys_worldmap_window");
              Game_PlaySound("sys_worldmap_decide");
-@@ -116,7 +126,7 @@ PPC_FUNC(sub_825882B8)
+@@ -116,7 +128,7 @@ PPC_FUNC(sub_825882B8)
          g_installMessageOpen = true;
      }
  
@@ -2543,7 +2670,7 @@ index 61ac40d..aee8573 100644
          __imp__sub_825882B8(ctx, base);
  
      if (isOptionsIndex)
-@@ -144,5 +154,23 @@ void TitleMenuRemoveStorageDeviceOptionMidAsmHook(PPCRegister& r11)
+@@ -144,5 +156,23 @@ void TitleMenuRemoveStorageDeviceOptionMidAsmHook(PPCRegister& r11)
  
  void TitleMenuAddInstallOptionMidAsmHook(PPCRegister& r3)
  {
@@ -2568,7 +2695,7 @@ index 61ac40d..aee8573 100644
 +#endif
  }
 diff --git a/UnleashedRecomp/patches/aspect_ratio_patches.cpp b/UnleashedRecomp/patches/aspect_ratio_patches.cpp
-index 02f49ee..57bd2df 100644
+index 02f49ee..97d69eb 100644
 --- a/UnleashedRecomp/patches/aspect_ratio_patches.cpp
 +++ b/UnleashedRecomp/patches/aspect_ratio_patches.cpp
 @@ -5,6 +5,11 @@
@@ -2583,7 +2710,7 @@ index 02f49ee..57bd2df 100644
  
  #include "aspect_ratio_patches.h"
  #include "camera_patches.h"
-@@ -78,16 +83,143 @@ namespace Chao::CSD
+@@ -78,16 +83,145 @@ namespace Chao::CSD
  
  static Mutex g_pathMutex;
  static std::map<const void*, XXH64_hash_t> g_paths;
@@ -2603,7 +2730,7 @@ index 02f49ee..57bd2df 100644
 +static std::set<XXH64_hash_t> g_titanHiddenPaths;
 +static std::set<XXH64_hash_t> g_phoenixHostLogo;
 +static std::set<XXH64_hash_t> g_arcadeHiddenTitlePaths;
-+static std::set<XXH64_hash_t> g_arcadeCountryCaptionPaths, g_arcadeCountryFlagPaths;
++static std::set<XXH64_hash_t> g_arcadeCountryCaptionPaths, g_arcadeCountryFlagPaths, g_arcadeHighScorePaths;
 +#endif
  
  static XXH64_hash_t HashStr(const std::string_view& value)
@@ -2644,6 +2771,8 @@ index 02f49ee..57bd2df 100644
 +    if ((value.starts_with("ui_playscreen") || value.starts_with("ui_missionscreen/")) &&
 +        (value.find("/score_count") != std::string_view::npos || value.find("/score_plus") != std::string_view::npos))
 +        g_gaiaScorePaths.insert(HashStr(value));
++    if (value.starts_with("ui_worldmap/contents/guide/cts_guide_1_hiscore"))
++        g_arcadeHighScorePaths.insert(HashStr(value));
 +    if (value.starts_with("ui_boss_name/")) g_dragoonHostTitle.insert(HashStr(value));
 +    if (DragoonRoute::unusedResultRow(value))
 +        g_dragoonUnusedRows.insert(HashStr(value));
@@ -2727,7 +2856,7 @@ index 02f49ee..57bd2df 100644
  }
  
  static void TraverseCast(Chao::CSD::Scene* scene, uint32_t castNodeIndex, Chao::CSD::CastNode* castNode, uint32_t castIndex, const std::string& parentPath)
-@@ -257,7 +389,7 @@ PPC_FUNC_IMPL(__imp__sub_8258B558);
+@@ -257,7 +391,7 @@ PPC_FUNC_IMPL(__imp__sub_8258B558);
  PPC_FUNC(sub_8258B558)
  {
      auto r3 = ctx.r3;
@@ -2736,7 +2865,7 @@ index 02f49ee..57bd2df 100644
  
      uint32_t worldMapSimpleInfo = PPC_LOAD_U32(r3.u32 + 0x70);
      if (worldMapSimpleInfo != NULL)
-@@ -355,6 +487,11 @@ enum
+@@ -355,6 +489,11 @@ enum
      CONTROL_TUTORIAL = 1 << 22,
  
      LOADING_ARROW = 1 << 23,
@@ -2748,7 +2877,7 @@ index 02f49ee..57bd2df 100644
  };
  
  struct CsdModifier
-@@ -801,6 +938,52 @@ static std::optional<CsdModifier> FindModifier(uint32_t data)
+@@ -801,6 +940,54 @@ static std::optional<CsdModifier> FindModifier(uint32_t data)
              return {};
  
          path = findResult->second;
@@ -2758,7 +2887,9 @@ index 02f49ee..57bd2df 100644
 +            return CsdModifier{ PHOENIX_TIME };
 +        if (PhoenixRoute::selected && g_phoenixHostLogo.contains(path)) return CsdModifier{ SKIP };
 +        if (DragoonRoute::selected && g_dragoonHostTitle.contains(path)) return CsdModifier{ SKIP };
-+        if (TitanOnResults() && DragoonRoute::selected && g_dragoonUnusedRows.contains(path))
++        if (ArcadeCountryCaption::timeOnly.load(std::memory_order_relaxed) && g_arcadeHighScorePaths.contains(path))
++            return CsdModifier{ SKIP };
++        if (TitanOnResults() && g_dragoonUnusedRows.contains(path))
 +            return CsdModifier{ SKIP };
 +        if (TitanOnResults() && g_gaiaNewRecords.contains(path))
 +        {
@@ -2768,7 +2899,7 @@ index 02f49ee..57bd2df 100644
 +        if (ArcadeMusic::superGaia.load(std::memory_order_relaxed) && ArcadeMusic::soloGaia.load() &&
 +            g_dayGaugePaths.contains(path)) return CsdModifier{ SKIP };
 +        if (((ArcadeMusic::soloGaia.load() || TitanLiveActive()) && g_gaiaScorePaths.contains(path)) ||
-+            (TitanOnResults() && !DragoonRoute::selected && g_gaiaTotalPaths.contains(path)))
++            (TitanOnResults() && g_gaiaTotalPaths.contains(path)))
 +            return CsdModifier{ SKIP };
 +        if ((TitanOnResults() || TitanLiveActive() || ArcadeMusic::superGaia.load(std::memory_order_relaxed)) &&
 +            g_titanGaugePaths.contains(path))
@@ -2801,7 +2932,7 @@ index 02f49ee..57bd2df 100644
      }
  
      auto findResult = g_modifiers.find(path);
-@@ -931,6 +1114,9 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
+@@ -931,6 +1118,9 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
          modifier = g_sceneModifier.value();
      }
  
@@ -2811,7 +2942,7 @@ index 02f49ee..57bd2df 100644
      if ((modifier.flags & SKIP) != 0)
      {
          return;
-@@ -972,6 +1158,8 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
+@@ -972,6 +1162,8 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
          {
              return reinterpret_cast<be<float>*>(stack + index * stride);
          };
@@ -2820,7 +2951,7 @@ index 02f49ee..57bd2df 100644
  
      // Subtract half a pixel from loading arrows to prevent transparent pixels surrounding them from leaking into the texture filtering.
      if (Video::s_viewportHeight > 720 && (modifier.flags & LOADING_ARROW) != 0 && stride == 0x14)
-@@ -1134,6 +1322,33 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
+@@ -1134,6 +1326,33 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
          BlackBar::g_loadingBlackBarMax = ImVec2{ position[0], position[1] };
      }
  
@@ -2891,7 +3022,7 @@ index 749d1c6..cac1f1b 100644
  
  // Stub volume setter.
 diff --git a/UnleashedRecomp/patches/misc_patches.cpp b/UnleashedRecomp/patches/misc_patches.cpp
-index ec4e1a8..5a78efa 100644
+index ec4e1a8..11b219b 100644
 --- a/UnleashedRecomp/patches/misc_patches.cpp
 +++ b/UnleashedRecomp/patches/misc_patches.cpp
 @@ -1,3 +1,6 @@
@@ -2901,7 +3032,18 @@ index ec4e1a8..5a78efa 100644
  #include <api/SWA.h>
  #include <ui/game_window.h>
  #include <user/achievement_manager.h>
-@@ -11,6 +14,9 @@ void AchievementManagerUnlockMidAsmHook(PPCRegister& id)
+@@ -6,11 +9,20 @@
+ 
+ void AchievementManagerUnlockMidAsmHook(PPCRegister& id)
+ {
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    // Reused day acts still report story achievements at the goal. Suppress
++    // the unlock itself so Arcade cannot change a player's existing records.
++    (void)id;
++#else
+     AchievementManager::Unlock(id.u32);
++#endif
+ }
  
  bool DisableHintsMidAsmHook()
  {
@@ -2911,7 +3053,7 @@ index ec4e1a8..5a78efa 100644
      return !Config::Hints;
  }
  
-@@ -20,7 +26,11 @@ PPC_FUNC(sub_82AC36E0)
+@@ -20,7 +32,11 @@ PPC_FUNC(sub_82AC36E0)
  {
      auto pPerfectDarkGaiaChipHintName = (xpointer<char>*)g_memory.Translate(0x8338EF10);
  
@@ -2924,7 +3066,7 @@ index ec4e1a8..5a78efa 100644
  
      __imp__sub_82AC36E0(ctx, base);
  }
-@@ -41,7 +51,11 @@ bool DisableEvilControlTutorialMidAsmHook(PPCRegister& r4, PPCRegister& r5)
+@@ -41,7 +57,11 @@ bool DisableEvilControlTutorialMidAsmHook(PPCRegister& r4, PPCRegister& r5)
  
  bool DisableDLCIconMidAsmHook()
  {
@@ -2936,7 +3078,7 @@ index ec4e1a8..5a78efa 100644
  }
  
  void WerehogBattleMusicMidAsmHook(PPCRegister& r11)
-@@ -114,8 +128,13 @@ PPC_FUNC(sub_8305D5B8)
+@@ -114,8 +134,13 @@ PPC_FUNC(sub_8305D5B8)
  PPC_FUNC_IMPL(__imp__sub_82586698);
  PPC_FUNC(sub_82586698)
  {
@@ -2951,14 +3093,17 @@ index ec4e1a8..5a78efa 100644
      __imp__sub_82586698(ctx, base);
  }
 diff --git a/UnleashedRecomp/patches/player_patches.cpp b/UnleashedRecomp/patches/player_patches.cpp
-index cce0a58..b0ff344 100644
+index cce0a58..966d4bb 100644
 --- a/UnleashedRecomp/patches/player_patches.cpp
 +++ b/UnleashedRecomp/patches/player_patches.cpp
-@@ -4,12 +4,129 @@
+@@ -4,20 +4,148 @@
  #include <os/logger.h>
  #include <app.h>
  #include <sdl_events.h>
 +#include <cpu/guest_stack_var.h>
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++#include <patches/day_checkpoint.h>
++#endif
  
  static uint32_t g_lastEnemyScore;
  static uint32_t g_lastTrickScore;
@@ -3084,27 +3229,42 @@ index cce0a58..b0ff344 100644
  /* Hook function for when checkpoints are activated
     to preserve the current checkpoint score. */
  PPC_FUNC_IMPL(__imp__sub_82624308);
-@@ -17,7 +134,7 @@ PPC_FUNC(sub_82624308)
+ PPC_FUNC(sub_82624308)
  {
      __imp__sub_82624308(ctx, base);
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    if (DayCheckpoint::active)
++    {
++        if (auto doc = SWA::CGameDocument::GetInstance(); doc && doc->m_pMember)
++            DayCheckpoint::capture(*doc->m_pMember.operator->());
++        return;
++    }
++#endif
  
 -    if (!Config::SaveScoreAtCheckpoints)
 +    if (!ShouldSaveStageScore())
          return;
  
      if (auto pGameDocument = SWA::CGameDocument::GetInstance())
-@@ -29,22 +146,39 @@ PPC_FUNC(sub_82624308)
+@@ -29,22 +157,44 @@ PPC_FUNC(sub_82624308)
      }
  }
  
 -/* Hook function that resets the score
 -   and restore the last checkpoint score. */
-+/* Hook function that resets score. Restore the last checkpoint score in the
-+   normal build, or the complete pre-death score in the arcade build. */
++// Roll day stages back to the last marker. Super Sonic routes have their
++// own time and score rules, including the shield-to-Titan handoff.
  PPC_FUNC_IMPL(__imp__sub_8245F048);
  PPC_FUNC(sub_8245F048)
  {
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    if (DayCheckpoint::active)
++    {
++        __imp__sub_8245F048(ctx, base);
++        if (auto doc = SWA::CGameDocument::GetInstance(); doc && doc->m_pMember)
++            DayCheckpoint::restore(*doc->m_pMember.operator->());
++        return;
++    }
 +    uint32_t enemyScoreBeforeReset = 0;
 +    uint32_t trickScoreBeforeReset = 0;
 +    if (auto pGameDocument = SWA::CGameDocument::GetInstance())
@@ -3123,8 +3283,6 @@ index cce0a58..b0ff344 100644
      if (auto pGameDocument = SWA::CGameDocument::GetInstance())
      {
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
-+        // Arcade deaths retain everything earned since the previous spawn,
-+        // not merely the score that existed at the last checkpoint.
 +        pGameDocument->m_pMember->m_ScoreInfo.EnemyScore = enemyScoreBeforeReset;
 +        pGameDocument->m_pMember->m_ScoreInfo.TrickScore = trickScoreBeforeReset;
 +#else
@@ -3136,15 +3294,13 @@ index cce0a58..b0ff344 100644
      }
  }
  
-@@ -52,6 +186,18 @@ void ResetScoreOnRestartMidAsmHook()
+@@ -52,6 +202,16 @@ void ResetScoreOnRestartMidAsmHook()
  {
      g_lastEnemyScore = 0;
      g_lastTrickScore = 0;
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
-+    // This hook is immediately before the explicit-restart call to 8245F048
-+    // at 82304374. Clear its live snapshot too: the arcade reset wrapper
-+    // otherwise restores the pre-restart score as though this were a death.
-+    // No sticky flag: subsequent deaths must still retain their earned score.
++    DayCheckpoint::clear();
++    // An explicit restart also clears the live boss counters before 8245F048.
 +    if (auto document = SWA::CGameDocument::GetInstance())
 +    {
 +        document->m_pMember->m_ScoreInfo.EnemyScore = 0;
@@ -3156,7 +3312,7 @@ index cce0a58..b0ff344 100644
  
  // Dark Gaia energy change hook.
 diff --git a/UnleashedRecomp/patches/resident_patches.cpp b/UnleashedRecomp/patches/resident_patches.cpp
-index 2741d0e..fba7d33 100644
+index 2741d0e..26084e1 100644
 --- a/UnleashedRecomp/patches/resident_patches.cpp
 +++ b/UnleashedRecomp/patches/resident_patches.cpp
 @@ -5,6 +5,9 @@
@@ -3198,6 +3354,16 @@ index 2741d0e..fba7d33 100644
  }
  
  // Load voice language files.
+@@ -106,7 +123,9 @@ PPC_FUNC(sub_824E5170)
+ 
+         if (!isSavedExtraData)
+         {
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+             AchievementManager::SaveBinary();
++#endif
+             PersistentStorageManager::SaveBinary();
+ 
+             isSavedExtraData = true;
 diff --git a/UnleashedRecomp/patches/video_patches.cpp b/UnleashedRecomp/patches/video_patches.cpp
 index a2320b3..476780b 100644
 --- a/UnleashedRecomp/patches/video_patches.cpp
@@ -3898,10 +4064,10 @@ index a5824b6..aac1fc0 100644
  
  void Config::Save()
 diff --git a/UnleashedRecomp/user/config_def.h b/UnleashedRecomp/user/config_def.h
-index 80eb29c..de99f13 100644
+index 80eb29c..e8e0852 100644
 --- a/UnleashedRecomp/user/config_def.h
 +++ b/UnleashedRecomp/user/config_def.h
-@@ -3,7 +3,11 @@
+@@ -3,10 +3,16 @@
  
  CONFIG_DEFINE_ENUM_LOCALISED("System", ELanguage, Language, ELanguage::English);
  CONFIG_DEFINE_ENUM_LOCALISED("System", EVoiceLanguage, VoiceLanguage, EVoiceLanguage::English);
@@ -3912,8 +4078,13 @@ index 80eb29c..de99f13 100644
 +#endif
  CONFIG_DEFINE_LOCALISED("System", bool, Hints, true);
  CONFIG_DEFINE_LOCALISED("System", bool, ControlTutorial, true);
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
  CONFIG_DEFINE_LOCALISED("System", bool, AchievementNotifications, true);
-@@ -14,7 +18,11 @@ CONFIG_DEFINE_ENUM_LOCALISED("Input", ECameraRotationMode, HorizontalCamera, ECa
++#endif
+ CONFIG_DEFINE_ENUM_LOCALISED("System", ETimeOfDayTransition, TimeOfDayTransition, ETimeOfDayTransition::Xbox);
+ CONFIG_DEFINE("System", bool, ShowConsole, false);
+ 
+@@ -14,7 +20,11 @@ CONFIG_DEFINE_ENUM_LOCALISED("Input", ECameraRotationMode, HorizontalCamera, ECa
  CONFIG_DEFINE_ENUM_LOCALISED("Input", ECameraRotationMode, VerticalCamera, ECameraRotationMode::Normal);
  CONFIG_DEFINE_LOCALISED("Input", bool, Vibration, true);
  CONFIG_DEFINE_LOCALISED("Input", bool, AllowBackgroundInput, false);
@@ -3925,7 +4096,7 @@ index 80eb29c..de99f13 100644
  
  CONFIG_DEFINE_ENUM("Bindings", SDL_Scancode, Key_A, SDL_SCANCODE_S);
  CONFIG_DEFINE_ENUM("Bindings", SDL_Scancode, Key_B, SDL_SCANCODE_D);
-@@ -42,7 +50,11 @@ CONFIG_DEFINE_ENUM("Bindings", SDL_Scancode, Key_RightStickRight, SDL_SCANCODE_U
+@@ -42,7 +52,11 @@ CONFIG_DEFINE_ENUM("Bindings", SDL_Scancode, Key_RightStickRight, SDL_SCANCODE_U
  CONFIG_DEFINE_LOCALISED("Audio", float, MasterVolume, 1.0f);
  CONFIG_DEFINE_LOCALISED("Audio", float, MusicVolume, 1.0f);
  CONFIG_DEFINE_LOCALISED("Audio", float, EffectsVolume, 1.0f);
@@ -3937,7 +4108,7 @@ index 80eb29c..de99f13 100644
  CONFIG_DEFINE_LOCALISED("Audio", bool, MusicAttenuation, false);
  CONFIG_DEFINE_LOCALISED("Audio", bool, BattleTheme, true);
  
-@@ -88,10 +100,14 @@ CONFIG_DEFINE_HIDDEN("Codes", bool, EnableObjectCollisionDebugView, false);
+@@ -88,10 +102,14 @@ CONFIG_DEFINE_HIDDEN("Codes", bool, EnableObjectCollisionDebugView, false);
  CONFIG_DEFINE_HIDDEN("Codes", bool, EnableStageCollisionDebugView, false);
  CONFIG_DEFINE_HIDDEN("Codes", bool, FixEggmanlandUsingEventGalleryTransition, false);
  CONFIG_DEFINE_HIDDEN("Codes", bool, FixUnleashOutOfControlDrain, false);
@@ -4168,3 +4339,113 @@ index d5c0858..78375f2 100644
  add_subdirectory("${UNLEASHED_RECOMP_THIRDPARTY_ROOT}/o1heap")
  add_subdirectory("${UNLEASHED_RECOMP_THIRDPARTY_ROOT}/SDL")
  add_subdirectory("${UNLEASHED_RECOMP_THIRDPARTY_ROOT}/SDL_mixer")
+diff --git a/UnleashedRecomp/gpu/imgui/imgui_snapshot.cpp b/UnleashedRecomp/gpu/imgui/imgui_snapshot.cpp
+index b6454cd..eea210e 100644
+--- a/UnleashedRecomp/gpu/imgui/imgui_snapshot.cpp
++++ b/UnleashedRecomp/gpu/imgui/imgui_snapshot.cpp
+@@ -160,6 +160,7 @@ void ImFontAtlasSnapshot::GenerateGlyphRanges()
+             GetGlyphs(glyphs, value);
+     }
+ 
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+     for (size_t i = XDBF_LANGUAGE_ENGLISH; i <= XDBF_LANGUAGE_ITALIAN; i++)
+     {
+         auto achievements = g_xdbfWrapper.GetAchievements(static_cast<EXDBFLanguage>(i));
+@@ -171,6 +172,7 @@ void ImFontAtlasSnapshot::GenerateGlyphRanges()
+         }
+     }
+ 
++#endif
+     for (auto glyph : glyphs)
+     {
+         if (g_glyphRanges.empty() || (g_glyphRanges.back() + 1) != glyph)
+diff --git a/UnleashedRecomp/ui/options_menu_thumbnails.cpp b/UnleashedRecomp/ui/options_menu_thumbnails.cpp
+index f3ee8d2..d685aa1 100644
+--- a/UnleashedRecomp/ui/options_menu_thumbnails.cpp
++++ b/UnleashedRecomp/ui/options_menu_thumbnails.cpp
+@@ -94,7 +94,9 @@ void LoadThumbnails()
+     g_configThumbnails[&Config::Language] = LOAD_ZSTD_TEXTURE(g_language);
+     g_configThumbnails[&Config::VoiceLanguage] = LOAD_ZSTD_TEXTURE(g_voice_language);
+     g_configThumbnails[&Config::Hints] = LOAD_ZSTD_TEXTURE(g_hints);
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+     g_configThumbnails[&Config::AchievementNotifications] = LOAD_ZSTD_TEXTURE(g_achievement_notifications);
++#endif
+ 
+     g_timeOfDayTransitionThumbnails[ETimeOfDayTransition::Xbox] = LOAD_ZSTD_TEXTURE(g_time_of_day_transition_xbox);
+     g_timeOfDayTransitionThumbnails[ETimeOfDayTransition::PlayStation] = LOAD_ZSTD_TEXTURE(g_time_of_day_transition_playstation);
+diff --git a/UnleashedRecomp/ui/achievement_menu.cpp b/UnleashedRecomp/ui/achievement_menu.cpp
+index 5cc3272..48dc106 100644
+--- a/UnleashedRecomp/ui/achievement_menu.cpp
++++ b/UnleashedRecomp/ui/achievement_menu.cpp
+@@ -1,3 +1,4 @@
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+ #include "achievement_menu.h"
+ #include <api/SWA.h>
+ #include <gpu/imgui/imgui_snapshot.h>
+@@ -786,3 +787,4 @@ void AchievementMenu::Close()
+     Game_PlaySound("sys_actstg_pausewinclose");
+     Game_PlaySound("sys_actstg_pausecansel");
+ }
++#endif
+diff --git a/UnleashedRecomp/ui/achievement_overlay.cpp b/UnleashedRecomp/ui/achievement_overlay.cpp
+index 3eda011..9617360 100644
+--- a/UnleashedRecomp/ui/achievement_overlay.cpp
++++ b/UnleashedRecomp/ui/achievement_overlay.cpp
+@@ -1,3 +1,4 @@
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+ #include "achievement_overlay.h"
+ #include <gpu/imgui/imgui_snapshot.h>
+ #include <gpu/video.h>
+@@ -241,3 +242,4 @@ void AchievementOverlay::Close()
+     if (CanDequeueAchievement())
+         s_isVisible = false;
+ }
++#endif
+diff --git a/UnleashedRecomp/user/achievement_manager.cpp b/UnleashedRecomp/user/achievement_manager.cpp
+index 6d2a577..f9be2ce 100644
+--- a/UnleashedRecomp/user/achievement_manager.cpp
++++ b/UnleashedRecomp/user/achievement_manager.cpp
+@@ -1,3 +1,4 @@
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+ #include "achievement_manager.h"
+ #include <os/logger.h>
+ #include <kernel/memory.h>
+@@ -204,3 +205,4 @@ bool AchievementManager::SaveBinary(bool ignoreStatus)
+ 
+     return true;
+ }
++#endif
+diff --git a/UnleashedRecomp/user/achievement_data.cpp b/UnleashedRecomp/user/achievement_data.cpp
+index dd73465..7cffe4a 100644
+--- a/UnleashedRecomp/user/achievement_data.cpp
++++ b/UnleashedRecomp/user/achievement_data.cpp
+@@ -1,3 +1,4 @@
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+ #include "achievement_data.h"
+ 
+ #define NUM_RECORDS sizeof(Records) / sizeof(AchRecord)
+@@ -33,3 +34,4 @@ uint32_t AchievementData::CalculateChecksum()
+ 
+     return result;
+ }
++#endif
+diff --git a/UnleashedRecomp/locale/config_locale.cpp b/UnleashedRecomp/locale/config_locale.cpp
+index 1242e4e..3a91acc 100644
+--- a/UnleashedRecomp/locale/config_locale.cpp
++++ b/UnleashedRecomp/locale/config_locale.cpp
+@@ -148,6 +148,7 @@ CONFIG_DEFINE_LOCALE(ControlTutorial)
+ };
+ 
+ // Japanese Notes: This localization should include furigana.
++#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+ CONFIG_DEFINE_LOCALE(AchievementNotifications)
+ {
+     { ELanguage::English,  { "Achievement Notifications", "Show notifications for unlocking achievements.\n\nAchievements will still be rewarded with notifications disabled." } },
+@@ -158,6 +159,7 @@ CONFIG_DEFINE_LOCALE(AchievementNotifications)
+     { ELanguage::Italian,  { "Notifiche obiettivi", "Mostra delle notifiche quando sblocchi degli obiettivi.\n\nGli obiettivi verranno comunque assegnati anche con le notifiche disattivate." } }
+ };
+ 
++#endif
+ // Japanese Notes: This localization should include furigana.
+ CONFIG_DEFINE_LOCALE(TimeOfDayTransition)
+ {

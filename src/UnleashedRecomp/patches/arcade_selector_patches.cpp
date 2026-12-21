@@ -7,6 +7,7 @@
 #include <ui/arcade_country_caption.h>
 #include "arcade_selector.h"
 #include "arcade_music.h"
+#include "day_checkpoint.h"
 #include "arcade_native_catalog.h"
 #include <vector>
 #include <algorithm>
@@ -279,6 +280,7 @@ PPC_FUNC(sub_82588E78)
     const auto* sequence = GuestString(base, ctx.r3.u32 + 0xA8);
     const auto* stage = sequence ? ArcadeNative::FindStage(sequence) : nullptr;
     const bool alternate = ArcadeMusic::BeginStage(stage);
+    DayCheckpoint::begin(stage && !ArcadeMusic::soloGaia.load(std::memory_order_relaxed));
     if (stage)
         LOGFN("Arcade music: {} uses {}", stage->sequence,
               PhoenixRoute::selected ? "Dark Gaia Phoenix" : DragoonRoute::selected ? "Egg Dragoon" : alternate ? "CrossWorlds" : "original");
@@ -296,11 +298,15 @@ PPC_FUNC(sub_8256D338)
     const uint32_t end = PPC_LOAD_U32(owner + 0x108);
     const uint64_t selected = uint64_t(PPC_LOAD_U32(owner + 0x1C)) + PPC_LOAD_U32(owner + 0x20);
     const uint32_t text = PPC_LOAD_U32(owner + 0xB8);
-    if (!text || !begin || end < begin || selected >= (end - begin) / 0x3C) return;
+    if (!begin || end < begin || selected >= (end - begin) / 0x3C) return;
     const uint32_t row = begin + uint32_t(selected) * 0x3C;
     const char* key = GuestString(base, row);
     const char* sequence = GuestString(base, row + 4);
-    if (!key || (!std::string_view(key).starts_with("Arcade_") &&
+    // Read the same selected entry as the game's info panel, including
+    // the list's scroll offset. A zero numeric score would still show digits.
+    ArcadeCountryCaption::timeOnly = sequence &&
+        (SuperRecords::slot(sequence) != SuperRecords::Slot::None || std::string_view(sequence) == "GoToDarkGaia");
+    if (!text || !key || (!std::string_view(key).starts_with("Arcade_") &&
                  !(sequence && PhoenixRoute::trialFor(sequence)))) return;
     const PPCContext saved = ctx;
     // 824CD6F8 consumes both string arguments. Clone into raw guest slots,

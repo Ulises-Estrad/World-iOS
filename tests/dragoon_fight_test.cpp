@@ -1109,8 +1109,37 @@ static void rebootPressure()
     }
 }
 
+static void catchRetreatingDragoon()
+{
+    for (int round=0;round<Fight::Rounds;++round)
+    {
+        Fight f;
+        f.round=round;
+        f.startBarrage();
+        const int initial=f.bossPoints();
+        for (int t=0;t<90 && length(f.boss-f.player)>=10.2f;++t)
+            f.step({16,0,0,1});
+        assert(f.withinReach() && !f.open() && f.bossPoints()==initial);
+        const Point here=f.boss;
+        float closest=length(f.boss-f.player);
+        for (int t=0;t<=Fight::Contact[3];++t)
+        {
+            Input input{};
+            input.y=1;
+            input.pressed=t==0 || t==5 ? 1u : t==10 ? 2u : 0u;
+            f.step(input);
+            closest=std::min(closest,length(f.boss-f.player));
+            assert(f.phase==Phase::Cannons && !f.open());
+            assert(std::hypot(f.boss.x,f.boss.z)<Fight::ArenaRadius+.001f);
+        }
+        assert(closest<8.5f && closest>5.5f);
+        assert(length(here-f.boss)>3.f && f.bossPoints()<initial && f.charges==1);
+    }
+}
+
 int main()
 {
+    catchRetreatingDragoon();
     rebootPressure();
     framePacing();
     freeFlightAttacks();

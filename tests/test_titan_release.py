@@ -90,8 +90,11 @@ class TitanRelease(unittest.TestCase):
         self.assertEqual(set(full) - set(base), {"SoloGaia/Night.bin", "SoloGaia/TitanLoading.dds",
                                                 "SoloGaia/MotherLoading.dds", "SoloGaia/Duel.bin",
                                                 "SoloGaia/MasterLoading.dds", "SoloGaia/GuardianLoading.dds", "SoloGaia/BossEffects.bin"})
-        self.assertEqual({path for path in base if base[path] != full[path]},
-                         {"mods/DayStageArcade/+WorldMap.ar.00", "mods/DayStageArcade/+WorldMap.arl"})
+        from arcade_on_foot import LOOSE, STAGES
+        self.assertEqual(set(base) - set(full), {"save/ACH-DATA"})
+        self.assertEqual({path for path in base.keys() & full.keys() if base[path] != full[path]},
+                         {"mods/DayStageArcade/+WorldMap.ar.00", "mods/DayStageArcade/+WorldMap.arl"}
+                         | set(STAGES) | set(LOOSE))
         with self.assertRaises(ValueError):
             entries(trials=True)
 

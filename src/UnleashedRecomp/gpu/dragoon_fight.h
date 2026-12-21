@@ -477,7 +477,10 @@ struct Fight : TitanFlight::Combat
         {
             const float range=std::hypot(boss.x-player.x,boss.z-player.z);
             const float inward=std::max(0.f,dot(velocity,forward));
-            velocity=velocity-forward*(inward*(1-curve((range-8.f)/4.f)));
+            // Stop at the hull, not at the outside of the attack window.
+            // A held boost can close the gap, but still blocks melee input.
+            const float clearance=phase==Phase::Cannons ? 5.9f : 8.f;
+            velocity=velocity-forward*(inward*(1-curve((range-clearance)/3.f)));
         }
         player = player + velocity;
         player.y = std::clamp(player.y,Floor,Ceiling);
@@ -513,6 +516,22 @@ struct Fight : TitanFlight::Combat
             goal=boss+away*8.f+side(away)*(leftSwipe() ? -12.f : 12.f);
         Point desired=goal-boss;
         desired=desired*(std::min(.095f,.61f/std::max(length(desired),.001f)));
+        if (phase==Phase::Cannons)
+        {
+            // Do not let the distant goal pull the gunship back across
+            // Sonic. Peel along the rim and keep flying during his punches.
+            // Leave room for a faster boost to catch a short retreat.
+            const float gap=length(delta);
+            const float pursuit=curve((20.f-gap)/7.f);
+            const Point radial=unit({boss.x,0,boss.z});
+            const float rim=curve((std::hypot(boss.x,boss.z)-17.f)/7.f);
+            const Point tangent=side(radial)*(leftSwipe()?-1.f:1.f);
+            const Point escape=unit(lerp(away,tangent,rim*curve((dot(radial,away)+.6f)/.8f)));
+            const float speed=std::lerp(.32f,.19f,curve((13.f-gap)/6.f));
+            Point drift=escape*speed;
+            drift.y=std::clamp((goal.y-boss.y)*.075f,-.085f,.085f);
+            desired=lerp(desired,drift,pursuit);
+        }
         retreatVelocity=lerp(retreatVelocity,desired,.18f);
         boss=shaft(boss+retreatVelocity);
     }

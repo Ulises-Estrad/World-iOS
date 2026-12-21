@@ -69,6 +69,20 @@ def entries(path=MANIFEST, *, dragoon=False, previews=False, trials=False, title
             names.remove(name)
         if names:
             raise ValueError("Incomplete night trial manifest")
+        # The current combined package runs the ice and lava chutes on foot.
+        # Keep the original data manifest usable for older releases.
+        from arcade_on_foot import LOOSE, STAGES
+        # Never seed the retired achievement store on a new installation.
+        result.pop("save/ACH-DATA", None)
+        pending = set(LOOSE) | set(STAGES)
+        for line in path.with_name("on_foot.sha256").read_text(encoding="ascii").splitlines():
+            digest, name = line.split("  ", 1)
+            if name not in pending or name not in result or len(digest) != 64 or len(bytes.fromhex(digest)) != 32:
+                raise ValueError(f"Invalid on-foot day stage entry: {name}")
+            result[name] = digest
+            pending.remove(name)
+        if pending:
+            raise ValueError("Incomplete on-foot day stage manifest")
     if title:
         names = TITLE_FILES.copy()
         for line in path.with_name("world_adventure.sha256").read_text(encoding="ascii").splitlines():
