@@ -27,7 +27,17 @@ struct Out
 };
 // Two views of the same poses and courtyard. The left tile looks down
 // Direct01 and the right looks out from beneath the flaming body.
-static const float3 moon = float3(-.674062,.728823,.120234);
+// Stage selectors are shared between the main and shadow passes.
+// The exported Direct01 vector points from the light towards the stage.
+float3 stageMoon()
+{
+    if(lightParams.w == 1) return normalize(float3(-.2299,.9729,.022));
+    if(lightParams.w == 2) return normalize(float3(-.517,.808,.282));
+    if(lightParams.w == 3) return normalize(float3(-.694,.504,-.514));
+    if(lightParams.w == 4) return normalize(float3(-.334,.886,.321));
+    return float3(-.674062,.728823,.120234);
+}
+#define moon stageMoon()
 float4 shadowClip(float3 world, bool fire)
 {
     if (fire)
@@ -98,6 +108,13 @@ Out vs(In i)
 {
     Out o;
     float4 world=mul(float4(i.p,1),Obj);
+    if (param.x == 1 && lightParams.w == 2 && shotTex.z > 0)
+    {
+        // The Snow sky batch carries the two components of its baked
+        // aurora loop in the unused normal and lamp attributes.
+        float phase = param.z * .76;
+        world.xyz += i.n * cos(phase) + (i.w.xyz - 1) * (16 * sin(phase));
+    }
     if (param.x == 14)
     {
         // Water plants bend beneath a grounded wing and float back up.
@@ -246,10 +263,32 @@ float4 pressure(Out i)
     color += (.26 * rim + .071 * glint + .022 * wake) * (.65 + detail);
     return float4(color,coverage * strength);
 }
+float4 iceSea(Out i)
+{
+    float2 flow = param.z * float2(.011,-.006);
+    float2 a = tex[(uint)shotTex.y].Sample(samp[0],i.uv * 2 + flow).xy * 2 - 1;
+    float2 b = tex[(uint)shotTex.y].Sample(samp[0],i.uv.yx * 4 - flow.yx).xy * 2 - 1;
+    float3 view = normalize(eye.xyz - i.world);
+    float depth = saturate(view.y * 4);
+    float2 slope = (a + b.yx * .33) * (.16 + .105 * depth);
+    float3 n = normalize(float3(slope.x, 1, slope.y));
+    float3 r = reflect(-view, n);
+    float2 sphere = .5 + .46 * r.xz / max(.65,1 + r.y);
+    float3 env = tex[(uint)shotTex.x].Sample(samp[0],sphere).rgb;
+    float3 sea = tex[(uint)param.w].Sample(samp[0],i.uv + .025 * a).rgb;
+    float fresnel = pow(1 - saturate(dot(view,n)), 4);
+    float3 color = sea * float3(.34,.53,.64) + env * env * (.26 + .93 * fresnel);
+    float3 lunar = moon;
+    color += float3(.102,.19,.29) * pow(saturate(dot(r,lunar)), 52);
+    color = lerp(color,float3(.036,.072,.119),1 - smoothstep(.0,.085,view.y));
+    color += .19 * sonicLight(i.world,n,view);
+    return float4(color,1);
+}
 float4 ps(Out i) : SV_Target
 {
     if (param.x == 20) return pressure(i);
     if (param.x == 8) return pond(i);
+    if (param.x == 23) return iceSea(i);
     float2 uv = i.uv;
     if (param.x == 9 || param.x == 10) uv += i.lightUV * param.z;
     float4 base=tex[(uint)param.w].Sample(samp[0],uv)*tint;
@@ -298,15 +337,82 @@ float4 ps(Out i) : SV_Target
         return float4(lerp(base.rgb,tint.rgb,.66),fade*core*core*core*tint.a);
     }
     if(param.x==0) return base; // alpha and additive particle cells
-    if(param.x==1) return float4(base.rgb * (.54 + base.rgb * .46), base.a);
+    if (param.x == 1)
+    {
+        if (lightParams.w == 2 && shotTex.z > 0)
+        {
+            // The original ribbons span three repeats. Only soften the
+            // outer edges so the texture still flows through internal seams.
+            float edge = smoothstep(0,.42,min(uv.x,3 - uv.x)) * smoothstep(0,.19,min(uv.y,1 - uv.y));
+            edge *= smoothstep(.025,.28,abs(i.lightUV.x)) * smoothstep(.07,.29,i.lightUV.y);
+            float3 light = tex[(uint)shotTex.z].Sample(samp[0],uv + float2(param.z * .019,0)).rgb;
+            return float4(base.rgb * (.62 + light * .58), base.a * edge * .68);
+        }
+        return float4(base.rgb * (.54 + base.rgb * .46), base.a);
+    }
     if(param.y>0) clip(base.a-.45);
     float3 n=normalize(i.n+float3(.00001,0,0));
-    if(shotTex.y>0) n=detailNormal(i,n);
+    bool master = param.x == 22 && lightParams.w == 3;
+    if(shotTex.y>0 && !master) n=detailNormal(i,n);
     float3 view=normalize(eye.xyz-i.world);
     // Direct01.light is stored as the ray direction, not the surface-to-light vector.
     float3 key = float3(.1,.241177,.287059) * saturate(dot(n,moon));
     float3 color;
-    if(param.x==2 || param.x==14 || param.x==15)
+    if (param.x == 22)
+    {
+        // Titan and Big Mother use their own environment maps and mask
+        // channels. Reflect in the camera plane, retaining the luminous
+        // eyes and extremities from the diffuse layer.
+        float3 r = reflect(-view,n);
+        float3 v = float3(dot(r,float3(VP[0][0],VP[1][0],VP[2][0])),
+                          dot(r,float3(VP[0][1],VP[1][1],VP[2][1])),
+                          dot(r,float3(VP[0][3],VP[1][3],VP[2][3])));
+        float2 sphere = saturate(.5 + normalize(v).xy * float2(.48,-.48));
+        float3 env = tex[(uint)shotTex.x].Sample(samp[0],sphere).rgb;
+        float2 mask = tex[(uint)shotTex.z].Sample(samp[0],i.uv).rg;
+        float fresnel = pow(1 - saturate(dot(n,view)),3);
+        float direct = shadowVisibility(i.world,n,false);
+        float3 fill = float3(.046,.059,.105) + key * direct + .08 * max(0.,n.y);
+        float3 reflection = env * (.53 + .48 * mask.x + .32 * direct);
+        float3 emission = base.rgb * (.84 + .68 * mask.y + .29 * direct);
+        float3 rim = (env * .83 + float3(.05,.14,.22)) * fresnel;
+        if (master)
+        {
+            // NightEnemyCommon_drE. g_FalloffColor0/1 in flpsc order.
+            // The staff has separate constants from the mantle.
+            const float3 low[5] = {float3(-5,0,0),float3(0,-3,-2),float3(1,0,-5),float3(0,-10,-8),float3(-2,0,-1)};
+            const float3 high[5] = {float3(-5,.5,15),float3(2,12,0),float3(2,0,15),float3(0,15,12),float3(10,0,12)};
+            const float3 wandLow[5] = {float3(-2.5,-3,0),float3(-5,-3.5,0),float3(-1,0,-1),float3(0,-10,-8),float3(0,.5,.5)};
+            const float3 wandHigh[5] = {float3(3.5,2,0),float3(2,4,0),float3(2,0,2),float3(0,15,12),float3(0,4,4)};
+            int form = clamp((int)shotCurve.x,0,4);
+            float2 drift = float2(.1,-.1)*param.z;
+            float a = tex[(uint)shotTex.y].Sample(samp[0],i.uv+drift).r;
+            float b = tex[(uint)shotTex.y].Sample(samp[0],i.uv-drift).g;
+            float grain = saturate((a + b*1.5)*.4);
+            float facing = 1 - saturate(dot(n,view));
+            float3 lower = shotCurve.y > .5 ? wandLow[form] : low[form];
+            float3 upper = shotCurve.y > .5 ? wandHigh[form] : high[form];
+            float3 edge = max(0.,lerp(lower,upper,facing*facing));
+            rim = env*fresnel*.57 + edge*(.044+.086*grain)*(.4+.6*mask.x);
+            emission = base.rgb*(.81 + .24*direct + mask.y*(form==3 ? 1.0 : 3.0)*(.24+.44*grain));
+        }
+        color = reflection + emission + rim + fill * .22;
+        color += sonicLight(i.world,n,view) * (.17 + base.rgb * .28);
+        color += float3(1,.65,.25) * shotCurve.w;
+        // The light starts inside the animated belly. Thinner parts near
+        // the cavity light up first, then the shoulders catch the burst.
+        if (shotTex.w > 0)
+        {
+            float3 delta = i.world - shotCurve.xyz;
+            delta.y *= 1.5;
+            float intensity = shotTex.w;
+            float falloff = exp2(-dot(delta,delta) / (6 + 12*intensity));
+            float core = intensity * falloff * (.44 + .56*intensity);
+            color = lerp(color, float3(.7,.19,.008) * (1 + mask.y), saturate(core * 1.5));
+            color += float3(2.3,1.46,.13) * core + float3(2.3,2.1,1.56) * core * core;
+        }
+    }
+    else if(param.x==2 || param.x==14 || param.x==15 || param.x==21)
     {
         // Both GIA and diffuse are stored as unorm bytes. Decode the
         // texels before multiplying. Alpha is directional light visibility.
@@ -330,14 +436,48 @@ float4 ps(Out i) : SV_Target
         // return across the paving, strongest at the inner ring.
         float floorWeight = saturate(n.y) * (1 - smoothstep(2,12,abs(i.world.y)));
         float court = floorWeight * (1 - smoothstep(8,63,length(i.world.xz)));
-        lighting += float3(.905882,.866667,.647059) * court * (.31 + .47 * shotTex.w) * lerp(.36,1.,direct);
+        if (param.x == 21)
+        {
+            float regionKey = lightParams.w;
+            bool snow = regionKey == 2, city = regionKey == 3, temple = regionKey == 4;
+            // The Empire City chase boom and the low spear shot can cross
+            // the parapet. Clip foreground scenery on the camera side of
+            // the roof only. Keep the deck and both shadow maps intact.
+            if (city && i.world.y > .08)
+            {
+                float radius2 = dot(i.world.xz, i.world.xz);
+                float facingEye = dot(i.world.xz, eye.xz - i.world.xz);
+                if (radius2 > 46.25*46.25 && facingEye > -1.) discard;
+            }
+            float3 nightKey = temple ? float3(.117647,.117647,.176471) :
+                              city ? float3(0,.172549,.317647) :
+                              snow ? float3(.229,.280,.287) : float3(.231,.322,.624);
+            float3 fill = temple ? float3(.015,.022,.046) : city ? float3(.03,.042,.085) :
+                          float3(.028,.039,.072);
+            // pr_ fixtures already contribute to GIA. Only rt_ values enter lamps.
+            float3 staticGI = gi * lerp(.42,.96,direct);
+            float lampPulse = temple ? 1 + .047*sin(param.z*9.4) + .021*sin(param.z*16.2) : 1;
+            // Keep the old baked occlusion in vertical and overhanging surfaces.
+            float openSky = saturate(visibility);
+            float wall = 1-smoothstep(.17,.92,n.y);
+            float ambience = temple ? .62 : city ? .76 : (snow ? .83 : .75)*(1-.20*wall);
+            lighting = staticGI*ambience + i.lamps*lampPulse + fill;
+            lighting += nightKey * saturate(dot(n,moon)) * openSky * direct;
+            if (snow) lighting += float3(.056,.101,.164) * saturate(n.y) * direct * openSky;
+            float rolloff = snow ? .36 : temple ? .48 : city ? .28 : .16;
+            lighting /= 1 + rolloff * lighting;
+            moving = 0;
+        }
+        else
+            lighting += float3(.905882,.866667,.647059) * court * (.31 + .47 * shotTex.w) * lerp(.36,1.,direct);
         color = diffuse * (lighting + moving);
-        color += (diffuse + .072) * sonicLight(i.world,n,view);
+        color += (diffuse + .072) * sonicLight(i.world,n,view) * (param.x == 21 ? .22 : 1.);
         // Emission masks for paper lanterns, temple doors and windows.
         if (shotTex.z > 0)
         {
             float3 source = tex[(uint)shotTex.z].Sample(samp[0],i.uv).rgb;
-            color += source * source * 1.9;
+            float gain = lightParams.w == 4 ? 1.54 : lightParams.w == 3 ? 1.44 : lightParams.w>0 ? 1.38 : 1.90;
+            color += source * source * gain;
         }
         // Wet paving catches the broad highlight from the fire above it.
         float3 reflected = reflect(-view,n);

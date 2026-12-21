@@ -1,4 +1,4 @@
-name: Compile unsigned Sonic Unleashed iOS
+name: Compile unsigned Sonic World Adventure iOS
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ jobs:
       INPUT_TAG: private-build-inputs-v1
       SOURCE_COMMIT: 5d5adbc7e6953990be3184e8614787d93940b713
       SOURCE_REPOSITORY: https://github.com/Markos-Th09/UnleashedRecomp.git
-      IPA_NAME: DO-NOT-INSTALL-Sonic-Unleashed-Code-Only.ipa
+      IPA_NAME: DO-NOT-INSTALL-Sonic-World-Adventure-Code-Only.ipa
       GH_TOKEN: ${{ github.token }}
 
     steps:
@@ -106,7 +106,7 @@ jobs:
       - name: Test Phoenix combat, stage routing and audio policy
         run: |
           set -euo pipefail
-          for test in phoenix_test phoenix_assets_test; do
+          for test in phoenix_test phoenix_assets_test attack_timing_test super_records_test titan_seeker_test; do
             clang++ -std=c++20 -Wall -Wextra -Werror -pthread -UNDEBUG \
               -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/gpu" \
               -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/patches" \
@@ -122,8 +122,8 @@ jobs:
           GAME_DATA_ROOT="$RUNNER_TEMP/userdata" \
           JOBS="$(sysctl -n hw.logicalcpu)" \
             ./tools/package_ios_ipa.sh
-          test -s out/Sonic-Unleashed.ipa
-          unzip -tq out/Sonic-Unleashed.ipa
+          test -s "out/Sonic World Adventure.ipa"
+          unzip -tq "out/Sonic World Adventure.ipa"
           python3 - <<'PY'
           import plistlib
           import zipfile
@@ -136,7 +136,7 @@ jobs:
           assert commands, 'Missing host shader compiler build evidence'
           assert all('-DUNLEASHED_RECOMP' in entry['command'] for entry in commands), 'Unleashed shader specializations disabled'
 
-          ipa = "out/Sonic-Unleashed.ipa"
+          ipa = "out/Sonic World Adventure.ipa"
           prefix = "Payload/Sonic Unleashed.app/"
           icons = {
               "Icon-20.png", "Icon-20@2x.png", "Icon-20@3x.png",
@@ -147,7 +147,8 @@ jobs:
           }
           with zipfile.ZipFile(ipa) as archive:
               info = plistlib.loads(archive.read(prefix + "Info.plist"))
-              assert info["CFBundleDisplayName"] == "Sonic Unleashed"
+              assert info["CFBundleDisplayName"] == "Sonic World Adventure"
+              assert info["CFBundleName"] == "Sonic World Adventure"
               assert info["CFBundleExecutable"] == "Sonic Unleashed"
               assert info["CFBundleShortVersionString"] == "1.0.19"
               assert info["CFBundleIdentifier"] == "hedge-dev.UnleashedRecomp"
@@ -162,6 +163,11 @@ jobs:
                   b"SoloGaia/Finale.bin",
                   b"Phoenix.bin",
                   b"GoToChinaBoss",
+                  b"GoToMykonosETF", b"GoToSnowETF",
+                  b"GoToNYETF", b"GoToPetraBoss",
+                  b"SoloGaia/Night.bin", b"SoloGaia/Duel.bin",
+                  b"MasterLoading.dds", b"GuardianLoading.dds",
+                  b"isFramebufferOnly", b"copyTextureRegion", b"resolveAndKeep",
                   b"SoloGaia/Dragoon/Scene.bin",
                   b"SoloGaia/Dragoon/Audio.bin",
                   b"GoToEggManLandBoss",
@@ -206,7 +212,7 @@ jobs:
               assert not missing, f"Missing app icons: {missing}"
               assert not any(name.startswith(prefix + "GameData/") for name in archive.namelist())
           PY
-          mv out/Sonic-Unleashed.ipa "out/$IPA_NAME"
+          mv "out/Sonic World Adventure.ipa" "out/$IPA_NAME"
           shasum -a 256 "out/$IPA_NAME" > "out/$IPA_NAME.sha256"
 
       - name: Upload compiled IPA for local data injection

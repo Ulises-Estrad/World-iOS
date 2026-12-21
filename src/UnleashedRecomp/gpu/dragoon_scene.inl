@@ -91,18 +91,18 @@ struct Camera
         V d=unit(boss-player), y=v(0,1,0), x=unit(XMVector3Cross(d,y));
         float age=float(f.age);
         // Blocking, ice and the damage recovery stay on the flight camera.
-        float back=5.55f, shoulder=1.45f, height=1.75f;
+        float back=5.45f, shoulder=1.18f, height=1.67f;
         // Open the two-shot for the drill and the parry.
         fov=55;
         const int sweep=f.swipeAge();
-        float pull=f.phase==Phase::Drill ? ease((age-12)/27) : 1-ease(sweep/41.f);
+        float pull=f.phase==Phase::Drill ? ease((sweep+40)/27.f) : 1-ease(sweep/41.f);
         // Let both outer arcs clear the lens before closing on the pair.
         fov+=pull*5;
-        back+=pull*2.5f;
-        shoulder+=pull*2.5f;
+        back+=pull*1.45f;
+        shoulder+=pull*1.08f;
         float stance=f.open() ? ease(age/21) : f.phase==Phase::Storm ? 1-ease(age/25) : 0;
-        back+=stance*1.4f;
-        shoulder+=stance*1.8f;
+        back+=stance*.93f;
+        shoulder+=stance*.91f;
         eye=player-d*back+x*shoulder+y*height;
         const float lift=.24f+.60f*max(stance,pull);
         focus=mix(player,boss,min(.46f,7.f/max(1.f,length3(boss-player))))+y*lift;
@@ -488,10 +488,10 @@ struct Scene
         const float hoverRoll=.055f*sinf(f.tick*.054f);
         const float roll=f.phase==Phase::Launch ? age*.19f :
                          counter ? hoverRoll*swingWeight+.035f*sinf(age*1.87f)*(1-swingWeight) : hoverRoll;
-        const float sway=f.phase==Phase::Recovering ? ease((age-Fight::RestartBlend-Fight::StartMotion)/24.f) :
+        const float sway=f.phase==Phase::Recovering ? ease((age-Fight::RestartBlend-Fight::RestartTicks)/Fight::Settle) :
                          f.phase==Phase::Intro ? ease((age-Fight::StartMotion)/24.f) :
                          f.phase!=Phase::Knockback ? 1.f : f.age<Fight::Recover ?
-                         1-ease((age-Fight::Recover+14)/14) : ease((age-Fight::Hover)/24.f);
+                         1-ease((age-Fight::Recover+14)/14) : ease((age-Fight::Hover)/Fight::Settle);
         M orientation=rot(0,0,roll*sway)*axes(face);
         // Aim the centre pose of the arc once, leaving the elbow and tip
         // free to travel past Sonic on either side of the contact frame.
@@ -589,7 +589,7 @@ struct Scene
             return;
         }
         const float tick=float(f.tick);
-        if (f.flash && !f.open())
+        if (f.flash && !f.canStrike())
         {
             V at=vec(f.impact);
             float u=f.flash/18.f;
@@ -763,7 +763,7 @@ struct Scene
         if (hero.dead || f.phase==Phase::Down) return v();
         // Keep the aim and the HUD still. Use Gaia's actual hit history
         // for the D21 combinations and its decaying impulse for other hits.
-        if (f.open() && f.age>=18) return impactOffset(hero,aspect);
+        if (f.canStrike() && (!f.open() || f.age>=18)) return impactOffset(hero,aspect);
         V displacement=v();
         auto pulse=[&](int age,int span,float strength,float angle) {
             if (age<0 || age>=span) return;
@@ -825,6 +825,7 @@ struct Scene
             steel.deform(machine);
             actorShadow(g,steel.parts,machine.pos("Chest1"),false);
             glass.deform(machine);
+            if (!hero.hits.empty()) fitArmour();
             float hit=f.flash*.016f;
             g.draw(steel.parts,ident,22,rgba(hit,hit*.48f,hit*.2f,light));
             g.draw(glass.parts,ident,34,rgba(f.vulnerable() ? 1.f : 0.f,
@@ -841,6 +842,7 @@ struct Scene
             if (!native) g.draw(sonic.parts,ident,23,rgba(1,1,1,light));
             effectsOrientation=orientation;
             effectsPending=hero.dead || hero.stun || f.open() || f.boost ||
+                hero.poseTick>=0 || hero.gold>.001f || !hero.hits.empty() ||
                 (hero.boostStart>=0 && hero.t-hero.boostEnd<7 && !f.frozen()) ||
                 any_of(begin(f.bursts),end(f.bursts),[](const auto &hit) {
                     return hit.ring>=0 && Fight::ImpactTicks-hit.life<Fight::RingTicks;
@@ -851,7 +853,8 @@ struct Scene
         weapons(g,action);
         strikes(g,f);
         ending(g,f);
-        if (f.phase==Phase::Intro) title.draw(g,f.age-Fight::TitleStart,reverseDepth);
+        if (f.phase==Phase::Intro && f.age>=Fight::TitleStart && f.age<=Fight::TitleStart+Fight::StartMotion)
+            effectsPending=true;
     }
 };
 static Scene scene;

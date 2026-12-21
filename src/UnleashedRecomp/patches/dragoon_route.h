@@ -1,5 +1,6 @@
 #pragma once
 
+#include "super_records.h"
 #include <atomic>
 #include <cstring>
 #include <filesystem>
@@ -13,21 +14,8 @@ inline std::atomic_bool selected{false}, routeLoaded{false};
 // Count only the current attempt, from control to the last jab. Share
 // the exact 60 Hz tick with the guest's time row and score conversion.
 inline std::atomic_int clearTicks{-1};
-inline constexpr int rankLimits[]={90*60,105*60,125*60,150*60,180*60};
-inline constexpr unsigned score(int ticks)
-{
-    // Meet the resident Results thresholds exactly. A single tick past
-    // each cutoff drops below it, even when the displayed time rounds.
-    int previous=0;
-    unsigned target=100000;
-    for (int end:rankLimits)
-    {
-        if (ticks<=end) return target+unsigned((end-ticks)*10000/(end-previous));
-        previous=end;
-        target-=10000;
-    }
-    return ticks>=previous+180*60 ? 0u : unsigned((previous+180*60-ticks)*60000/(180*60));
-}
+inline constexpr auto rankLimits=SuperRecords::limits;
+inline constexpr unsigned score(int ticks) { return SuperRecords::points(ticks); }
 inline unsigned resultPoints(unsigned nativePoints)
 {
     const int ticks=clearTicks.load();

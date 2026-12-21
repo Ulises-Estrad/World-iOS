@@ -62,7 +62,7 @@ struct Camera
         Vec out = Fight::approach(b.origin, b.axis, 36, 68);
         Vec facing = unit(out * 27 - cross(Y, out) * 6);
         Vec side = cross(Y, facing);
-        Vec spot = flat(b.origin) + facing * 17 - side * 2.45f;
+        Vec spot = flat(b.origin) + facing * (b.trial ? 23.f : 17.f) - side * 2.45f;
         spot.y = std::max(.04f, Fight::ground(spot)) + .99f;
         Frame mark{side, Y, facing, spot};
         float arrival = 1 - ease((seconds - 1.22f) / 1.85f);
@@ -126,6 +126,25 @@ struct Camera
         aimAt = b.sonic + lerp(focus, lift, weight);
         degrees += (45 + 7 * b.boostWeight - degrees) * weight;
     }
+    // Frame the hero and target by angular separation. Keep the lens boom
+    // outside the movement bounds and reserve vertical room for the HUD.
+    static void pursuit(Vec hero, Vec boss, Vec heading, float distance, float shoulder,
+                        float height, float lift, Vec &e, Vec &target)
+    {
+        Vec base=unit(flat(boss-hero),unit(flat(heading),-Z));
+        Vec right=cross(base,Y);
+        float range=std::max(2.f,len(flat(boss-hero)));
+        float tilt=std::clamp((hero.y-boss.y)/range,-.52f,.51f);
+        e=hero-base*distance+right*shoulder+Y*(height+distance*tilt);
+        e.y=std::max(2.25f,e.y);
+        Vec h=unit(hero-e,base), a=unit(boss-e,h);
+        Vec rise=unit(Y-h*h.y,Y);
+        Vec bias=(a-h)*.59f+rise*lift;
+        bias=bias-h*dot(h,bias);
+        float size=len(bias);
+        target=e+unit(h+bias*std::min(1.f,.29f/std::max(.001f,size)),h)*15.f;
+    }
+
     void follow(const Fight &b, const ArenaCollision *arena = nullptr)
     {
         auto phase = b.phase;
@@ -135,6 +154,7 @@ struct Camera
         // player and respect the usual ground clearance without a cut.
         if (phase == Phase::Fall && tracking)
         {
+            if (b.waterLanding) hero.y=std::max(hero.y,Fight::Sea+.35f);
             Vec e = hero + followEye;
             if (e.y < 2.2f)
             {
@@ -160,7 +180,7 @@ struct Camera
                      : phase == Phase::Orbit ? 1.f
                      : phase == Phase::Bank  ? 1 - ease(t / Fight::ClimbOut)
                                              : 0.f;
-        Vec e = hero + offset * (6.4f + b.boostWeight * 1.4f + wide * 3.8f) + Y * (1.95f + wide * 1.55f) +
+        Vec e = hero + offset * (6.4f + b.boostWeight * 1.05f + wide * 1.15f) + Y * (1.95f + wide * .49f) +
                 side * 1.45f;
         Vec target = hero + unit(boss - hero) * std::clamp(.48f * d, 5.f, 17.f) + Y * 1.15f;
         float degrees = 53.f + 10.f * b.boostWeight + wide * (9.f - 4.f * b.boostWeight);
@@ -214,7 +234,7 @@ struct Camera
             // Pan across the pass on the same side of Sonic, then look up
             // from his shoulder to follow the inversion and the return dive.
             Vec from = unit(flat(b.face));
-            Vec arm = unit(from * 11 + cross(Y, from) * (b.passSide * 14));
+            Vec arm = unit(from * 11 + cross(Y, from) * (b.passSide * 7.5f));
             // Keep the climb in profile. Finish the pan as the wings roll
             // level so the next charge comes straight down the view axis.
             float pan =
@@ -224,7 +244,7 @@ struct Camera
             Vec boom = arm * std::cos(yaw) + cross(Y, arm) * std::sin(yaw);
             float pull = ease(t / 16.f);
             float release = ease((t - Fight::Inverted - 6.f) / (Fight::TurnTime - Fight::Inverted - 6));
-            Vec track = hero + boom * (17.8045f + 2 * pull) +
+            Vec track = hero + boom * (11.1f + 1.1f * pull) +
                         Y * (4 - ease(t / 35.f) * (3 + .39f * std::max(0.f, boss.y - hero.y)));
             e = lerp(track, e, release);
             e.y = std::max(2.2f, e.y);
@@ -378,6 +398,25 @@ struct Camera
                 }
             }
         }
+        if (b.trial && (phase == Phase::Orbit || b.vulnerable()))
+        {
+            float nearWeight = 1-ease((d-12.f)/18.f);
+            float wing = (b.trial==1 ? 2.25f : 1.72f) + .65f*nearWeight;
+            pursuit(hero,boss,b.heading,8.8f+1.4f*nearWeight+1.35f*b.boostWeight,
+                    wing,2.65f,.106f,e,target);
+            degrees=58.f+5*b.boostWeight+3*nearWeight;
+        }
+        else if (!b.trial && (phase==Phase::Orbit || phase==Phase::Ignite))
+        {
+            // During take-off, ease into the same shoulder offset and
+            // elevation as pursuit so the boots clear the bottom gauge.
+            Vec chaseEye, chaseAim;
+            const float lift = .042f + .063f * (phase==Phase::Orbit ? ease(t/28.f) : 0.f);
+            pursuit(hero,boss,b.heading,7.55f+1.05f*b.boostWeight,1.45f,2.44f,lift,chaseEye,chaseAim);
+            const float pull = phase==Phase::Orbit ? 1.f : ease((b.launchTime()-22.f)/54.f);
+            e=lerp(e,chaseEye,pull);
+            target=lerp(target,chaseAim,pull);
+        }
         if (b.view.blend > 0 && !b.finisher())
             orbitPlayer(b, e, target, degrees, ease(b.view.blend));
         else if (phase == Phase::Rush && b.view.blend > 0 && t < 18)
@@ -434,6 +473,8 @@ inline int materialPass(int surface, const Key &texture)
     {
         if (texture == "myk_water_st_common_dif")
             return 8;
+        if (texture == "ho/snw_water_st_night_dif")
+            return 23;
         if (texture.starts_with("chn_water_ny_fall"))
             return 9;
         if (texture == "chn_cfog_sample01")
@@ -468,9 +509,75 @@ struct Batch
     Mode mode;
     Color tint;
 };
+// Shared P22/S08 contact test. Inputs are final world-space triangles,
+// after armature animation, floor seating and any procedural reach.
+// Keep the nearest positive intersection, including back-facing plates.
+// A lane through a gap can still graze an adjacent cheek or armour seam.
+struct StrikeSurface
+{
+    Vec start,dir;
+    float reach, distance, miss=1.e12f;
+    Vec point{}, fallback{};
+    StrikeSurface(Vec origin,Vec direction,float limit)
+        : start(origin),dir(unit(direction)),reach(limit),distance(limit+1) {}
+    template<class VerticesT, class IndicesT>
+    void sample(const VerticesT &verts,const IndicesT &tri)
+    {
+        auto position=[&](unsigned i) {
+            const auto &p=verts[i].p;
+            return Vec{p.x,p.y,p.z};
+        };
+        Vec end=start+dir*std::min(reach,distance);
+        Vec lo{std::min(start.x,end.x),std::min(start.y,end.y),std::min(start.z,end.z)};
+        Vec hi{std::max(start.x,end.x),std::max(start.y,end.y),std::max(start.z,end.z)};
+        for (size_t k=0;k+2<tri.size();k+=3)
+        {
+            const Vec a=position(tri[k]), b=position(tri[k+1]), c=position(tri[k+2]);
+            if (std::max({a.x,b.x,c.x})<lo.x || std::min({a.x,b.x,c.x})>hi.x ||
+                std::max({a.y,b.y,c.y})<lo.y || std::min({a.y,b.y,c.y})>hi.y ||
+                std::max({a.z,b.z,c.z})<lo.z || std::min({a.z,b.z,c.z})>hi.z) continue;
+            const Vec e=b-a, f=c-a, axis=cross(dir,f);
+            const float det=dot(e,axis);
+            if (std::abs(det)<.000001f) continue;
+            const Vec delta=start-a;
+            const float u=dot(delta,axis)/det;
+            if (u<0 || u>1) continue;
+            const Vec side=cross(delta,e);
+            const float v=dot(dir,side)/det;
+            if (v<0 || u+v>1) continue;
+            const float d=dot(f,side)/det;
+            if (d>=0 && d<=reach && d<distance)
+            {
+                distance=d;
+                point=start+dir*d;
+            }
+        }
+        if (distance<=reach) return;
+        for (const auto &vertex:verts)
+        {
+            const Vec a{vertex.p.x,vertex.p.y,vertex.p.z}, d=a-start;
+            float along=dot(dir,d);
+            if (along<=.01f || along>reach) continue;
+            const Vec lateral=d-dir*along;
+            const float error=dot(lateral,lateral)+.0015f*along*along;
+            if (error<miss) { miss=error; fallback=a; }
+        }
+    }
+    bool finish(float tolerance)
+    {
+        if (distance<=reach) return true;
+        if (miss>tolerance*tolerance) return false;
+        point=fallback;
+        distance=len(point-start);
+        if (distance>reach) return false;
+        dir=unit(point-start,dir);
+        return true;
+    }
+};
 struct Scene
 {
     Data &data;
+    const NightFloor *floor = nullptr;
     Camera camera;
     SkinMatrix palette[256]{};
     Vec wings[2]{}, playerRoot{}, lightOrigin{}, mouth{};
@@ -483,7 +590,9 @@ struct Scene
     // with the playable launch, and a recovery relights from zero.
     float fire = 0;
     std::vector<Batch> commands;
-    size_t count = 0;
+    size_t count = 0, bossFirst = 0, bossEnd = 0;
+    Frame brokenClub{};
+    int brokenAt=-1;
     explicit Scene(Data &d) : data(d)
     {
     }
@@ -677,7 +786,7 @@ struct Scene
         auto &q = batch("eff_com_flash00", Mode::Alpha, {.008f, .012f, .028f, alpha});
         if (len(flat(at)) > 34 + len(across) + len(along))
         {
-            quad(q, flat(at) + Y * (Fight::ground(at) + .015f), across, along);
+            quad(q, flat(at) + Y * ((floor ? floor->height(at) : Fight::ground(at)) + .015f), across, along);
             return;
         }
         constexpr int N = 10;
@@ -686,7 +795,7 @@ struct Scene
             {
                 float u = i / float(N), v = j / float(N);
                 Vec p = at + across * (2 * u - 1) + along * (1 - 2 * v);
-                p.y = Fight::ground(p) + .015f;
+                p.y = (floor ? floor->height(p) : Fight::ground(p)) + .015f;
                 int base = int(q.vertices.size());
                 q.vertices.push_back({p, u, v});
                 if (i && j)
@@ -827,7 +936,9 @@ struct Scene
                                                          : b.fireStrength();
         // Retain the white down and violet wing material through burnout,
         // impact and Results. Only the shield emitters and lamp change.
+        bossFirst=count;
         model("lit", body, true);
+        bossEnd=count;
         playerRoot = b.sonic;
         if (impact)
         {
@@ -1251,6 +1362,56 @@ struct Scene
             }
         }
     }
+    // Two sheets of cold powder roll away along the ice. Give the
+    // finer crystals independent ballistic paths above the leading edge.
+    // Keep all billboards in world space and batch each layer together.
+    void snowImpact(Vec origin, int age)
+    {
+        if (age < 0 || age >= 56) return;
+        origin.y = floor ? floor->height(origin) : 0;
+        for (int layer=0; layer<2; ++layer)
+        {
+            float t = sat((age-layer*3.f)/(layer ? 53.f : 34.f));
+            if (t >= 1) continue;
+            float fade = (1-ease((t-.16f)/.84f)) * (layer ? ease(t*8) : 1.f);
+            if (fade < .001f) continue;
+            auto &puff = batch("eff_boss_chn_smoke1", Mode::Alpha,
+                               {.88f,1.06f,1.24f,fade*(layer ? .68f : .95f)});
+            for (int i=0; i<26; ++i)
+            {
+                float angle = (i+layer*.48f)*(2*Pi/26);
+                float seed = i*13.72f+layer*7;
+                Vec dir = radial(angle+.064f*std::sin(seed));
+                // Keep the lane facing the lens thin, leaving the glove visible.
+                float side = ease((dot(dir,camera.forward)+.78f)*2.1f);
+                if (side < .1f) continue;
+                float speed = (layer ? 4.2f : 8.7f) + 1.25f*std::sin(seed);
+                float r = .42f + speed*t*(2-t);
+                float curl = std::sin(Pi*t)*(.54f+.33f*std::cos(seed));
+                float h = (.29f + t*.86f + curl)*side;
+                Vec pos = origin + dir*r + Y*(.07f + h*(.42f+.42f*t));
+                float width = (.57f + 1.76f*t + .47f*curl)*side;
+                float roll = .36f*std::cos(seed+3.6f*t);
+                quad(puff,pos,(camera.right+camera.up*roll)*width,(camera.up-camera.right*roll)*h);
+            }
+        }
+        if (age > 40) return;
+        auto &flakes = batch("eff_com_flash00", Mode::Alpha,{.86f,.96f,1.f,.94f*(1-ease((age-21.f)/18))});
+        for (int i=0; i<104; ++i)
+        {
+            float seed = i*2.39996f;
+            float t = float(age-i%4)/(22.f + (i*7)%19);
+            if (t < 0 || t >= 1) continue;
+            Vec dir = radial(seed);
+            if (dot(dir,camera.forward) < -.84f) continue;
+            float distance = 3.1f + 5.6f*std::abs(std::cos(seed*2.1f));
+            float height = .43f + 1.68f*std::abs(std::sin(seed*3.2f));
+            Vec center = origin + dir*(.46f+distance*t*(1.5f-.5f*t)) + Y*(.12f+4*height*t*(1-t));
+            Vec path = dir*(distance*(1.5f-t)) + Y*(4*height*(1-2*t));
+            float size = (.013f + (i%5)*.006f)*(1-.52f*t);
+            quad(flakes,center,unit(path)*size*(3.2f-2*t),unit(cross(path,camera.forward),camera.up)*size);
+        }
+    }
     void effects(const Fight &b)
     {
         flightFeathers(b);
@@ -1259,6 +1420,11 @@ struct Scene
             int age = b.tick - fx.tick;
             if (fx.type == Effect::Landing)
             {
+                if (b.trial == 2)
+                {
+                    snowImpact(fx.p,age);
+                    continue;
+                }
                 if (age >= 0 && age < 21)
                 {
                     float u = age / 21.f;
@@ -1289,8 +1455,16 @@ struct Scene
             Vec at = fx.p;
             const bool relight = fx.type == Effect::Flare && b.phase == Phase::Ignite && b.stormTime();
             Color c = relight ? flameFront : fx.type == Effect::Hurt ? hot : gold;
-            float radius = wave ? 18.f : 4.5f;
+            bool punch = b.trial == 1 && b.finisher() && fx.type == Effect::Hit &&
+                         b.finishAge() >= Fight::TitanBlows[2]-Fight::GroundSlam;
+            if (punch && age>10) continue;
+            float radius = wave ? 18.f : punch ? 2.55f : 4.5f;
             float flash = wave ? .7f * (1 - ease(age / 7.f)) : a;
+            if (punch)
+            {
+                a *= 1-ease((age-3)/7.f);
+                flash = a*.35f;
+            }
             glow(at, radius * (.48f + t), c.alpha(flash));
             glow(at, radius * (.35f + t), white.alpha(flash * flash), "eff_common_cross_ray00", t * 2);
             if (wave)
@@ -1336,7 +1510,7 @@ struct Scene
         float opacity = .42f - .23f * sat(p.y / 24.f);
         contactShadow(p, {r * .58f, 0, 0}, {0, 0, r * .43f}, opacity);
     }
-    void title(int frame, float aspect)
+    void title(int frame, float aspect, unsigned trial = 0, bool city = false)
     {
         if (frame < 0 || frame >= Fight::NameTime)
             return;
@@ -1347,19 +1521,44 @@ struct Scene
         Batch *pass = nullptr;
         for (auto &cell : data.nameCard[frame])
         {
+            // Keep the paired shadow and metallic casts of 01_Anim.
+            // Replace the first word and, for Big Mother, the lower line.
+            // The right-hand "Gaia" cast has no counterpart in either name.
+            bool text = trial && cell.sheet;
+            bool lower = cell.corner[0].v > .54f;
+            if (text && (cell.corner[0].u > .25f || (trial == 1 && lower))) continue;
+            unsigned line = trial == 1 ? 0 : lower ? 2 : 1;
             Mode mode = cell.sheet ? Mode::Alpha : Mode::Glow;
             if (!pass || pass->mode != mode)
             {
-                pass = &batch(cell.sheet ? "mat_boss_en_001" : "mat_result_comon_001", mode, {});
+                pass = &batch(text ? (city ? "mat_city_names" : "mat_trial_names") :
+                              cell.sheet ? "mat_boss_en_001" : "mat_result_comon_001", mode, {});
                 pass->card = true;
             }
             auto first = uint16_t(pass->vertices.size());
             for (auto &v : cell.corner)
             {
                 auto channel = [&](int shift) { return float((v.rgba >> shift) & 255) / 255; };
-                Vec point{(v.x / 640 - 1) * sx, (1 - v.y / 360) * sy, 0};
+                float x=v.x, y=v.y, u=v.u, uvY=v.v;
+                if (text)
+                {
+                    int corner = int(&v-cell.corner);
+                    float w = city ? (line==0 ? 276.f : line==1 ? 190.f : 326.f) : float(NightNames::width(line));
+                    // Preserve both the collapse and exit translation of
+                    // each CSD line. The original left edge is at x=578.
+                    x = cell.corner[0].x + 151.f + (corner>=2 ? .5f : -.5f)*w;
+                    if (trial == 1) y += 20;
+                    u = corner>=2 ? w/NightNames::Width : 0;
+                    uvY = float(NightNames::row(line)+(corner%2)*NightNames::Rows)/NightNames::Height;
+                }
+                else if (trial)
+                {
+                    x = 729.f + (x-729.f)*(trial == 1 ? .67f : .86f);
+                    if (trial == 1) y = 480.f + (y-480.f)*.65f;
+                }
+                Vec point{(x / 640 - 1) * sx, (1 - y / 360) * sy, 0};
                 pass->vertices.push_back(
-                    {point, v.u, v.v, {}, {channel(0), channel(8), channel(16), channel(24)}});
+                    {point, u, uvY, {}, {channel(0), channel(8), channel(16), channel(24)}});
             }
             for (int j : {0, 1, 2, 2, 1, 3})
                 pass->indices.push_back(uint16_t(first + j));

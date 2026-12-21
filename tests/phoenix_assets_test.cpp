@@ -32,6 +32,26 @@ static_assert(!PhoenixRoute::hiddenArenaEffect("sp_sonic_QTE_forceaura02"));
 static_assert(!PhoenixRoute::hiddenArenaEffect("sp_sonic_boost"));
 static_assert(!PhoenixRoute::hiddenArenaEffect("dot_common1"));
 
+static void checkNightFloor()
+{
+    // A sloping paving stone, buried triangle and overhead prop.
+    Part part{};
+    part.vertices.resize(9);
+    for (int i=0; i<3; ++i)
+    {
+        float y = i==0 ? -.5f : (i==1 ? -.9f : .25f);
+        part.vertices[i*3].position = {-3,y,-3};
+        part.vertices[i*3+1].position = {3,y+(i==0 ? .3f : 0.f),-3};
+        part.vertices[i*3+2].position = {0,y,3};
+        for (int j=0; j<3; ++j) part.indices.push_back(uint16_t(i*3+j));
+    }
+    NightFloor court({part});
+    assert(std::abs(court.height({0,8,0}) + .425f) < 1e-5f);
+    assert(std::abs(court.height({1,-8,0}) + .375f) < 1e-5f);
+    assert(std::abs(court.height({-1,0,0}) + .475f) < 1e-5f);
+    assert(court.height({24,0,24}) == court.center);
+}
+
 static void checkResultMusic()
 {
     // Guest addresses are byte offsets. Exercise a bank alongside other
@@ -229,6 +249,43 @@ static void checkOpening(Data &data)
         scene.count = 0;
         scene.effects(b);
         assert(scene.count > 0 && scene.commands[0].tint.g == Scene::flameFront.g);
+    }
+    // Distinct stereo loops, including the pause path, replay and a switch
+    // back to the shared Phoenix bank. Check both channels across a wrap.
+    {
+        Audio mixer(data);
+        mixer.musicGain = 1.f;
+        std::array<float, 8> pcm{};
+        auto song = std::make_shared<const std::vector<short>>(
+            std::initializer_list<short>{2048, -4096, 8192, 1024, 512, -512});
+        mixer.setSong(song);
+        mixer.mix(pcm.data(), 1, 2);
+        mixer.mix(pcm.data()+2, 3, 2, true);
+        for (int i=0; i<8; ++i) assert(pcm[i] == (*song)[i%6]/32768.f);
+        mixer.suspended = true;
+        mixer.mix(pcm.data(), 2, 2);
+        assert(!pcm[0] && !pcm[3]);
+        mixer.suspended = false;
+        mixer.mix(pcm.data(), 1, 2);
+        assert(pcm[0] == .25f);
+        mixer.reset();
+        mixer.mix(pcm.data(), 1, 2);
+        assert(pcm[0] == .0625f);
+        mixer.setSong(std::make_shared<const std::vector<short>>(2, -1024));
+        mixer.mix(pcm.data(), 4, 2);
+        assert(pcm[0] == -.03125f && pcm[7] == -.03125f);
+        // The Arid Sands opening skips to bar 17 only at stage start.
+        constexpr unsigned lead = 306263, cue = lead + 1630080, length = lead + 5301239;
+        auto shamar = std::make_shared<std::vector<short>>(2*length, 0);
+        (*shamar)[2*(cue+480)] = 2048;
+        (*shamar)[2*lead] = -2048;
+        mixer.setSong(shamar, 8);
+        std::vector<float> block(2*(length-cue+1));
+        mixer.mix(block.data(), length-cue+1, 2);
+        assert(block[960]==.0625f && block[2*(length-cue)]==-.0625f);
+        mixer.setSong({});
+        mixer.mix(pcm.data(), 1, 2);
+        assert(pcm[0] == data.audio.at("night/intro").front()/32768.f);
     }
     Audio mix(data);
     mix.musicGain = 0;
@@ -468,6 +525,281 @@ static void checkFinalGlide()
 }
 int main(int argc, char **argv)
 {
+    static_assert(PhoenixRoute::trialFor("GoToNYETF") == 4);
+    static_assert(PhoenixRoute::trialFor("GoToPetraBoss") == 8);
+    for (unsigned stage : {4u, 8u})
+    {
+        Fight b;
+        b.startTrial(stage);
+        assert(b.route()==stage && b.trialSlot()==(stage==4 ? 2 : 3));
+        assert(b.cityTrial && b.wizard()==(stage==4));
+        for(int tick=0; tick<Fight::EnterTime; ++tick) b.advance({});
+        assert(b.phase==Phase::Orbit && b.bossHealth()==100 && b.route()==stage);
+    }
+    for (unsigned stage : {1u, 2u})
+    {
+        Fight trial;
+        trial.startTrial(stage);
+        assert(trial.bossHealth() == 100 && !trial.finalRound());
+        static_assert(Fight::TrialScale == 2.f && Fight::InsideTicks <= 90);
+        float gap = trial.dropHeight(), velocity = 0;
+        int cards = 0, impacts = 0;
+        for (int i = 0; i < Fight::TrialIntro; ++i)
+        {
+            if (i > 0 && i <= Fight::DropTime)
+            {
+                float speed = gap - trial.dropHeight();
+                assert(speed > velocity && gap > 0);
+                velocity = speed;
+                gap = trial.dropHeight();
+            }
+            if (i >= Fight::DropTime) assert(trial.dropHeight() == 0);
+            for (int j = 0; j < trial.soundCount; ++j)
+                if (trial.sounds[j].name == (stage == 1 ? "trial/Titan/land" : "trial/BigMother/land"))
+                {
+                    assert(i == Fight::DropTime);
+                    ++impacts;
+                }
+            if (trial.nameFrame() >= 0) { assert(trial.nameFrame() == cards); ++cards; }
+            trial.advance({});
+        }
+        assert(cards == Fight::NameTime && trial.nameFrame() < 0 && impacts == 1);
+        assert(trial.phase == Phase::Orbit && trial.frame == 0);
+        using Move = Fight::NightMove;
+        assert(trial.nightMove() == (stage == 1 ? Move::Wave : Move::BodySlam));
+        auto defend = [](const Fight &f) {
+            Pad p;
+            const int before = f.trialContact() - f.frame;
+            const auto move = f.nightMove();
+            if (move == Move::Wave)
+            {
+                if (before <= 26 && before >= -18) { p.y = -1; p.held = Boost; }
+            }
+            else if (move == Move::BodySlam)
+            {
+                if (before <= 42 && before >= -20) { p.y = -1; p.held = Boost; }
+            }
+            else
+            {
+                if (before > 28 && len(flat(f.sonic)) > 24) p.y = 1;
+                if (before == 7) p.tap = Guard;
+            }
+            return p;
+        };
+        // Both waves ignore the parry even when it covers the crossing.
+        for (int range : {19,24,29})
+        {
+            auto still = trial;
+            still.sonic = Z*float(range) + Y*17;
+            int end = still.moveLength();
+            for (int i=0;i<end;++i)
+            {
+                Pad p;
+                if (i == trial.trialContact()+1) p.tap=Guard;
+                if (still.tick>=still.waveAt && still.tick-still.waveAt==5)
+                    assert(still.parry && still.health==100);
+                still.advance(p);
+                assert(!still.vulnerable());
+            }
+            assert(still.health == 40 && still.waveHit && !still.guards);
+            assert(std::abs(len(flat(still.sonic))-Fight::NightRim)<.001f);
+        }
+        if (stage==1)
+        {
+            // All three mallet contacts are necessary and still leave
+            // one counter to land. Success must span move boundaries.
+            for (int mask=0;mask<8;++mask)
+            {
+                auto t=trial;
+                t.strikes=1;
+                do t.scheduleNight(); while(t.nightMove()!=Move::Triple);
+                t.sonic=Z*24+Y*17;
+                for (int i=0;i<370 && t.strikes==1;++i)
+                {
+                    auto pad=defend(t);
+                    if (!(mask & (1<<t.dives))) pad.tap=0;
+                    t.advance(pad);
+                    assert(!t.vulnerable());
+                }
+                if (mask==7) assert(t.guards==3 && t.health==100);
+                else assert(t.guards<3 && t.health<100);
+            }
+            auto spin=trial;
+            spin.strikes=1;
+            do spin.scheduleNight(); while(spin.nightMove()!=Move::Spin);
+            spin.sonic=Z*23+Y*17;
+            for (int i=0; i<185 && spin.strikes==1; ++i) spin.advance(defend(spin));
+            assert(spin.strikes==2 && spin.health==100 && !spin.vulnerable() && spin.guards==1);
+
+            // The third mallet hit follows a late lateral move and breaks the two-parry streak.
+            auto evade=trial;
+            evade.strikes=1;
+            do evade.scheduleNight(); while(evade.nightMove()!=Move::Triple);
+            evade.sonic=Z*24+Y*17;
+            for (int i=0; i<350 && evade.strikes==1 && !evade.vulnerable(); ++i)
+            {
+                auto input=defend(evade);
+                if (evade.dives==2)
+                {
+                    input.tap=0;
+                    if (evade.frame==evade.clubHit(2)-2)
+                        evade.sonic={24,17,0};
+                }
+                evade.advance(input);
+            }
+            assert(evade.strikes==2 && !evade.vulnerable() && evade.health==75 && !evade.guards);
+        }
+        else
+        {
+            for (int round=0; round<3; ++round)
+            {
+                auto pattern=trial;
+                pattern.round=round;
+                for (int i=0; i<3; ++i)
+                {
+                    pattern.strikes=i+1;
+                    assert(pattern.nightMove()==Move::Stretch);
+                    assert(pattern.leftPunch()==((i+round)%2==1));
+                }
+            }
+            auto miss=trial;
+            miss.strikes=4;
+            miss.scheduleNight();
+            assert(miss.nightMove()==Move::Sweep);
+            for (int j=0;j<=miss.trialContact();++j) miss.advance({});
+            assert(!miss.vulnerable() && miss.health==75);
+        }
+        int punches=0;
+        for (int i=0;i<1400 && !trial.vulnerable();++i)
+        {
+            if (trial.frame==0 && trial.nightMove()==Move::Stretch)
+                assert(trial.leftPunch()==(punches++==1));
+            trial.advance(defend(trial));
+        }
+        assert(trial.vulnerable() && trial.health==100);
+        assert(trial.guards==4);
+        if (stage==2) assert(punches==3 && trial.nightMove()==Move::Sweep);
+        auto timeout = trial;
+        for (int i = 0; i < Fight::BurnoutTicks + 4; ++i) timeout.advance({});
+        assert(timeout.phase == Phase::Orbit && !timeout.strikes && !timeout.guards);
+
+        int hidden = 0, touchdown = 0, apex = 0, recoveries = 0, slams = 0;
+        float peak = 0;
+        for (int i = 0; i < 5500 && trial.phase != Phase::Results; ++i)
+        {
+            Pad pad;
+            if (trial.phase == Phase::Orbit)
+                pad = defend(trial);
+            if (trial.vulnerable())
+                assert(trial.guards==4 && (stage==1 || trial.nightMove()==Move::Sweep));
+            assert(trial.health==100);
+            if (trial.vulnerable())
+            {
+                if (!trial.close()) pad.y = 1.f;
+                else if (trial.pose < 0 && trial.charges == 3) pad.tap = Triangle;
+                else if (trial.pose < 0 || trial.pose == 9) pad.tap = Cross;
+                else if (trial.pose == 22) pad.tap = Circle;
+            }
+            float hp = trial.bossHealth();
+            int hits = trial.passHits;
+            int round = trial.round;
+            const auto phase = trial.phase;
+            trial.advance(pad);
+            assert(trial.bossHealth() <= hp + .001f);
+            if (trial.round != round)
+            {
+                assert(trial.round == round+1 && trial.phase == Phase::Orbit && !trial.charges && !trial.passHits);
+                assert(std::abs(trial.bossHealth()-100.f*(2-round)/3)<.001f);
+                ++recoveries;
+            }
+            if (phase == Phase::Rush && trial.phase == Phase::Down) ++slams;
+            if (!trial.finishTime) assert(trial.bossHealth() > 0);
+            if (trial.passHits > hits) assert(trial.bossHealth() < hp);
+            if (trial.inside()) ++hidden;
+            const bool landing = stage == 2 && (trial.phase == Phase::Down || trial.phase == Phase::Results);
+            assert(std::isfinite(len(trial.sonic)) && trial.sonic.y >= (landing ? Fight::BraceHeight : .45f));
+            if (trial.phase == Phase::Rush)
+            {
+                assert(!trial.finishTime && !trial.whiteout());
+                assert(trial.inside() == (stage == 2 && trial.frame >= Fight::BellyEntry));
+                if (stage == 2 && trial.frame == Fight::BellyEntry)
+                {
+                    assert(Fight::Dash <= 4);
+                    assert(len(trial.breakPos(trial.frame-Fight::Dash)-trial.sonic)>11);
+                }
+                if (stage == 1 && trial.frame > Fight::TitanBlows.back())
+                {
+                    Vec delta = trial.sonic-trial.throwPos(trial.frame-1);
+                    // The fist and torso describe one accelerating curve. The
+                    // shoulder carries sideways momentum before straightening.
+                    int frame = trial.frame;
+                    Vec center = trial.titanCenter(Fight::titanTime(float(frame)));
+                    Vec prev = trial.titanCenter(Fight::titanTime(float(frame-1)));
+                    assert(len(delta - (center-prev)) < .0001f);
+                    assert(len(flat(delta)) < .62f && delta.y < 0);
+                    if (frame == Fight::TitanBlows.back()+5)
+                        assert(len(flat(center-trial.titanCenter(155)))>1.9f);
+                    if (frame > Fight::TitanBlows.back()+1)
+                        assert(delta.y < prev.y-trial.titanCenter(Fight::titanTime(float(frame-2))).y);
+                }
+                if (stage == 1 && trial.passHits > hits)
+                {
+                    constexpr int keys[] = {36,78,155};
+                    assert(std::abs(Fight::titanTime(float(trial.frame))-keys[hits]) < .001f);
+                }
+                peak = std::max(peak,trial.flareUp());
+            }
+            if (trial.phase == Phase::Down)
+            {
+                assert(bool(trial.finishTime) == trial.finalRound());
+                assert(trial.passHits == (stage == 1 ? 3 : Fight::Passes) && !trial.inside());
+                if (!trial.finalRound()) assert(!trial.whiteout());
+                if (stage == 1) assert(Fight::GroundSlam == 78 && Fight::TitanBlows.back() == 66);
+                if (stage == 2)
+                {
+                    if (trial.frame == Fight::Crest)
+                    {
+                        ++apex;
+                        assert(trial.sonic.y == Fight::ArcHeight && trial.sonic.y > 80);
+                        // One arc with continuous forward speed and exactly one crest.
+                        for (int j=1;j<Fight::Touchdown;++j)
+                        {
+                            Vec a=trial.nightExit(j)-trial.nightExit(j-1);
+                            Vec b=trial.nightExit(j+1)-trial.nightExit(j);
+                            assert(dot(a,trial.axis)>0 && dot(b,trial.axis)>0);
+                            assert((j<=Fight::Crest)==(a.y>0));
+                            assert(len(a)>.65f && dot(unit(a),unit(b))>.94f);
+                        }
+                    }
+                    if (trial.frame > Fight::Crest && trial.frame <= Fight::Touchdown)
+                        assert(trial.sonic.y < trial.nightExit(trial.frame-1).y);
+                    if (trial.frame == Fight::Touchdown && !trial.contactStop) {
+                        ++touchdown;
+                        assert(trial.nightExit(trial.frame-1).y > 3.5f);
+                        assert(std::abs(trial.sonic.y - Fight::BraceHeight) < .001f);
+                        assert(std::abs(len(flat(trial.sonic))-Fight::OuterLanding) < .001f);
+                        ArenaCollision ice;
+                        Vec at = trial.axis * Fight::OuterLanding;
+                        ice.add(at+Vec{-2,4,-2},at+Vec{0,4,2},at+Vec{2,4,-2});
+                        auto blocked = trial;
+                        blocked.chooseBrace(&ice);
+                        assert(blocked.braceRadius < Fight::OuterLanding);
+                        assert(ice.surfaceTop(blocked.nightExit(Fight::Touchdown),1.15f,12.f)<.05f);
+                        blocked.chooseBrace(nullptr);
+                        assert(blocked.braceRadius == Fight::OuterLanding);
+                    }
+                    if (trial.frame <= 64 + Fight::MotherHold) assert(!trial.whiteout());
+                    if (trial.frame > 164) assert(trial.sonic.y > 6);
+                }
+            }
+        }
+        assert(trial.phase == Phase::Results && trial.finishTime && trial.bossHealth() == 0);
+        assert(trial.charges == 3 && trial.passHits == (stage == 1 ? 3 : Fight::Passes));
+        assert(recoveries == 2 && slams == 3 && trial.round == 2 && trial.finalRound());
+        assert(stage == 1 ? !hidden && !peak : hidden == 3*(Fight::Breakout-Fight::BellyEntry) &&
+               peak > .98f && apex == 3 && touchdown == 3);
+        assert(trial.whiteout() == 1.f);
+    }
     // A lethal hit keeps the gameplay camera, including a side view
     // during a dive, with no added zoom, orbit or shake at impact.
     for (auto from : {Phase::Dive, Phase::Orbit})
@@ -493,9 +825,10 @@ int main(int argc, char **argv)
             b.advance({});
         }
     }
+    checkNightFloor();
     checkResultMusic();
     checkGaugeName();
-    constexpr int cutoff[] = {9000, 10500, 12500, 15000, 18000};
+    constexpr int cutoff[] = {12000, 15000, 18000, 21000, 27000};
     for (unsigned i = 0; i < 5; ++i)
     {
         assert(PhoenixRoute::timeRank((cutoff[i] - 1) / 100.f) == i);
@@ -585,6 +918,43 @@ int main(int argc, char **argv)
         scene.title(100, 32.f / 9);
         assert(std::abs(2 * (title.vertices[2].p.x - title.vertices[0].p.x) - width) < .0001f);
         scene.count = 0;
+        // Both titles keep the original 180 samples. The cast texture
+        // contains a single row for Titan and two rows for Big Mother.
+        const auto &letters = data.textures.at("mat_trial_names");
+        assert(letters.w == NightNames::Width && letters.h == NightNames::Height);
+        for (unsigned stage : {1u,2u})
+        {
+            for (float aspect : {4.f/3, 16.f/9, 2496.f/1152, 32.f/9})
+            {
+                for (int t=0; t<Fight::NameTime; ++t)
+                {
+                    scene.count = 0;
+                    scene.title(t,aspect,stage);
+                    int words = 0;
+                    for (size_t i=0; i<scene.count; ++i)
+                    {
+                        const auto &draw = scene.commands[i];
+                        assert(draw.card && !draw.source);
+                        if (draw.mode != Mode::Alpha) continue;
+                        assert(draw.texture == "mat_trial_names");
+                        words += int(draw.vertices.size()/4);
+                        for (const auto &v : draw.vertices)
+                        {
+                            assert(v.u >= 0 && v.u <= 1 && v.v > 0 && v.v < 1);
+                            if (t == 100) assert(std::abs(v.p.x) <= 1 && std::abs(v.p.y) <= 1);
+                        }
+                    }
+                    if (t == 100) assert(words == int(stage));
+                }
+            }
+        }
+        scene.count = 0;
+        scene.camera.aim({-4,1,15},{0,.6f,10},38);
+        scene.snowImpact({0,0,10},9);
+        assert(scene.count == 3 && scene.commands[2].vertices.size() > 100);
+        scene.count = 0;
+        scene.snowImpact({},56);
+        assert(!scene.count);
         // The pad touches the face, the edge and the vertex of a triangle.
         auto &surface = scene.batch("", Mode::Solid, {});
         assert(!surface.card);
@@ -724,7 +1094,10 @@ int main(int argc, char **argv)
         assert(!clip.empty() && clip.size() % 2 == 0);
         assert(*std::max_element(clip.begin(), clip.end()) > 100);
     }
-    for (auto key : {"hurt1", "hurt2", "kick1", "kick2", "punch1", "punch2", "triangle", "triangle_growl"})
+    for (auto key : {"hurt1","hurt2"})
+        for (bool ja : {true,false})
+            assert(!TitanMix::selectCue(data.audio,key,ja).samples);
+    for (auto key : {"kick1", "kick2", "punch1", "punch2", "triangle", "triangle_growl"})
     {
         auto e = TitanMix::selectCue(data.audio, key, false),
              j = TitanMix::selectCue(data.audio, key, true);
@@ -781,6 +1154,11 @@ int main(int argc, char **argv)
     audio.reset();
     audio.mix(block.data(), 800, 2);
     assert(std::equal(block.begin(), block.end(), stream.begin()));
+    std::fill(block.begin(), block.end(), 0.f);
+    audio.mix(block.data(), 800, 2, true);
+    assert(std::equal(block.begin(), block.end(), stream.begin() + 1600));
+    audio.mix(block.data(), 800, 2);
+    assert(std::equal(block.begin(), block.end(), stream.begin() + 3200));
     audio.suspended = true;
     audio.mix(stream.data(), 1000, 2);
     for (int i = 0; i < 2000; ++i)
@@ -834,6 +1212,10 @@ int main(int argc, char **argv)
     for (int offset : {174 * 512 + 124, 167 * 512 + 401, 406 * 512 + 261})
         assert(((floor.pixels.at(offset) >> 8) & 255u) >= 75);
     size_t baked = 0, normals = 0, emissive = 0;
+    // Keep the Holoska sea off the Phoenix pond and Apotos terrain paths.
+    assert(materialPass(2, "ho/snw_water_st_night_dif") == 23);
+    assert(materialPass(2, "ap/myk_water_yr_sea01_dif") == 2);
+    assert(materialPass(2, "myk_water_st_common_dif") == 8);
     unsigned water = 0, flowers = 0, pots = 0, falls = 0, mist = 0;
     std::set<int> eyes;
     assert(data.textures.contains("eff_supersonic_forceaura02"));

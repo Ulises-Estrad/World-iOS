@@ -13,6 +13,7 @@ extern bool TitanOnResults();
 #include "dragoon_fight.h"
 #include "dragoon_label.h"
 #include <fstream>
+#include <filesystem>
 #include <future>
 #include <map>
 namespace TitanNative
@@ -110,6 +111,10 @@ struct Audio : TitanMix::Bus
     {
         suspended = false;
         level = effects;
+        preload();
+    }
+    void preload()
+    {
         if (!snd.empty()) return;
         File f("SoloGaia/Audio.bin");
         if (f.n() != 48000) throw runtime_error("Expected 48 kHz Titan effects");
@@ -155,6 +160,18 @@ struct Part
 };
 using Mesh = vector<Part>;
 static void loadTerrain(File &, Mesh &);
+// las2_battle_b01 leads with the left claws. B02 and A03 are the two
+// right-hand cuts. Contact keys are in the original 30 Hz animation clock.
+struct ColossusSwipe
+{
+    const char *clip;
+    int frames, contact, side;
+};
+static constexpr ColossusSwipe GaiaSwipes[] = {
+    {"las2_battle_b01", 121, 50, 0},
+    {"las2_battle_b02", 121, 52, 1},
+    {"las2_battle_a03", 97, 42, 1},
+};
 struct Rig
 {
     int N;
@@ -165,12 +182,80 @@ struct Rig
     map<S, vector<Pose>> clips;
     map<S, int> id;
     vector<Pose> pose;
+    // Only interrupted clips need a snapshot. Capture the outgoing
+    // local transforms once, before sampling the incoming clip. Repeated
+    // draws during hit stop or pause must not advance a transition.
+    vector<Pose> outgoing;
+    int poseTick = -1000, transitionAt = -1000, transitionLength = 0;
+    static Pose interpolate(const Pose &a, const Pose &b, float w)
+    {
+        Pose result;
+        XMStoreFloat3(&result.p,mix(XMLoadFloat3(&a.p),XMLoadFloat3(&b.p),w));
+        XMStoreFloat3(&result.s,mix(XMLoadFloat3(&a.s),XMLoadFloat3(&b.s),w));
+        XMStoreFloat4(&result.q,XMQuaternionSlerp(XMLoadFloat4(&a.q),XMLoadFloat4(&b.q),w));
+        return result;
+    }
+    void beginSample(int tick, int age, int length)
+    {
+        if (tick < poseTick || tick - poseTick > 8) transitionLength = 0;
+        if (length && age >= 0 && age < length && poseTick < tick-age && tick-poseTick<=8)
+        {
+            transitionAt = tick-age;
+            transitionLength = length;
+            outgoing = pose;
+        }
+        poseTick = tick;
+    }
+    void finishSample()
+    {
+        int age = poseTick-transitionAt;
+        if (age<0 || age>=transitionLength) return;
+        float u = ease(float(age)/transitionLength);
+        for (int i=0;i<N;++i) pose[i]=interpolate(outgoing[i],pose[i],u);
+    }
+    bool hasSwipes = false;
+    V swipeContact[3]{};
+    XMFLOAT3 talon[2][5]{};
+    V talonTip(int side, int wrist, int finger) const
+    {
+        V local = XMLoadFloat3(&talon[side][finger]);
+        return XMVectorSetW(XMVector3TransformCoord(local, world[wrist + 4 + 4 * finger]), 0);
+    }
+    void readSwipes()
+    {
+        // Older data folders retain the original close attack. New archives
+        // carry local TRS tracks in the exact joint order used by Titan.bin.
+        constexpr auto path = "SoloGaia/GaiaSwipes.bin";
+        if (!std::filesystem::exists(GetGamePath() / path))
+            return;
+        File f(path);
+        char tag[4];
+        f.read(tag, 4);
+        if (memcmp(tag, "SWP2", 4) || N != 243 || f.n() != N)
+            throw runtime_error("Invalid Colossus animation pack");
+        f.read(reinterpret_cast<char *>(talon), sizeof(talon));
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto &take = GaiaSwipes[i];
+            clips[take.clip] = f.many<Pose>(take.frames * N);
+            layer(take.clip, take.contact / 30.f);
+            place("Eye_C", v(), .049f, XMMatrixIdentity());
+            // Meet the guard with the visible point of the nail, which
+            // projects well past the final animated bone.
+            int wrist = id.at(take.side ? "Wrist_R" : "Wrist_L");
+            V tip = talonTip(take.side, wrist, 2);
+            V knuckle = pos(take.side ? "Middle4_R" : "Middle4_L");
+            swipeContact[i] = tip + XMVector3Normalize(tip - knuckle) * .105f;
+        }
+        hasSwipes = true;
+    }
     void read(File &f)
     {
         N = f.n();
         if (N > 256)
             throw runtime_error("Joint limit");
         pose.resize(N);
+        outgoing.reserve(N);
         world.resize(N);
         for (int i = 0; i < N; i++)
         {
@@ -430,6 +515,7 @@ struct View
             p->read(file);
             p->readClips(file);
         }
+        boss.readSwipes();
         File studio("SoloGaia/Studio.bin");
         sonic.readStudio(studio);
         loadEnding();
@@ -712,18 +798,43 @@ void View::uploadTexture(const S &k,int w,int h,const vector<unsigned> &pix)
 {
     auto &cmd = g_commandLists[g_frame];
     auto &texture = textures[k];
-    texture =
-        g_device->createTexture(RenderTextureDesc::Texture2D(w, h, 1, RenderFormat::R8G8B8A8_UNORM));
-    unsigned pitch = (w * 4 + 255) & ~255u;
-    auto alloc = g_uploadAllocators[g_frame].allocate(pitch * h, PLACEMENT_ALIGNMENT);
-    for (int j = 0; j < h; j++)
-        memcpy((char *)alloc.memory + j * pitch, pix.data() + j * w, w * 4);
-    cmd->barriers(RenderBarrierStage::COPY,
-                  RenderTextureBarrier(texture.get(), RenderTextureLayout::COPY_DEST));
-    cmd->copyTextureRegion(RenderTextureCopyLocation::Subresource(texture.get(), 0),
-                           RenderTextureCopyLocation::PlacedFootprint(alloc.buffer,
-                                                                      RenderFormat::R8G8B8A8_UNORM, w,
-                                                                      h, 1, pitch / 4, alloc.offset));
+    // The night scenery is also visible hundreds of metres away. A single
+    // level undersamples masonry, trees and in particular the ocean normals.
+    // Leave GIA sub-atlases and character, UI and effect textures unchanged.
+    const bool scenery=(k.starts_with("phoenix/ap/") || k.starts_with("phoenix/ho/")) &&
+        k.find("/gia-")==S::npos && k.find("/em_")==S::npos;
+    int levels=1;
+    if (scenery)
+        while(levels<7 && (w>>levels)>=2 && (h>>levels)>=2) ++levels;
+    texture=g_device->createTexture(RenderTextureDesc::Texture2D(w,h,levels,RenderFormat::R8G8B8A8_UNORM));
+    cmd->barriers(RenderBarrierStage::COPY,RenderTextureBarrier(texture.get(),RenderTextureLayout::COPY_DEST));
+    vector<unsigned> scratch;
+    const unsigned *src=pix.data();
+    for(int level=0;level<levels;++level)
+    {
+        int width=w>>level,height=h>>level;
+        unsigned pitch=(width*4+255)&~255u;
+        auto alloc=g_uploadAllocators[g_frame].allocate(pitch*height,PLACEMENT_ALIGNMENT);
+        for(int j=0;j<height;++j)
+            memcpy((char*)alloc.memory+j*pitch,src+j*width,width*4);
+        cmd->copyTextureRegion(RenderTextureCopyLocation::Subresource(texture.get(),level),
+            RenderTextureCopyLocation::PlacedFootprint(alloc.buffer,RenderFormat::R8G8B8A8_UNORM,
+                                                        width,height,1,pitch/4,alloc.offset));
+        if(level+1==levels) break;
+        if(!level) scratch.resize((width/2)*(height/2));
+        auto box=[](unsigned a,unsigned b,unsigned c,unsigned d) {
+            constexpr unsigned k=0x00ff00ffu;
+            return ((((a&k)+(b&k)+(c&k)+(d&k)+0x20002u)>>2)&k);
+        };
+        for(int y=0;y<height/2;++y)
+            for(int x=0;x<width/2;++x)
+            {
+                const auto *t=src+2*(y*width+x);
+                unsigned a=t[0],b=t[1],c=t[width],d=t[width+1];
+                scratch[y*(width/2)+x]=box(a,b,c,d)|(box(a>>8,b>>8,c>>8,d>>8)<<8);
+            }
+        src=scratch.data();
+    }
     cmd->barriers(RenderBarrierStage::GRAPHICS,
                   RenderTextureBarrier(texture.get(), RenderTextureLayout::SHADER_READ));
     unsigned iTex = g_textureDescriptorAllocator.allocate();
@@ -761,6 +872,15 @@ void View::loadTextures(File &file, const char *label, const char *title)
                 {
                     auto name = Phoenix::gaugeName(pix, w, h);
                     uploadRGBA("mat_phoenix_name", name.w, name.h, name.pixels);
+                    int tw, th;
+                    auto titan = bossName(tw, th, "TITAN");
+                    uploadRGBA("mat_trial_titan", tw, th, titan);
+                    auto mother = bossName(tw, th, "BIG MOTHER");
+                    uploadRGBA("mat_trial_mother", tw, th, mother);
+                    auto master = bossName(tw, th, "MASTER");
+                    uploadRGBA("mat_trial_master", tw, th, master);
+                    auto guardian = bossName(tw, th, "DARK GUARDIAN");
+                    uploadRGBA("mat_trial_guardian", tw, th, guardian);
                 }
             }
         }
@@ -844,9 +964,50 @@ static M toStage()
     return scale(1 / .049f) * tr(v(0, 471, -940));
 }
 #include "titan_finale.inl"
+// The necks are part of the boss. Submit them to the same world depth
+// buffer before the foreground particles. The post pass is a fallback for
+// frames without a world particle pass (for example during a menu change).
+static bool hydrasSubmitted = false;
+static void drawHydras(View &g, const Battle &b, V right, V up, V forward)
+{
+    const V eye=b.eye, pos=b.pos;
+    const float t=b.t/60.f;
+    const M cameraPlane(right,up,-forward,XMVectorSet(0,0,0,1));
+    if (b.unfurl > .01f)
+    {
+        M facing = rot(0,b.facing,0);
+        float fade = ease((b.unfurl-.29f)/.63f);
+        for (int j=0;j<Battle::Heads;++j)
+        {
+            V center = b.hydra(j);
+            V dir = unit(pos-center);
+            V side = unit(XMVector3Cross(v(0,1,0),dir));
+            if (length3(side)<.5f)
+                side=right;
+            V root = eye + XMVector3TransformNormal(v((j-3)*1.46f,.9f-.16f*abs(j-3),-3.55f),facing);
+            V socket = XMVectorSetW(root,fade);
+            M plane(side,XMVector3Cross(dir,side),dir,XMVectorSetW(center,1));
+            float pulse = sinf(b.flare[j]*XM_PI/14.f);
+            g.jaw = .14f+.10f*sinf(t*6+j)+.74f*pulse;
+            g.draw(g.snake, plane, 9, socket, fade>=1.f);
+            g.draw(g.iris, plane, 10, socket, fade>=1.f);
+            g.draw(g.mane, plane, 11, socket);
+            if (b.shots || b.flare[j])
+            {
+                V glow = center + dir*.56f;
+                g.draw(g.halo, scale(1.28f + pulse*1.26f)*cameraPlane*tr(glow), 7,
+                       XMVectorSet(.54f,.09f,1,fade*(.38f+.5f*pulse)));
+                g.draw(g.boltTail, scale(.048f+.033f*pulse)*cameraPlane*tr(glow), 15,
+                       XMVectorSet(float(b.t+j*5),0,0,fade*(.44f+.36f*pulse)));
+            }
+        }
+    }
+}
+
 void drawScene(View &g, Battle &b, bool prepare)
 {
     if (Egg::active) return;
+    if (prepare) hydrasSubmitted=false;
     if(b.win>=EventStart && g.hasEnding)
     {
         drawFinale(g,b,prepare);
@@ -948,36 +1109,8 @@ void drawScene(View &g, Battle &b, bool prepare)
                 g.draw(g.eyeBeam, rays, 8, XMVectorSetW(axis,alpha));
         }
     }
-    if (b.unfurl > .01f)
-    {
-        M facing = rot(0,b.facing,0);
-        // The two skinned depth masks are already on the effect target.
-        float fade = ease((b.unfurl-.29f)/.63f);
-        for (int j=0;j<Battle::Heads;++j)
-        {
-            V center = b.hydra(j);
-            V dir = unit(pos-center);
-            V side = unit(XMVector3Cross(v(0,1,0),dir));
-            if (length3(side)<.5f)
-                side=right;
-            V root = eye + XMVector3TransformNormal(v((j-3)*1.46f,.9f-.16f*abs(j-3),-3.55f),facing);
-            V socket = XMVectorSetW(root,fade);
-            M plane(side,XMVector3Cross(dir,side),dir,XMVectorSetW(center,1));
-            float pulse = sinf(b.flare[j]*XM_PI/14.f);
-            g.jaw = .14f+.10f*sinf(t*6+j)+.74f*pulse;
-            g.draw(g.snake, plane, 9, socket);
-            g.draw(g.iris, plane, 10, socket);
-            g.draw(g.mane, plane, 11, socket);
-            if (b.shots || b.flare[j])
-            {
-                V glow = center + dir*.56f;
-                g.draw(g.halo, scale(1.28f + pulse*1.26f)*cameraPlane*tr(glow), 7,
-                       XMVectorSet(.54f,.09f,1,fade*(.38f+.5f*pulse)));
-                g.draw(g.boltTail, scale(.048f+.033f*pulse)*cameraPlane*tr(glow), 15,
-                       XMVectorSet(float(b.t+j*5),0,0,fade*(.44f+.36f*pulse)));
-            }
-        }
-    }
+    if (!hydrasSubmitted)
+        drawHydras(g,b,right,up,forward);
     // Keep simulation order stable while rendering the translucent cores
     // from far to near. Fade a near miss before it crosses the camera.
     static thread_local vector<const Seeker*> ordered;
@@ -1033,7 +1166,7 @@ void drawScene(View &g, Battle &b, bool prepare)
             }
         }
     }
-    drawPlayerBoost(g,b,perspective,cam,forward,cameraPlane);
+    // The shield actor owns the free-flight boost particles.
     drawDamageEffects(g,b,orientation,cameraPlane,perspective);
     g.renderCrosswind(planCrosswind(b), orientation, cameraPlane, actorCenter, cam, forward, perspective);
     drawImpacts(g,b,cam,forward,cameraPlane,perspective,orientation);
@@ -1047,11 +1180,18 @@ static std::atomic<float> gauge{-1.f};
 static std::atomic<float> shieldGaugeBeforeEntry{100.f};
 // A live Super Sonic CSD gauge is the signal for the shield HUD. Keep the
 // boss meter independent from the player-gauge handoff and gameplay clock.
+static atomic<bool> nativeBoost{false};
 static atomic<bool> shieldUpdate{false};
 static int shieldFrames = 0;
 static float shieldSlide = 0.f;
 static bool shieldWarmup = false;
 static std::atomic<bool> retryRequested{false};
+static std::atomic<std::uint64_t> restartBegin{0};
+constexpr unsigned restartDuration = 240;
+static bool restartLoading()
+{
+    return retryRequested && (PhoenixRoute::selected || DragoonRoute::selected) && App::s_isLoading;
+}
 static std::atomic<bool> sharedGauge{false};
 static atomic<bool> blockPause{false};
 static atomic<bool> finishing{false};
@@ -1070,6 +1210,7 @@ bool DragoonHandoff()
 }
 #include "dragoon_runtime.inl"
 #include "phoenix_arcade.inl"
+namespace PhoenixArcade { constexpr float resultScale = 1.48f; }
 static void hud(View &g, Battle &b)
 {
     if (Egg::active)
@@ -1105,6 +1246,12 @@ static void hud(View &g, Battle &b)
 void Paint()
 {
     shieldWarmup = false;
+    if (auto start = restartBegin.load(); start && retryRequested)
+    {
+        if (current && !App::s_isLoading)
+            current->box(0,0,1280,720,0,ease(float(titanMillis()-start)/restartDuration));
+        return;
+    }
     if (PhoenixRoute::selected)
     {
         shieldUpdate = false;
@@ -1189,6 +1336,7 @@ void Paint()
 // first CSD batch. Native pause tint and prompts then cover every entity.
 void BeforeHUD()
 {
+    if (restartLoading()) return;
     if (PhoenixRoute::selected)
     {
         PhoenixArcade::resolveStroke();
@@ -1230,6 +1378,7 @@ void BeforeHUD()
 }
 void Render()
 {
+    if (restartLoading()) return;
     if (PhoenixRoute::selected)
     {
         PhoenixArcade::resolveStroke();
@@ -1241,6 +1390,10 @@ void Render()
     {
         if (!current->ready)
             current->init();
+        // Warm the Titan effects bank with the gauge resources, before the
+        // first shield hit. Opening the duel then just sets the bus levels.
+        if (shieldWarmup && !DragoonRoute::selected)
+            stageAudio.preload();
         if (!Egg::scene.ready && ((live && Egg::active) || (shieldWarmup && DragoonRoute::selected)))
             Egg::scene.open(*current);
         if (live && !Egg::active && !composited && !menu)
@@ -1272,6 +1425,7 @@ static float handoffPose(const Battle &b)
 }
 static bool hasNativeEmitter = false;
 static float emitterScale = 1;
+static M emitterRoot = XMMatrixIdentity();
 static uint32_t saved[0x400];
 static uint32_t savedPixelView[16], savedPixelEye[8];
 static bool pixelViewChanged = false;
@@ -1327,30 +1481,40 @@ void Restore()
         changed = false;
     }
 }
-// Resolve the original skinned hip before either arena replaces the guest pose.
-static void locateEmitter(Rig &rig, const auto &joints, V actor, M guestView, const auto &get)
+// Both combat and Results use the original skinned hip, before the
+// renderer remaps the guest's palette onto the visible Super Sonic.
+static bool emitterPose(Rig &rig, const auto &joints, const auto &get, M &world, V &local)
 {
     auto row = [&](int n) {
         return XMVectorSet(get(4*n),get(4*n+1),get(4*n+2),get(4*n+3));
     };
-    M guestWorld(row(8),row(9),row(10),row(11));
     int k = 28;
     for (auto j : joints)
     {
         if (j == 2)
         {
             M posed = XMMatrixTranspose(M(row(k),row(k+1),row(k+2),XMVectorSet(0,0,0,1)));
-            V local = (XMMatrixInverse(nullptr,rig.inv[j]) * posed).r[3];
-            V pivot = XMVector3TransformNormal(local,guestWorld * guestView);
-            float orbit = ease((-XMVectorGetZ(actor)-7.f)/6.f);
-            emitterScale = 1.f/(1.f + orbit);
-            V anchor = XMVectorSetW(actor,0) + pivot * (1.05f + .95f*orbit);
-            nativeEmitterWorld = XMVector3TransformCoord(anchor, XMMatrixInverse(nullptr,guestView));
-            hasNativeEmitter = true;
-            break;
+            local = (XMMatrixInverse(nullptr,rig.inv[j]) * posed).r[3];
+            world = M(row(8),row(9),row(10),row(11));
+            return true;
         }
         k += 3;
     }
+    return false;
+}
+
+static void locateEmitter(Rig &rig, const auto &joints, V actor, M guestView, const auto &get)
+{
+    M guestWorld;
+    V local;
+    if (!emitterPose(rig,joints,get,guestWorld,local)) return;
+    V pivot = XMVector3TransformNormal(local,guestWorld * guestView);
+    float orbit = ease((-XMVectorGetZ(actor)-7.f)/6.f);
+    emitterScale = 1.f/(1.f + orbit);
+    V anchor = XMVectorSetW(actor,0) + pivot * (1.05f + .95f*orbit);
+    nativeEmitterWorld = XMVector3TransformCoord(anchor, XMMatrixInverse(nullptr,guestView));
+    emitterRoot = guestWorld;
+    hasNativeEmitter = true;
 }
 
 static bool lavaCinders(const uint8_t *vertices, unsigned count)
@@ -1359,16 +1523,105 @@ static bool lavaCinders(const uint8_t *vertices, unsigned count)
            vertices[22] * 7 > vertices[21] && vertices[23] * 3 < vertices[22] && vertices[23] > 0;
 }
 
-static M emitterView(M guestView, V center, V anchor, float spread, float glide, float t, float fovScale)
+// Retain the positions and animation of the whole stock emitter. Recentring
+// each individual batch collapses the orbiting sparks onto the chest.
+static M emitterView(M guestView, V center, V anchor, float spread)
 {
-    float wobble = .033f * sinf(t * 7.f + fovScale);
-    return guestView * tr(-center) * scale(spread) * rot(0, 0, glide * wobble) * tr(anchor);
+    return guestView * tr(-center) * scale(spread) * tr(anchor);
 }
-
-static float emitterRadius(float t, float boost, int dead, float size)
+// Results particles already travel with the animated hip in guest space.
+// Map that hip to its final on-screen position once, keeping every sprite's
+// offset, UV animation and colour. Never reuse the last combat emitter.
+struct ResultsAura
 {
-    float radius = 1.f + .043f * sinf(t * 8.7f) + .07f * boost;
-    radius *= size;
+    V source, anchor;
+    M projection;
+    float units = 0;
+
+    // Pull the start of the retail arc just outside the top of the frame.
+    // Use the clip's depth, not time on the results page. The native clip
+    // can start late, play at a different rate or skip straight to the pose.
+    static V entryArc(V local)
+    {
+        // Enter through the gap to the right of the Results ribbon, then
+        // bank left before crossing the time readout. Rejoin the stock
+        // flight path before the close-up. Both terms have zero end slopes.
+        float depth = -XMVectorGetZ(local);
+        return v(4.85f*ease((depth-7.35f)/5.1f),5.6f*ease((depth-5.5f)/10.f),0);
+    }
+
+    // Some passes draw eyes before the torso. Frame the whole player once
+    // per presentation using the most recent hip for the camera follow.
+    // The particles always use the current skin, never this camera sample.
+    V framingHip;
+    bool sampled = false, recent = false, framed = false;
+    M placement;
+
+    void beginFrame()
+    {
+        recent = sampled;
+        sampled = framed = false;
+        units = 0;
+    }
+    M framePlayer(V first)
+    {
+        if (!framed)
+        {
+            V hip = (sampled || recent) ? framingHip : first;
+            // Keep the somersault inside the safe area. Ease into the
+            // pullback before the apex, with a softer catch on the dip.
+            float follow = 1.f-ease((-XMVectorGetZ(hip)-1.7f)/4.f);
+            float y = XMVectorGetY(hip);
+            auto soft = [](float d,float radius) { return .5f*(d+sqrtf(d*d+radius*radius)); };
+            float high = soft(y-1.f,.245f)*follow;
+            float low = soft(.63f-y,.134f)*follow;
+            placement = tr(entryArc(hip)+v(0,-.58f*high+.68f*low,-.80f*high-.52f*low));
+            framed = true;
+        }
+        return placement;
+    }
+
+    V readHip(const auto &get)
+    {
+        V local = v();
+        auto bindPose = [&](Rig &rig, auto &joints, bool boss) {
+            M world;
+            if (!boss && emitterPose(rig,joints,get,world,local))
+                source = XMVector3TransformCoord(local,world);
+        };
+        switch (2824)
+        {
+#include "titan_parts.h"
+        }
+        return local;
+    }
+    void attach(M lens, float size, V placedHip)
+    {
+        anchor = placedHip;
+        projection = lens;
+        units = size;
+    }
+
+    bool owns(const uint8_t *vertices, unsigned stride, unsigned count) const
+    {
+        if (!units || !vertices || stride != 28 || count < 4 || vertices[21] != 255) return false;
+        // The stock gold flame, two yellow highlights and dot_common1.
+        // Exclude the blue burst and unrelated host particles behind the CSD.
+        const unsigned gb = (unsigned(vertices[22]) << 8) | vertices[23];
+        if (gb != 0xdc40 && gb != 0xf657 && gb != 0xfaa0 && gb != 0xe680) return false;
+        auto read = [&](int offset) {
+            uint32_t bits;
+            memcpy(&bits, vertices+offset, sizeof(bits));
+            return std::bit_cast<float>(ByteSwap32(bits));
+        };
+        return length3(v(read(0),read(4),read(8)) - source) < 2.65f;
+    }
+};
+static ResultsAura resultsAura{};
+
+static float emitterRadius(int dead, float size)
+{
+    float radius = size;
     if (dead)
     {
         radius *= 1.f - ease((dead - 1.f) / 16.f);
@@ -1380,8 +1633,35 @@ static float emitterRadius(float t, float boost, int dead, float size)
 
 static float emitterRadius(const Battle &b, float projection)
 {
-    return emitterRadius(b.t/60.f,b.boost,0,projection*(1.f-.1667f*b.burstPull()));
+    return emitterRadius(0,projection*(1.f-.1667f*b.burstPull()));
 }
+static void submitWorldHydras(View &g,const Battle &b)
+{
+    const auto frame=g.f;
+    const float aspect=g.aspect;
+    try
+    {
+        auto [cam,forward,right,up,fov]=duelView(b);
+        g.beginWorldPass();
+        g.f.eye=cam;
+        g.f.vp=toStage()*stageView*stageProj;
+        // Native stage shaders flip Z for a reversed viewport. Our
+        // world shader supplies clip coordinates directly.
+        if (g_viewport.minDepth>g_viewport.maxDepth)
+            g.f.vp=g.f.vp*XMMatrixScaling(1,1,-1)*XMMatrixTranslation(0,0,1);
+        drawHydras(g,b,right,up,forward);
+        hydrasSubmitted=true;
+    }
+    catch (const std::exception &e)
+    {
+        LOGFN("Hydra world pass error {}",e.what());
+    }
+    g.stagePass=nullptr;
+    g.f=frame;
+    g.aspect=aspect;
+    g_dirtyStates=DirtyStates(true);
+}
+
 bool Bind(unsigned count, const uint8_t *vertices, unsigned stride, unsigned verticesInBatch)
 {
     // The guest also uses projected 28-byte immediate quads for text,
@@ -1405,7 +1685,11 @@ bool Bind(unsigned count, const uint8_t *vertices, unsigned stride, unsigned ver
     for (int i = 0; i < 4; i++)
         guestView.r[i] = XMVectorSet(get(16 + 4 * i), get(17 + 4 * i), get(18 + 4 * i), get(19 + 4 * i));
     const bool dragoon=fighting && Egg::active && !Egg::drawingPlayer;
-    if (dragoon && (count || !vertices || stride!=28 || verticesInBatch<4 ||
+    // Mesh strip sizes in SuperSonic.ar for eff_spsonic_boost_cone00..04.
+    // The arena also submits a 642 strip. Verify the live emitter origin.
+    const bool nativeCone=hasNativeEmitter && (count==642 || count==324 || count==156 || count==209)
+       && length3(v(get(44),get(45),get(46))-nativeEmitterWorld)*emitterScale<12.f;
+    if (dragoon && !(nativeCone && composited && Egg::stageTarget()) && (count || !vertices || stride!=28 || verticesInBatch<4 ||
                     !composited || !Egg::stageTarget()))
         return Egg::queueWorld();
     static std::uint64_t waitingUntil = 0;
@@ -1417,11 +1701,85 @@ bool Bind(unsigned count, const uint8_t *vertices, unsigned stride, unsigned ver
         for (int i = 0; i < rows * 4; i++)
             g_vertexShaderConstants[4 * n + i] = ByteSwap32(a[i]);
     };
+    auto drawResultsAura = [&]() {
+        if (!g_pipelineState.colorWriteEnable || !resultsAura.owns(vertices,stride,verticesInBatch))
+            return true;
+        V center = XMVector3TransformCoord(resultsAura.source,guestView);
+        M view = emitterView(guestView,center,resultsAura.anchor,resultsAura.units);
+        memcpy(saved,g_vertexShaderConstants,sizeof(saved));
+        changed = true;
+        put(0,resultsAura.projection);
+        put(4,view);
+        put(16,view);
+        g_dirtyStates.vertexShaderConstants = true;
+        return false;
+    };
+    if (!phoenix && !Egg::active && !ranking && prepared && live && !hydrasSubmitted &&
+        live->unfurl>.01f && !live->arriving && live->win<EventStart && (!count || nativeCone) &&
+        g_pipelineState.colorWriteEnable && Egg::stageTarget())
+        submitWorldHydras(*current,*live);
+    if (nativeCone && (phoenix || dragoon || (live && !live->arriving)))
+    {
+        if (!g_pipelineState.colorWriteEnable || !std::isfinite(emitterScale) ||
+            std::abs(XMVectorGetX(XMMatrixDeterminant(emitterRoot)))<1.e-6f) return true;
+        V anchor,travel;
+        M view,projection;
+        float metre;
+        if (phoenix)
+        {
+            const auto &stage=*PhoenixArcade::runtime;
+            if (!composited || !stage.flightPass || !PhoenixArcade::stageTarget()) return true;
+            view=stage.camera;
+            projection=stage.projection;
+            travel=stage.flightDir;
+            metre=stage.emitterSize;
+            anchor=XMVector3TransformCoord(stage.emitterChest,XMMatrixInverse(nullptr,view));
+        }
+        else if (dragoon)
+        {
+            const auto &scene=Egg::scene;
+            if (Egg::fight.cinematic() || Egg::fight.frozen() || Egg::fight.vanished() || scene.hero.dead)
+                return true;
+            const auto &cam=scene.camera;
+            view=XMMatrixLookAtRH(cam.eye,cam.focus,cam.up);
+            projection=cam.projection;
+            anchor=mix(current->sonic.pos("Hips"),current->sonic.pos("Spine1"),.73f);
+            travel=length3(scene.hero.velocity)>.001f ? scene.hero.velocity : cam.forward;
+            metre=Egg::SceneScale*.049f;
+        }
+        else
+        {
+            if (live->special || live->dead || live->win || live->stun || !prepared) return true;
+            view=stageView;
+            projection=stageProj;
+            travel=length3(live->velocity)>.001f ? live->velocity : live->forward;
+            metre=actorProjection;
+            anchor=XMVector3TransformCoord(mix(current->sonic.pos("Hips"),current->sonic.pos("Spine1"),.73f),toStage());
+        }
+        // Preserve the original mesh transform, UV clocks, material, alpha
+        // and depth pass. Only the owner, flight direction and units change.
+        V dir=length3(travel)>.001f ? unit(travel) : v(0,0,-1);
+        V side=unit(XMVector3Cross(fabsf(XMVectorGetY(dir))>.97f ? v(0,0,1) : v(0,1,0),dir));
+        V vertical=XMVector3Cross(dir,side);
+        M basis(side,vertical,dir,XMVectorSetW(anchor,1.f));
+        M mesh;
+        for(int j=0;j<4;j++) mesh.r[j]=XMVectorSet(get(32+4*j),get(33+4*j),get(34+4*j),get(35+4*j));
+        M moved=mesh*XMMatrixInverse(nullptr,emitterRoot)*tr(v(0,-.85f,0))*scale(metre)*basis;
+        memcpy(saved,g_vertexShaderConstants,sizeof(saved));
+        changed=true;
+        put(0,projection);
+        put(4,view); put(16,view);
+        put(8,moved); put(20,moved);
+        g_dirtyStates.vertexShaderConstants=true;
+        return false;
+    }
     if (phoenix && !PhoenixArcade::drawingPlayer)
     {
         // Preserve just the original Super Sonic particles. These packets
         // follow the opaque pass and carry their own blend state and textures.
         auto &stage = *PhoenixArcade::runtime;
+        if (!count && PhoenixArcade::holdResults && composited && PhoenixArcade::stageTarget())
+            return drawResultsAura();
         if (!count && composited && stage.emitterSize > 0 && hasNativeEmitter &&
             vertices && stride == 28 && verticesInBatch >= 4 &&
             Phoenix::playerAuraBatch(verticesInBatch, vertices[21], vertices[22], vertices[23]) &&
@@ -1440,12 +1798,7 @@ bool Bind(unsigned count, const uint8_t *vertices, unsigned stride, unsigned ver
             V anchor = XMVector3TransformCoord(nativeEmitterWorld, guestView);
             if (length3(relative - anchor) * emitterScale < 2.65f)
             {
-                V center = v();
-                for (unsigned i = 0; i < verticesInBatch; ++i)
-                    center += point(i);
-                center = XMVector3TransformCoord(center / float(verticesInBatch), guestView);
-                M view = emitterView(guestView, center, stage.emitterChest, stage.emitterSize * emitterScale,
-                                     1.f, stage.emitterTime, get(5));
+                M view = emitterView(guestView, anchor, stage.emitterChest, stage.emitterSize * emitterScale);
                 memcpy(saved, g_vertexShaderConstants, sizeof(saved));
                 changed = true;
                 put(0, stage.projection);
@@ -1504,12 +1857,10 @@ bool Bind(unsigned count, const uint8_t *vertices, unsigned stride, unsigned ver
             radius*=1.f-ease((hero.dead-1.f)/16.f);
             if (radius<.11f*projection) return true;
         }
-        V center=v();
-        for(unsigned i=0;i<verticesInBatch;++i) center+=pointAt(i);
-        center=XMVector3TransformCoord(center/float(verticesInBatch),guestView);
+        V center=XMVector3TransformCoord(nativeEmitterWorld,guestView);
         V torso=mix(current->sonic.pos("Hips"),current->sonic.pos("Spine1"),.73f);
         V anchor=XMVector3TransformCoord(torso,XMMatrixLookAtRH(cam.eye,cam.focus,cam.up));
-        M view=emitterView(guestView,center,anchor,radius*emitterScale,1.f,hero.t/60.f,get(5));
+        M view=emitterView(guestView,center,anchor,radius*emitterScale);
         Egg::retainAura(vertices,verticesInBatch);
         memcpy(saved,g_vertexShaderConstants,sizeof(saved));
         changed=true;
@@ -1585,7 +1936,13 @@ bool Bind(unsigned count, const uint8_t *vertices, unsigned stride, unsigned ver
         auto &stage=*PhoenixArcade::runtime;
         memcpy(saved,g_vertexShaderConstants,sizeof(saved));
         changed=true;
-        if (count == 2824 && !PhoenixArcade::holdResults)
+        if (count == 2824 && PhoenixArcade::holdResults)
+        {
+            resultsAura.readHip(get);
+            resultsAura.attach(stage.projection,PhoenixArcade::resultScale,
+                XMVector3TransformCoord(current->sonic.pos("Hips"),stage.camera));
+        }
+        else if (count == 2824)
         {
             auto bindPose = [&](Rig &rig, auto &joints, bool boss) {
                 if (!boss)
@@ -1632,7 +1989,8 @@ bool Bind(unsigned count, const uint8_t *vertices, unsigned stride, unsigned ver
             Egg::pendingRank=true;
         switch (count)
         {
-        case 0: case 8984: case 1456: case 315: case 934:
+        case 0: return !Egg::stageTarget() || drawResultsAura();
+        case 8984: case 1456: case 315: case 934:
         case 1061: case 6946: case 553: case 1135: case 844: case 1291:
         case 584: case 773: case 460:
             return true;
@@ -1678,6 +2036,7 @@ bool Bind(unsigned count, const uint8_t *vertices, unsigned stride, unsigned ver
         if (!(aspect > 0.f && isfinite(aspect)))
             return false;
         const float fov = AdjustFieldOfView(XM_PIDIV4, aspect);
+        const M lens = XMMatrixPerspectiveFovRH(fov,aspect,.1f,10000.f);
         static const M closeView = XMMatrixLookToRH(v(.3882f,.3713f,2.9246f),
             v(.1576f,.16535f,-.97357f), v(0,1,0));
         // Keep the backdrop fixed at the approach end of the arena, looking
@@ -1686,15 +2045,25 @@ bool Bind(unsigned count, const uint8_t *vertices, unsigned stride, unsigned ver
         static const M view = XMMatrixInverse(nullptr,mark) * closeView;
         memcpy(saved, g_vertexShaderConstants, sizeof(saved));
         changed = true;
-        put(0, XMMatrixPerspectiveFovRH(fov,aspect,.1f,10000.f));
+        put(0, lens);
         put(4, view);
         put(16, view);
         static const M basis = XMMatrixTranspose(M(view.r[0],view.r[1],view.r[2],XMVectorSet(0,0,0,1)));
         put(12, basis);
         if (player)
         {
-            put(8, mark);
-            put(20, mark);
+            const bool main = Egg::stageTarget();
+            if (count == 2824 && (!resultsAura.units || main))
+            {
+                resultsAura.framingHip = resultsAura.readHip(get);
+                resultsAura.sampled = true;
+            }
+            M offset = main ? resultsAura.framePlayer(v(get(115),get(119),get(123))) : XMMatrixIdentity();
+            if (count == 2824 && g_pipelineState.colorWriteEnable && main)
+                resultsAura.attach(lens,1.f,
+                    XMVector3TransformCoord(resultsAura.framingHip,offset*closeView));
+            put(8, offset * mark);
+            put(20, offset * mark);
             cameraLighting(view);
         }
         g_dirtyStates.vertexShaderConstants = true;
@@ -1763,7 +2132,8 @@ bool Bind(unsigned count, const uint8_t *vertices, unsigned stride, unsigned ver
         // impact stars can be emitted at the very same point as the gold
         // aura. Compare RGB only for these local batches, never the scenery.
         const bool charge=closeEmitter && int(vertices[23])>int(vertices[21])+28;
-        const bool dispersed=verticesInBatch>240 && !live->special;
+        const bool dispersed=verticesInBatch>240 && !live->special &&
+            !Phoenix::playerAuraBatch(verticesInBatch,vertices[21],vertices[22],vertices[23]);
         auto retireBatch=[&]() {
             V center=v();
             for(unsigned i=0;i<verticesInBatch;i++)
@@ -1784,16 +2154,9 @@ bool Bind(unsigned count, const uint8_t *vertices, unsigned stride, unsigned ver
         }
         else if (closeEmitter && verticesInBatch>=4 && (!dispersed || glide<.99f))
         {
-            // Use the centre of the live emitter batch, not the original
-            // guest hip. The particle pivot drifts as the guest camera orbits.
-            V center = v();
-            for (unsigned i=0;i<verticesInBatch;i++)
-                center += v(attr(7*i),attr(7*i+1),attr(7*i+2));
-            center = XMVector3TransformCoord(center/float(verticesInBatch),guestView);
             V torso = mix(current->sonic.pos("Hips"), current->sonic.pos("Spine1"), .73f);
             V here = XMVector3TransformCoord(XMVector3TransformCoord(torso, toStage()), stageView);
-            float t = live->t / 60.f;
-            float radius = emitterRadius(t, live->boost, live->dead, actorProjection * (1.f - .1667f * live->burstPull()));
+            float radius = emitterRadius(live->dead, actorProjection * (1.f - .1667f * live->burstPull()));
             if (!radius) return true;
             // On tick zero this is the unmodified guest matrix. The large
             // peripheral batches gather at the chest before retiring. Retain
@@ -1806,8 +2169,7 @@ bool Bind(unsigned count, const uint8_t *vertices, unsigned stride, unsigned ver
             // long glide. Preserve the initial per-batch offset for continuity.
             const float pose = handoffPose(*live);
             V pivot = chestValid ? renderedChest : mix(nativeAnchor,here,pose);
-            V anchor = pivot + (center-nativeAnchor)*(1.f-pose);
-            view=emitterView(guestView,center,anchor,spread,glide,t,get(5));
+            view=emitterView(guestView,nativeAnchor,pivot,spread);
         }
         else if (length3(relative) < 180.f)
         {
@@ -2069,11 +2431,29 @@ bool Bind(unsigned count, const uint8_t *vertices, unsigned stride, unsigned ver
 #include "dragoon_stage.inl"
 #include "phoenix_stage.inl"
 } // namespace TitanNative
+bool SuperFlightBoost() { return TitanNative::nativeBoost.load() && !TitanNative::leaving; }
 bool TitanFadeActive() { return TitanNative::blockPause.load(); }
 bool TitanFinishing() { return TitanNative::finishing.load(); }
+// Read only on the game thread immediately after the fixed-step update.
+// The four standalone routes begin at first control. Gaia carries the
+// live stage clock until the transition has actually ended.
+int TitanAttempt(bool &approaching,bool &resetting)
+{
+    using namespace TitanNative;
+    if (PhoenixArcade::active && PhoenixArcade::runtime)
+    {
+        auto &f=PhoenixArcade::runtime->session.fight;
+        const int intro=f.introDuration();
+        return max(0,(f.finishTime ? f.finishTime : f.tick)-intro);
+    }
+    if (Egg::active) return max(0,Egg::fight.tick-Dragoon::Fight::IntroTicks);
+    approaching=!live || !live->approach || live->arriving;
+    resetting=live && live->retryFrame>=ResetOut;
+    return -1;
+}
 bool TitanMenuActive()
 {
-    return TitanNative::menu.load();
+    return TitanNative::menu.load() || (TitanNative::retryRequested && TitanNative::restartBegin);
 }
 bool TitanSharedGauge()
 {
@@ -2114,9 +2494,20 @@ void TitanUpdateExit(bool loading, const void *scene)
         wiping = false;
     }
 }
-void TitanRestartCheckpoint()
+bool TitanRestartFading()
 {
-    TitanNative::retryRequested = true;
+    using namespace TitanNative;
+    auto start = restartBegin.load();
+    return start && retryRequested && titanMillis()-start < restartDuration;
+}
+bool TitanRestartCheckpoint()
+{
+    using namespace TitanNative;
+    const bool native = PhoenixRoute::selected || DragoonRoute::selected;
+    if (!retryRequested)
+        restartBegin = native ? titanMillis() : 0;
+    retryRequested = true;
+    return native;
 }
 void TitanShieldHUD()
 {
@@ -2157,13 +2548,20 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
     {
         if (!current)
             current = new View;
-        clearPlayerDraws();
+        // The host can cull Sonic on the last head strike. Keep the complete
+        // player pass from the preceding shield frame across that one seam.
+        if (DragoonRoute::selected || !shieldPackets || playerMask!=(1u<<std::size(playerStrips))-1u)
+            clearPlayerDraws();
+        shieldPackets=false;
+        playerMask=0;
+        suppliedPlayer=false;
         #ifdef UNLEASHED_RECOMP_IOS
         log.open(GetUserPath() / "last-combat.log", ios::trunc);
 #else
         log.open("SoloGaia/last-combat.log", ios::trunc);
 #endif
         log << titanMillis() << " live begin" << endl;
+        nativeBoost=false;
         audio->open(volume);
         b.pose = [](Battle &state) {
             if (current->ready)
@@ -2223,12 +2621,20 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
     }
     float x = 0, y = 0, rx = 0, ry = 0;
     unsigned buttons = poll(&x, &y, &rx, &ry);
-    taps |= buttons & ~old;
+    taps = TitanFlight::Combat::filter(taps | (buttons & ~old),buttons);
     old = buttons;
     bool suspended = menu || (buttons & 128) || (Egg::active && App::s_isLoading);
     if (!suspended && retryRequested.exchange(false))
     {
-        b.requestRetry();
+        if (Egg::active)
+        {
+            b.reset(*audio);
+            Egg::start(b,*audio);
+            gauge = 100.f;
+            Egg::pendingWorld = prepared = composited = false;
+        }
+        else
+            b.requestRetry();
         taps = 0;
         acc = 0;
         last = Clock::now();
@@ -2263,13 +2669,13 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
 #endif
     // Retain ordered press edges across polls faster than the 60 Hz
     // simulation. Holding a button still produces just one strike.
-    if (taps & 3)
+    if (taps & TitanFlight::MeleeButtons)
     {
         if (Egg::active)
             Egg::fight.record(taps);
         else
             b.recordStrikes(buttons, taps);
-        taps &= ~3u;
+        taps &= ~TitanFlight::MeleeButtons;
     }
     const Dragoon::StepWindow window(Egg::active ? elapsed : 0.);
     double due = window.first();
@@ -2304,6 +2710,8 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
                 << b.kind << " range " << b.z << " contact " << b.contacts << "/" << b.swings << endl;
     }
     b.eventSubtick = b.win >= EventStart ? sat(float(acc * 60.0)) : 0.f;
+    nativeBoost=Egg::active ? (Egg::fight.boost && Egg::fight.canFly() && !Egg::fight.stun && !Egg::fight.parry)
+        : b.boosting && !b.dead && !b.special && !b.win && !b.arriving && !b.stun && !b.parry && !b.retryFrame;
     finishing = !b.boss;
     blockPause = b.retryFrame || b.dead || !b.boss;
     if (!paused)
@@ -2317,9 +2725,9 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
 void MixTitanAudio(float *buffer, unsigned frames, unsigned channels)
 {
     using namespace TitanNative;
-    if (PhoenixArcade::active && !menu && !leaving)
+    if (PhoenixArcade::active && !leaving)
     {
-        PhoenixArcade::runtime->audio.mix(buffer, frames, channels);
+        PhoenixArcade::runtime->audio.mix(buffer, frames, channels, menu.load());
         return;
     }
     const bool playClips = fighting.load() && !menu.load() && !stageAudio.suspended.load();

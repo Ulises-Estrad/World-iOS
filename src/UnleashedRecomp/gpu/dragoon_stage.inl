@@ -205,7 +205,7 @@ void FinishDragoonStage()
             }
         }
         Egg::scene.reverseDepth=g_viewport.minDepth>g_viewport.maxDepth;
-        current->beginDragoonPass();
+        current->beginWorldPass();
         if (rank)
         {
             const int tick=Egg::fight.tick+int((titanMillis()-Egg::rankEpoch)*60/1000);

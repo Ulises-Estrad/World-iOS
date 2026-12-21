@@ -5,8 +5,43 @@ static float attackWeight(const Battle &b)
 {
     float fade = b.kind == Rocks ? float(b.recover) : b.kind == Laser ? float(BeamTicks) : b.kind == Claw ? 38.f : 36.f;
     float off = b.special ? 1 - ease(b.special / 18.f) : 1;
+    if (b.kind == Rocks && b.throwRelease)
+        off *= ease((b.throwRelease-1.f)/34.f);
     return ease((b.duration - b.left) / 31.f) *
            ease((b.left + fade) / (b.kind == Claw ? 27.f : min(fade, 34.f))) * off;
+}
+// Keep the original shoulder turn and finger curl. Translate the stroke
+// as a whole so that the middle digit crosses the locked flight path at
+// the keyed contact. Re-evaluating the target from the current fingertip
+// each tick would cancel the lateral cut and turn it back into a thrust.
+static void stageColossusSwipe(Rig &rig, Battle &b, int index, int wrist, float weight, M facing)
+{
+    auto joint = [&](int i) { return XMVectorSetW(rig.world[i].r[3], 0); };
+    int elbow = rig.parent[wrist], upper = rig.parent[elbow];
+    V shoulder = joint(upper), oldElbow = joint(elbow), oldWrist = joint(wrist);
+    V contact = XMVector3TransformNormal(rig.swipeContact[index], facing);
+    const float reach = ease((27 - b.left) / 22.f) * ease((34 + b.left) / 25.f) * weight;
+    V offset = (b.target - b.eye - contact) * reach;
+    if (b.blockedAt >= b.left)
+    {
+        float dt = float(b.blockedAt - b.left);
+        float sign = GaiaSwipes[index].side ? -1.f : 1.f;
+        offset += (facing.r[0] * (3.2f * sign) - facing.r[2] * 5.25f + v(0,1.15f,0)) *
+                  (ease(dt / 9.f) * reach);
+    }
+    V newElbow = oldElbow + offset * .45f;
+    M arm = tr(-shoulder) * aim(oldElbow - shoulder, newElbow - shoulder, 1) * tr(shoulder);
+    M fore = tr(-oldElbow) * aim(oldWrist - oldElbow, oldWrist + offset - newElbow, 1) * tr(newElbow);
+    rig.world[upper] = rig.world[upper] * arm;
+    rig.world[elbow] = rig.world[elbow] * fore;
+    for (int j = wrist; j <= wrist + 20; ++j)
+        rig.world[j].r[3] += offset;
+    b.hands[GaiaSwipes[index].side] = joint(wrist + 1);
+    b.claw.count = ClawPose::Bones + ClawPose::Tips;
+    for (int j = 0; j < ClawPose::Bones; ++j)
+        b.claw.joints[j] = joint(wrist + (j < 5 ? j : j - 1));
+    for (int j = 0; j < ClawPose::Tips; ++j)
+        b.claw.joints[ClawPose::Bones + j] = rig.talonTip(GaiaSwipes[index].side, wrist, j);
 }
 static void poseBoss(Rig &rig, Battle &b)
 {
@@ -14,7 +49,26 @@ static void poseBoss(Rig &rig, Battle &b)
     static const char *wrists[] = {"Wrist_L", "Wrist_R", "Wrist_L2", "Wrist_R2", "Wrist_L3", "Wrist_R3"};
     float elapsed = float(b.duration - b.left), weight = attackWeight(b);
     V eyeDrift = v();
+    rig.beginSample(b.t, int(elapsed)-1, b.kind==Roar ? 13 : 0);
     rig.layer("las2_wait_l", b.t / 60.f, 1, true);
+    const bool colossus = b.kind == Claw && rig.hasSwipes;
+    int take = b.armIndex % 2 ? (b.rightSwipes % 2 ? 1 : 2) : 0;
+    if (colossus)
+    {
+        // Time-warp only the lead-in. One clip key per two game ticks across
+        // contact keeps the cut, sound, stop and hit volumes on one clock.
+        const auto &source = GaiaSwipes[take];
+        const float at = source.contact;
+        const float start = at - SwipeTicks * .5f;
+        float frame = b.left > SwipeTicks ? start * elapsed / (b.duration - SwipeTicks)
+                                         : at - b.left * .5f;
+        if (b.left < -10)
+        {
+            float t = sat((-10 - b.left) / 28.f);
+            frame += (source.frames - 1.f - at - 19.f) * t * t;
+        }
+        rig.layer(source.clip, frame / 30.f, weight);
+    }
     if (b.kind == Rocks)
         rig.layer("las2_rock_throw", .03f + min(2.1f, elapsed * 1.05f / max(1, b.duration)), weight);
     if (b.kind == Laser)
@@ -48,11 +102,12 @@ static void poseBoss(Rig &rig, Battle &b)
         float hit = ease(age / 7.f) * ease(((pass == 3 ? 32.f : 26.f) - age) / 17.f);
         rig.layer("las2_damage", (.5f + age) / 65.f, (pass == 3 ? .245f : .154f) * hit);
     }
+    rig.finishSample();
     // Carry the shoulders and spine into the swing. Apply before solving
     // all six arms, the eye sockets and the collision chain.
     const float ready = ease(elapsed / max(1.f,b.duration - SwipeTicks - 13.f));
     const float drive = ease((SwipeTicks + 3.f - b.left) / (SwipeTicks + 6.f));
-    const float load = b.kind == Claw ? ready * weight * (1 - 1.54f * drive) : 0;
+    const float load = b.kind == Claw && !colossus ? ready * weight * (1 - 1.54f * drive) : 0;
     float sideSign = b.armIndex % 2 ? -1.f : 1.f;
     // Pitch back around a point down the stem, then carry the shoulder
     // forward just ahead of the hand. The stem stays planted in the lava.
@@ -78,7 +133,7 @@ static void poseBoss(Rig &rig, Battle &b)
         for (int n = j; n <= j + 20; n++)
             rig.world[n].r[3] += delta;
     };
-    if (b.kind == Claw)
+    if (b.kind == Claw && !colossus)
     {
         int side = b.armIndex % 2;
         float prep = weight * ease(elapsed / 35.f);
@@ -102,6 +157,11 @@ static void poseBoss(Rig &rig, Battle &b)
         b.hands[i] = joint(rig.id.at(wrists[i]) + 1);
     if (b.kind != Claw)
         return;
+    if (colossus)
+    {
+        stageColossusSwipe(rig, b, take, rig.id.at(wrists[GaiaSwipes[take].side]), weight, facing);
+        return;
+    }
     int i = b.armIndex;
     int w = rig.id.at(wrists[i]), e = rig.parent[w], u = rig.parent[e];
     auto local = [&](float x, float y, float z) {
@@ -158,7 +218,8 @@ static void poseBoss(Rig &rig, Battle &b)
         for (int j = w; j <= w + 20; j++)
             rig.world[j].r[3] += shift;
     }
-    for (int j = 0; j < 22; j++)
+    b.claw.count = ClawPose::Bones;
+    for (int j = 0; j < ClawPose::Bones; j++)
     {
         // The thumb has three segments, so duplicate its tip at the end.
         int n = (j < 5 ? j : j - 1);

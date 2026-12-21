@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="$ROOT/out/build/ios-device-release"
 STAGING_DIR="$ROOT/out/ipa-staging"
 APP_PATH="$BUILD_DIR/UnleashedRecomp/Sonic Unleashed.app"
-IPA_PATH="$ROOT/out/Sonic-Unleashed.ipa"
+IPA_PATH="$ROOT/out/Sonic World Adventure.ipa"
 ICON_SOURCE="$ROOT/UnleashedRecompResources/images/game_icon.png"
 JOBS="${JOBS:-$(sysctl -n hw.logicalcpu 2>/dev/null || printf '8')}"
 

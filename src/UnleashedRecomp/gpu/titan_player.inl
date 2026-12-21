@@ -19,7 +19,34 @@ static M burstFacing(const Battle &b, M base)
     }
     return XMMatrixRotationQuaternion(XMQuaternionSlerp(q, home, ease((b.special - 124.f) / 19.f)));
 }
-static M posePlayer(Rig &so, const Battle &b)
+// The idle, boost and hurt clips share an upturned corner on the Super
+// Sonic muzzle. Drive the jaw separately so opening it during a hit does
+// not bring back that expression. Work in the animated head's frame after
+// the full-body Studio keys, which include their own facial matrices.
+static void combatMouth(Rig &so, float weight, float gasp)
+{
+    if (weight <= .0001f) return;
+    const auto &rest = so.clips.at("ssonic_idle");
+    auto placeChannel = [&](const char *name, float y, float z = 0.f, float x = 0.f)
+    {
+        const int j = so.id.at(name);
+        Pose key = rest[j];
+        key.p.x += x;
+        key.p.y += y;
+        key.p.z += z;
+        Pose d = Rig::interpolate(so.pose[j], key, weight);
+        so.world[j] = XMMatrixScalingFromVector(XMLoadFloat3(&d.s)) *
+                      XMMatrixRotationQuaternion(XMLoadFloat4(&d.q)) *
+                      tr(XMLoadFloat3(&d.p)) * so.world[so.parent[j]];
+    };
+    placeChannel("MouthReference", 0.f);
+    placeChannel("Jaw_LT", .010f - .0095f*gasp, .001f);
+    placeChannel("Lip_C_LT", .0078f + .0017f*gasp, .0025f);
+    placeChannel("Lip_L_LT", .002f, .0005f);
+    placeChannel("Lip_R_LT", -.044f, .006f, -.0053f);
+}
+
+static M posePlayer(Rig &so, const Battle &b, float focus = 0.f, float gasp = 0.f)
 {
     float t = b.t / 60.f;
     V forward = b.forward, right = b.right, up = b.up, pos = b.pos;
@@ -115,6 +142,10 @@ static M posePlayer(Rig &so, const Battle &b)
             }
         }
     }
+    float hit = b.stun ? ease(b.stun / 10.f) : 0.f;
+    float intent = max(sat(acting), b.special ? 1.f : 0.f);
+    combatMouth(so, max(max(focus, intent), max(hit, limp)),
+                max(gasp, .74f*max(hit, limp)));
     // Preserve screen readability in the wide shot. Only the drawn Sonic uses
     // this perspective compensation. The path and contact coordinates are unchanged.
     M place = scale(1.f + 17.f * b.burstPull()) * frame * tr(pos + up * ((1-limp)*.0018f * sinf(3.7f * t)));

@@ -1,12 +1,15 @@
 // Included in Rig. D21 is baked once from the approved studio timeline at 60 Hz.
 // The clip order is direct XXO, right parry and mirrored left parry.
-static constexpr int PunchFrames = 16, SpinFrames = 48, RecoveryFrames = 10;
-static constexpr int KickStart = 2 * PunchFrames, ComboFrames = KickStart + SpinFrames + RecoveryFrames;
+static constexpr int PunchFrames = TitanFlight::Combat::PunchFrames,
+                     SpinFrames = TitanFlight::Combat::SpinFrames,
+                     RecoveryFrames = TitanFlight::Combat::RecoveryFrames;
+static constexpr int KickStart = TitanFlight::Combat::KickStart, ComboFrames = TitanFlight::Combat::ComboFrames;
 // Zero-based studio frames. Convert to the local move clock on a delayed link.
-static constexpr int FistContact[2] = {6,20};
-static constexpr int SlashLaunch[2] = {47,59}, SlashContact[2] = {49,61};
+static constexpr int FistContact[2] = {TitanFlight::Combat::Contact[0], TitanFlight::Combat::Contact[1]};
+static constexpr int SlashContact[2] = {TitanFlight::Combat::Contact[2], TitanFlight::Combat::Contact[3]};
+static constexpr int SlashLaunch[2] = {SlashContact[0]-2, SlashContact[1]-2};
 static_assert(SlashContact[1] < KickStart + SpinFrames);
-static constexpr int ParryFrames = 24, StudioFrames = ComboFrames + 2 * ParryFrames;
+static constexpr int ParryFrames = TitanFlight::Combat::SwatFrames, StudioFrames = ComboFrames + 2 * ParryFrames;
 vector<M> authored;
 void readStudio(File &f)
 {

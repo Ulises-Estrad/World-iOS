@@ -13,7 +13,7 @@ struct Stage
     const char* labelKey = "";
     bool allowAlternateMusic = true;
 };
-inline constexpr std::array<Stage, 55> stages{{
+inline constexpr std::array<Stage, 59> stages{{
     {0, 0, "GoToMykonosTutorial", "Act 1", "", false},
     {0, 1, "GoToMykonosAction", "Act 2"},
     {0, 2, "PlayMykonosActionSub01", "Act 3"},
@@ -21,6 +21,7 @@ inline constexpr std::array<Stage, 55> stages{{
     {0, 4, "GoToMykonosActionAct5", "Act 5", "Arcade_PlayAfricaActionSub04"},
     {0, 5, "PlayMykonosActionSub04", "Act 1 (Hard)"},
     {0, 6, "PlayMykonosActionSub05", "Act 2 (Hard)"},
+    {0, 7, "GoToMykonosETF", "Titan", nullptr, false},
     {3, 0, "GoToAfricaAction", "Act 1"},
     {3, 1, "PlayAfricaActionSub01", "Act 2"},
     {3, 2, "PlayAfricaActionSub03", "Act 3"},
@@ -58,14 +59,17 @@ inline constexpr std::array<Stage, 55> stages{{
     {4, 3, "PlaySnowActionSub03", "Act 4"},
     {4, 4, "PlaySnowActionSub04", "Act 1 (Hard)"},
     {4, 5, "PlaySnowActionSub05", "Act 2 (Hard)"},
+    {4, 6, "GoToSnowETF", "Big Mother", nullptr, false},
     {5, 0, "GoToPetraAction", "Act 1"},
     {5, 1, "PlayPetraActionSub03", "Act 2"},
     {5, 2, "PlayPetraActionSub02", "Act 3"},
     {5, 3, "PlayPetraActionSub04", "Act 1 (Hard)"},
+    {5, 4, "GoToPetraBoss", "Dark Guardian", nullptr, false},
     {7, 0, "GoToNYAction", "Act 1"},
     {7, 1, "PlayNYActionSub01", "Act 2"},
     {7, 2, "PlayNYActionSub02", "Act 3"},
     {7, 3, "PlayNYActionSub03", "Act 1 (Hard)"},
+    {7, 4, "GoToNYETF", "Master", nullptr, false},
     {8, 0, "GoToEggManLandAction", "Act 1"},
     {8, 1, "GoToEggManLandBoss", "Egg Dragoon", nullptr, false},
     {8, 2, "GoToDarkGaia", "Dark Gaia", nullptr, false},

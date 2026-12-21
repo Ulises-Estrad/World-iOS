@@ -38,11 +38,13 @@ def ptrs(data, offset):
 
 
 def skeleton(path):
-    data = path.read_bytes()[24:]
-    bones = ptrs(data, 16)
+    raw = path.read_bytes()
+    data = raw[24:]
+    base = 32 if u(raw, 4) == 4 else 16
+    bones = ptrs(data, base)
     names = [text(data, u(data, i + 4)) for i in bones]
     parents = [struct.unpack_from(">i", data, i)[0] for i in bones]
-    inv = np.frombuffer(data, ">f4", len(names) * 16, u(data, 24)).astype("f").reshape(-1, 4, 4)
+    inv = np.frombuffer(data, ">f4", len(names) * 16, u(data, base + 8)).astype("f").reshape(-1, 4, 4)
     return names, parents, inv
 
 
@@ -77,7 +79,7 @@ def geometry(file):
                         usage = 15
                     elif layer or usage not in [0, 1, 2, 3, 5]:
                         continue
-                    if usage in [1, 2] and (file.suffix == ".terrain-model" or version != 5):
+                    if usage in [1, 2] and (file.suffix == ".terrain-model" or version == 2):
                         continue
                     if usage == 3 and kind == 0x2A2190:
                         packed = np.ndarray((n,), ">u4", data, vertex + offset, (stride,)).astype("i4")
@@ -92,6 +94,7 @@ def geometry(file):
                         0x2A23B9: (">f4", 3),
                         0x2C23A5: (">f4", 2),
                         0x1A2386: ("u1", 4),
+                        0x1A2286: ("u1", 4),
                         0x1A2086: ("u1", 4),
                         0x2C235F: (">f2", 2),
                     }[kind]
@@ -115,7 +118,7 @@ def geometry(file):
                 bones = np.zeros((n, 4), "u1")
                 weights = np.zeros_like(bones)
                 weights[:, 0] = 255
-                if nb and version == 5 and file.suffix == ".model":
+                if nb and version in (4, 5) and file.suffix == ".model":
                     palette = np.frombuffer(data, "u1", nb, remap)
                     local = attributes.get(2, bones)
                     bones = palette[np.where(local < nb, local, 0)]
@@ -181,7 +184,7 @@ def terrain(root):
         yield model, transform, p.stem
 
 
-def motion(path, rig):
+def motion(path, rig, *, minion=False):
     names, parents, inv = rig
     glb = path.read_bytes()
     size = int.from_bytes(glb[12:16], "little")
@@ -198,7 +201,13 @@ def motion(path, rig):
 
     nodes = doc["nodes"]
     assert len(nodes) == len(names)
-    assert [n["name"] for n in nodes[1:]] == names[1:]
+    if minion:
+        # Big Mother's HKX contains extra model nodes interspersed with the
+        # deforming skeleton. Reorder bind channels before applying tracks.
+        by_name = {node["name"]: node for node in nodes}
+        nodes = [by_name[name] for name in names]
+    else:
+        assert [n["name"] for n in nodes[1:]] == names[1:]
     # These HKX tracks are in annotation order (Model_Body precedes Reference).
     # HavokLib writes numeric target IDs in that order even with a named skeleton.
     src = path.with_suffix(".hkx").read_bytes()
@@ -207,9 +216,16 @@ def motion(path, rig):
         for m in re.finditer(rb"[a-zA-Z_][A-Za-z_0-9@]+\0", src)
         if m.start() % 16 == 0 and m.start() >= u(src, 180)
     ]
-    labels = labels[next(i for i, name in enumerate(labels) if name.startswith("em_boss_chn")) :]
-    labels[0] = names[0]
-    assert set(labels) in (set(names), set(names) - {"fur"})
+    if minion:
+        # Some unarmed Titan clips begin directly with Reference. Big
+        # Mother has an older root alias and no animated Model_Eye track.
+        labels = [names[0] if k == "em_drk01_hi" else k for k in labels if k in names or k == "em_drk01_hi"]
+        assert len(set(labels)) == len(labels)
+        assert set(names) - set(labels) <= {names[0], "Model_Eye"}
+    else:
+        labels = labels[next(i for i, name in enumerate(labels) if name.startswith("em_boss_chn")) :]
+        labels[0] = names[0]
+        assert set(labels) in (set(names), set(names) - {"fur"})
     remap = [names.index(k) for k in labels]
     anim = doc["animations"][0]
     times = np.arange(1 + round(30 * max(values(s["input"])[-1, 0] for s in anim["samplers"]))) / 30
@@ -218,6 +234,9 @@ def motion(path, rig):
         n.get("translation", [0] * 3) + n.get("rotation", [0, 0, 0, 1]) + n.get("scale", [1] * 3)
         for n in nodes
     ]
+    if minion and names[0] not in labels:
+        # Clips without a model track must use the identity bind root.
+        local[:, 0] = [0, 0, 0, 0, 0, 0, 1, 1, 1, 1]
     for channel in anim["channels"]:
         t = channel["target"]
         sam = anim["samplers"][channel["sampler"]]

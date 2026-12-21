@@ -16,10 +16,11 @@ from inject_userdata_into_ipa import inject, verify, validate_ios_bundle
 
 MANIFEST = Path(__file__).resolve().parents[1] / "arcade" / "content.sha256"
 FOLDERS = {"game", "update", "dlc", "patched", "save", "mods", "ArcadeMusic", "SoloGaia"}
+TITLE_FILES = {"mods/DayStageArcade/+Title.ar.00", "mods/DayStageArcade/+Title.arl"}
 OPTIONS = {"ModsDB.ini", "cpkredir.ini", "ArcadeCountryNames.dds"}
 
 
-def entries(path=MANIFEST, *, dragoon=False, previews=False):
+def entries(path=MANIFEST, *, dragoon=False, previews=False, trials=False, title=False, swipes=False):
     result = {}
     lines = path.read_text(encoding="utf-8").splitlines()
     if dragoon:
@@ -54,6 +55,35 @@ def entries(path=MANIFEST, *, dragoon=False, previews=False):
             names.remove(name)
         if names:
             raise ValueError("Incomplete boss preview manifest")
+    if trials:
+        if not previews:
+            raise ValueError("Night stages use the combined world map preview atlas")
+        names = {"mods/DayStageArcade/+WorldMap.ar.00", "mods/DayStageArcade/+WorldMap.arl",
+                 "SoloGaia/Night.bin", "SoloGaia/TitanLoading.dds", "SoloGaia/MotherLoading.dds",
+                 "SoloGaia/Duel.bin", "SoloGaia/MasterLoading.dds", "SoloGaia/GuardianLoading.dds"}
+        for line in path.with_name("night_trials.sha256").read_text(encoding="ascii").splitlines():
+            digest, name = line.split("  ", 1)
+            if name not in names or len(digest) != 64 or len(bytes.fromhex(digest)) != 32:
+                raise ValueError(f"Invalid night trial entry: {name}")
+            result[name] = digest
+            names.remove(name)
+        if names:
+            raise ValueError("Incomplete night trial manifest")
+    if title:
+        names = TITLE_FILES.copy()
+        for line in path.with_name("world_adventure.sha256").read_text(encoding="ascii").splitlines():
+            digest, name = line.split("  ", 1)
+            if name not in names or len(digest) != 64 or len(bytes.fromhex(digest)) != 32:
+                raise ValueError(f"Invalid title archive entry: {name}")
+            result[name] = digest
+            names.remove(name)
+        if names:
+            raise ValueError("Incomplete title archive manifest")
+    if swipes:
+        digest, name = path.with_name("gaia_swipes.sha256").read_text(encoding="ascii").strip().split("  ", 1)
+        if name != "SoloGaia/GaiaSwipes.bin" or len(digest) != 64 or len(bytes.fromhex(digest)) != 32:
+            raise ValueError("Invalid Colossus swipe manifest")
+        result[name] = digest
     return result
 
 
@@ -62,7 +92,9 @@ def check(source, destination=None, *, dragoon_pack=None):
     extra = dragoon_pack if dragoon_pack is not None else source
     previews = any((source / "SoloGaia" / f"{boss}Loading.dds").exists() for boss in ("Phoenix", "Dragoon"))
     content = entries(dragoon=dragoon_pack is not None or (source / "SoloGaia/Dragoon").exists(),
-                      previews=previews)
+                      previews=previews, trials=(source / "SoloGaia/Night.bin").exists(),
+                      title=any((source / name).exists() for name in TITLE_FILES),
+                      swipes=(source / "SoloGaia/GaiaSwipes.bin").exists())
     for name, expected in content.items():
         root = extra if name.startswith("SoloGaia/Dragoon/") else source
         path = root / name
@@ -101,15 +133,20 @@ def stage_phoenix(pack: Path, destination: Path | None = None):
     print("Verified SoloGaia/Phoenix.bin")
 
 
-def check_boss_code(compiled_ipa, *, phoenix, dragoon):
+def check_boss_code(compiled_ipa, *, phoenix, dragoon, trials=False, swipes=False):
     """Reject earlier binaries before staging gigabytes of game content."""
-    if not phoenix and not dragoon:
+    if trials and not phoenix:
+        raise ValueError("Night trials need the shared Phoenix stage bank")
+    if not phoenix and not dragoon and not swipes:
         return
     with zipfile.ZipFile(compiled_ipa) as archive:
         prefix = validate_ios_bundle(archive)
         info = plistlib.loads(archive.read(prefix + "Info.plist"))
         code = archive.read(prefix + info["CFBundleExecutable"])
     for required, name, markers in (
+        (swipes, "Colossus swipes", (b"SoloGaia/GaiaSwipes.bin", b"las2_battle_b01", b"las2_battle_b02", b"las2_battle_a03")),
+        (trials, "Night trials", (b"GoToMykonosETF", b"GoToSnowETF", b"SoloGaia/Night.bin",
+                                  b"GoToNYETF", b"GoToPetraBoss", b"SoloGaia/Duel.bin")),
         (phoenix, "Dark Gaia Phoenix", (b"GoToChinaBoss", b"Phoenix.bin")),
         (dragoon, "Egg Dragoon", (b"GoToEggManLandBoss", b"SoloGaia/Dragoon/Scene.bin", b"SoloGaia/Dragoon/Audio.bin")),
     ):
@@ -135,6 +172,8 @@ def main():
     if not options.output or not options.compiled_ipa:
         parser.error("Provide both --compiled-ipa and --output to build for iLoader")
     check_boss_code(options.compiled_ipa, phoenix=options.phoenix is not None,
+                    swipes=(options.windows / "SoloGaia/GaiaSwipes.bin").exists(),
+                    trials=(options.windows / "SoloGaia/Night.bin").exists(),
                     dragoon=options.dragoon_pack is not None or (options.windows / "SoloGaia/Dragoon").exists())
     with tempfile.TemporaryDirectory(prefix="arcade-") as temp:
         check(options.windows, Path(temp), dragoon_pack=options.dragoon_pack)

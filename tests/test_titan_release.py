@@ -4,9 +4,12 @@ import json
 import plistlib
 from pathlib import Path
 import re
+import struct
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,10 +17,33 @@ sys.path.insert(0, str(ROOT / "tools"))
 from inject_userdata_into_ipa import standard_zip_offsets
 from package_titan import entries, check_boss_code
 from build_boss_previews import cover_gaia_edges, install_tile
+from night_previews import build as build_night_previews
 from split_file import split_file
 
 
 class TitanRelease(unittest.TestCase):
+    def test_extra_title_and_swipes_are_opt_in_and_complete(self):
+        base = entries()
+        full = entries(title=True, swipes=True)
+        self.assertEqual(set(full) - set(base), {
+            "mods/DayStageArcade/+Title.ar.00", "mods/DayStageArcade/+Title.arl",
+            "SoloGaia/GaiaSwipes.bin",
+        })
+        self.assertEqual({k: full[k] for k in base}, base)
+        prefix = "Payload/Arcade.app/"
+        clips = b"SoloGaia/GaiaSwipes.bin las2_battle_b01 las2_battle_b02 las2_battle_a03"
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "code.ipa"
+            for binary in (clips, clips[:-1]):
+                with zipfile.ZipFile(path, "w") as z:
+                    z.writestr(prefix + "Info.plist", plistlib.dumps({"CFBundleExecutable": "Arcade"}))
+                    z.writestr(prefix + "Arcade", binary)
+                if binary == clips:
+                    check_boss_code(path, phoenix=False, dragoon=False, swipes=True)
+                else:
+                    with self.assertRaises(ValueError):
+                        check_boss_code(path, phoenix=False, dragoon=False, swipes=True)
+
     def test_boss_assets_require_corresponding_iphone_code(self):
         prefix = "Payload/Arcade.app/"
         phoenix = b"GoToChinaBoss Phoenix.bin"
@@ -40,10 +66,15 @@ class TitanRelease(unittest.TestCase):
         base = json.loads((ROOT / "arcade/stages.json").read_bytes())
         expected = [(i, stage["label"]) for c in base["countries"] for i, stage in enumerate(c["stages"])]
         self.assertIn(("2", "7", "GoToChinaBoss", "Dark Gaia Phoenix"), rows)
-        self.assertEqual([(int(i), name) for _, i, seq, name in rows[:-2] if seq != "GoToChinaBoss"], expected)
+        self.assertIn(("0", "7", "GoToMykonosETF", "Titan"), rows)
+        self.assertIn(("4", "6", "GoToSnowETF", "Big Mother"), rows)
+        self.assertIn(("5", "4", "GoToPetraBoss", "Dark Guardian"), rows)
+        self.assertIn(("7", "4", "GoToNYETF", "Master"), rows)
+        trials = {"GoToMykonosETF", "GoToSnowETF", "GoToChinaBoss", "GoToPetraBoss", "GoToNYETF"}
+        self.assertEqual([(int(i), name) for _, i, seq, name in rows[:-2] if seq not in trials], expected)
         self.assertEqual(rows[-2:], [("8", "1", "GoToEggManLandBoss", "Egg Dragoon"),
                                      ("8", "2", "GoToDarkGaia", "Dark Gaia")])
-        self.assertEqual(len({row[2] for row in rows}), 55)
+        self.assertEqual(len({row[2] for row in rows}), 59)
 
     def test_boss_previews_only_replace_mod_atlas_and_gaia_background(self):
         base = entries(dragoon=True)
@@ -52,6 +83,52 @@ class TitanRelease(unittest.TestCase):
         self.assertEqual({k for k in base if base[k] != full[k]},
                          {"mods/DayStageArcade/+WorldMap.ar.00", "mods/DayStageArcade/+WorldMap.arl",
                           "game/Loading/mat_loadinfo_bg_lb.dds"})
+
+    def test_optional_night_pack_preserves_production_data(self):
+        base = entries(dragoon=True, previews=True)
+        full = entries(dragoon=True, previews=True, trials=True)
+        self.assertEqual(set(full) - set(base), {"SoloGaia/Night.bin", "SoloGaia/TitanLoading.dds",
+                                                "SoloGaia/MotherLoading.dds", "SoloGaia/Duel.bin",
+                                                "SoloGaia/MasterLoading.dds", "SoloGaia/GuardianLoading.dds"})
+        self.assertEqual({path for path in base if base[path] != full[path]},
+                         {"mods/DayStageArcade/+WorldMap.ar.00", "mods/DayStageArcade/+WorldMap.arl"})
+        with self.assertRaises(ValueError):
+            entries(trials=True)
+
+    def test_trial_preview_keeps_following_world_map_records_readable(self):
+        def atlas(code, stride):
+            data = bytearray(128 + 256 * 128 * stride)
+            data[:4], data[84:88] = b"DDS ", code
+            struct.pack_into("<II", data, 12, 512, 1024)
+            struct.pack_into("<I", data, 28, 1)
+            return data
+
+        def encode(command, **kwargs):
+            if command[0] == "encoder":
+                command[-1].write_bytes(b"\x25" * (68 * 34 * 8))
+
+        with TemporaryDirectory() as td:
+            root = Path(td)
+            base = Path("mods/DayStageArcade/+WorldMap.ar.00")
+            (root / base.parent).mkdir(parents=True)
+            name = b"mat_stage_ss_011.DDS"
+            bc3 = atlas(b"DXT5", 16)
+            head = struct.pack("<5I", 48 + len(bc3), len(bc3), 48, 0, 0) + name
+            other = b"other data".ljust(64, b"\0")
+            original = bytes(16) + head.ljust(48, b"\0") + bc3 + other
+            (root / base).write_bytes(original)
+            (root / base.parent / "+WorldMap.arl").write_bytes(
+                struct.pack("<4sII", b"ARL2", 1, len(original)) + bytes([len(name)]) + name)
+            (root / "mat_stage_ss_051.dds").write_bytes(atlas(b"DXT1", 8))
+            with patch("night_previews.subprocess.run", side_effect=encode):
+                build_night_previews(SimpleNamespace(windows=root, textures=root, output=root / "out",
+                                                    encoder="encoder", ffmpeg="ffmpeg", titan="a", mother="b",
+                                                    titan_frame=0, mother_frame=1))
+            result = (root / "out" / base).read_bytes()
+            self.assertEqual(result[len(original)-len(other):len(original)], other)
+            self.assertEqual(result[len(original)+20:len(original)+40], b"mat_stage_ss_051.dds")
+            first = 64 + 128 + 16 * (68 * 256 + 135)
+            self.assertEqual(result[first:first+16], b"\xff\xff" + bytes(6) + b"\x25" * 8)
 
     def test_gaia_edges_preserve_interior(self):
         data = bytearray(128 + 231 * 130 * 8)

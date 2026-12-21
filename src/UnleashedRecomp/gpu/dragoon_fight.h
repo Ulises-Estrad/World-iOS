@@ -81,24 +81,22 @@ struct Input
     unsigned held = 0, pressed = 0;
     float x = 0, y = 0, rx = 0, ry = 0;
 };
-struct Fight
+struct Fight : TitanFlight::Combat
 {
-    // The three studio strikes contact on frames 6, 20 and 49. Frame 61
-    // is a second slash of the same kick and never grants a second charge.
-    static constexpr int PunchFrames = 16, KickStart = 32, ComboFrames = 90;
-    static constexpr int ParryTicks = 15, StalledTicks = TitanFlight::OpeningTicks, SwatFrames = 24;
+    // Both punches and both arcs of the kick must hit for one charge.
+    static constexpr int StalledTicks = TitanFlight::OpeningTicks;
     static constexpr int RestartBlend = 16;
     static constexpr int StartMotion = 180, IntroTicks = 228, TitleStart = 6;
     static constexpr int Rounds = 3;
     // Match Titan's integer HP scale. Four contacts spend the original
-    // 18% XXO share of a round. Only the first kick arc grants a charge.
+    // 18% XXO share of a round.
     static constexpr int BossHP = 9600, RoundHP = BossHP/Rounds;
     static constexpr int StrikeDamage = 144;
     static constexpr int LaunchTicks = 104, WhiteTicks = 60, HoldTicks = 6;
     // Start the fade over the expanded fireball, before it turns to smoke.
     static constexpr int FadeStart = 48;
     static constexpr int BlastTicks = FadeStart + WhiteTicks + HoldTicks;
-    static constexpr int LeftHit = 6, RightHit = 20, KickHit = 49, KickFollow = 61;
+    static constexpr int LeftHit = Contact[0], RightHit = Contact[1], KickHit = Contact[2], KickFollow = Contact[3];
     static constexpr int Shatter = 70, BreakTicks = 46;
     // Time a new boost against the last tenth of the ice charge or
     // the approaching projectile. The body still has to clear its core.
@@ -126,13 +124,18 @@ struct Fight
     static constexpr int ChargeTicks = 90, GuardTicks = 10, Barrels = 6;
     // Play all 54 samples of balkan_s at the authored 30 Hz before firing.
     static constexpr int CockStart = 36, FirstFire = CockStart+106, FlightTicks = 48, ImpactTicks = 30;
-    // After the recoil, replay egb_start at the same speed as the opening.
-    // The arms snap apart on source frame 48. No hold or skipped frames.
-    static constexpr int Recover = 42, SpreadArms = Recover+48*2;
-    static constexpr int Hover = Recover+StartMotion, KnockbackTicks = Hover+32;
+    // Only the restart is accelerated. Replay each authored 30 Hz pose
+    // once at 60 Hz, including the arm spread and the last hover pose.
+    static constexpr int Recover = 32, RestartRate = 2, RestartTicks = StartMotion/RestartRate;
+    static constexpr int Settle = 12, SpreadArms = Recover+96/RestartRate;
+    static constexpr int Hover = Recover+RestartTicks, KnockbackTicks = Hover+Settle;
+    static constexpr int TimeoutTicks = RestartBlend+RestartTicks+Settle;
+    static_assert(StartMotion%RestartRate==0 && 96%RestartRate==0);
     // Keep the swipe clock alive across impact, including the fixed death shot.
     static constexpr int SwipeContact = 52, SwipeEnd = 54;
     static constexpr float SwipeRange = 8.78f;
+    TitanFlight::AttackTiming timing;
+    int drillContact = 0;
     int swipeTick = -1000, iceFlightTicks = 0;
     int hoverStart = StartMotion;
     bool boostHeld = false, iceCommitted = false;
@@ -144,7 +147,7 @@ struct Fight
     int tick = 0, age = 0, round = 0, health = 100, stun = 0;
     int roundDamage = 0, launchAge = 0;
     bool knockbackStopped = false;
-    int combos = 0, strike = 0, pose = -1, wait = 0, parry = 0, cooldown = 0;
+    int parry = 0, cooldown = 0;
     int flash = 0, swat = 0, fire = 0, stunDuration = 1;
     bool boost = false, bulletCaught = false, iceCaught = false;
     bool blocking = false, blockedHit = false, malfunction = false;
@@ -171,8 +174,7 @@ struct Fight
     Point player{0,Altitude,11}, boss{6,Altitude+2,-14}, velocity{}, direction{0,0,-1};
     Point anchor{}, origin{}, impact{}, icePoint{}, release{};
     std::array<Bolt,16> shots{};
-    std::array<unsigned,3> buffer{};
-    int queued = 0;
+    bool manualPursuit = false;
     Cue cue = Cue::None;
 
     float bulletSpeed() const { return round ? 3.55f : 3.30f; }
@@ -181,8 +183,8 @@ struct Fight
     int fireTick(int shot) const { return FirstFire+shot*shotGap(); }
     int lastFire() const { return fireTick(shotCount()-1); }
     int barrageTicks() const { return lastFire()+FlightTicks; }
-    int drillTicks() const { return SwipeContact; }
-    int swipeAge() const { return phase==Phase::Drill ? age-SwipeContact : tick-swipeTick; }
+    int drillTicks() const { return drillContact ? drillContact : SwipeContact; }
+    int swipeAge() const { return phase==Phase::Drill ? age-drillTicks() : tick-swipeTick; }
     // Both authored swing clips cross the player on source frame 38.
     // Slow down the two high-speed frames spanning contact, then run
     // the spin, arm extension and return all the way to frame 68.
@@ -207,7 +209,8 @@ struct Fight
     {
         const int t=phase==Phase::Intro ? age : phase==Phase::Knockback ? age-Recover :
                     phase==Phase::Recovering ? age-RestartBlend : -1;
-        return t>=0 && t<=StartMotion ? t : -1;
+        const int source=phase==Phase::Intro ? t : t*RestartRate;
+        return source>=0 && source<=StartMotion ? source : -1;
     }
     float stormSpeed() const
     {
@@ -225,7 +228,15 @@ struct Fight
     bool open() const { return vulnerable() && phase==Phase::Stalled; }
     bool vanished() const { return phase==Phase::Storm && age>=StormStart; }
     Point framingPlayer() const { return vanished() ? release : player; }
-    bool ready() const { return open() && combos == 3; }
+    bool canStrike() const
+    {
+        return health && !iceCaught && !blocking && !stun && !parry &&
+               (phase==Phase::Cannons || phase==Phase::IceCharge || phase==Phase::IceFlight ||
+                phase==Phase::Drill || open() || phase==Phase::Recovering ||
+                (phase==Phase::Knockback && !cinematic()));
+    }
+    bool withinReach() const { return length(boss-player)<=14.f; }
+    bool ready() const { return canStrike() && !recovering(swat) && charged() && !spinning() && withinReach(); }
     bool finishing() const { return round==Rounds; }
     float whiteout() const
     {
@@ -243,7 +254,7 @@ struct Fight
     }
     bool canFly() const
     {
-        return (phase==Phase::Cannons && !blocking) || phase==Phase::IceCharge ||
+        return open() || (phase==Phase::Cannons && !blocking) || phase==Phase::IceCharge ||
                phase==Phase::IceFlight || phase==Phase::Drill || phase==Phase::Recovering ||
                (phase==Phase::Knockback && !cinematic());
     }
@@ -251,38 +262,48 @@ struct Fight
     float bossHealth() const { return 100.f*bossPoints()/BossHP; }
     void hitArmour(int barrageIndex = -1)
     {
-        if (!vulnerable()) return;
+        if (!vulnerable() && !(barrageIndex<0 && canStrike() && withinReach())) return;
         const int left = RoundHP-roundDamage;
         if (barrageIndex < 0)
         {
             // A broken chain still did damage. Taper repeated partial
             // strings so all 64 punches can still hit before the launch.
-            roundDamage += std::min(StrikeDamage,left/10);
+            const int available=std::max(0,std::min(left/10,left-int(Contacts.size())));
+            roundDamage += std::min(open() ? StrikeDamage : StrikeDamage/3,available);
         }
         else
         {
             // Share the remaining points between the actual strikes.
-            // Triangle can start before the last kick's second arc.
             roundDamage += left/(int(Contacts.size())-barrageIndex);
         }
     }
     void enter(Phase next)
     {
-        // Only the actual collision at the end of a parried rush opens
-        // the armour. Carry that permission into the earned finisher only.
+        // A parried drill holds the weak spot still. A pilot who lands
+        // three full moving strings may also finish without a stall.
         if (next==Phase::Stalled)
         {
             if (phase!=Phase::Drill || age!=drillTicks() || !parry ||
                 iceCaught || !health) return;
+            manualPursuit=false;
             malfunction=true;
         }
         else if (next==Phase::Storm)
         {
             if (!ready()) return;
+            shots={};
+            beamCount=0;
+            malfunction=true;
         }
         else malfunction=false;
         if (next==Phase::IceCharge) iceCommitted=false;
-        if (next==Phase::Drill) iceFlightTicks=phase==Phase::IceFlight ? age : 0;
+        if (next==Phase::Drill)
+        {
+            iceFlightTicks=phase==Phase::IceFlight ? age : 0;
+            // Vary the powered windup. The final rush and blade travel
+            // remain anchored to the same contact as the guard check.
+            drillContact=timing.pick(SwipeContact-9,SwipeContact+17,drillContact);
+        }
         phase = next;
         age = 0;
         if (next!=Phase::Cannons)
@@ -299,11 +320,11 @@ struct Fight
         if (next==Phase::Knockback)
         {
             hoverStart=tick+Hover;
+            retreatVelocity={};
             knockbackStopped=false;
         }
-        queued = 0;
-        strike = wait = 0;
-        pose = -1;
+        if (!canStrike() || next==Phase::Stalled)
+            clearCombo(false);
         if (!canFly())
         {
             boost = false;
@@ -313,17 +334,24 @@ struct Fight
     }
     void startBarrage()
     {
-        combos = parry = cooldown = 0;
+        parry = cooldown = 0;
         fired = barrel = guard = hitTime = beamCount = 0;
         bulletCaught = iceCaught = blocking = blockedHit = false;
-        retreatVelocity = recoil = trackedMotion = {};
+        // The escape is already moving the boss. Preserve its momentum
+        // and go directly into the gun wind-up on these two paths.
+        const bool rebooted=phase==Phase::Knockback || phase==Phase::Recovering;
+        if (!rebooted) retreatVelocity={};
+        recoil = trackedMotion = {};
         flightCenter=player;
         heading=relativeHeading=targetVelocity={};
         focus=0;
         enter(Phase::Cannons);
+        if (rebooted) age=CockStart;
     }
     void damage(int amount)
     {
+        if (amount<=0 || !health) return;
+        loseCharge();
         health=std::max(0,health-amount);
         if (!health)
         {
@@ -417,7 +445,7 @@ struct Fight
     {
         // Keep the damage and the missed dodge. Only cancel the restraint.
         // Launch across the sight line even from rest at the outer wall.
-        if (!blocking || !(input.held&16) || stun || phase!=Phase::Cannons) return;
+        if (!blocking || !(input.held&TitanFlight::BoostButton) || stun || phase!=Phase::Cannons) return;
         const Point lateral=side(boss-player);
         const float aim=dot(side(viewForward())*input.x+viewForward()*input.y,lateral);
         guardEscape=std::abs(aim)>.12f ? std::copysign(1.f,aim) : leftSwipe() ? -1.f : 1.f;
@@ -432,8 +460,8 @@ struct Fight
         const Point forward=unit({boss.x-player.x,0,boss.z-player.z});
         float dx=input.x,dy=input.y;
         TitanFlight::stick(dx,dy);
-        boost=(input.held & 16) && !stun && !parry;
-        speedBlend+=((boost ? 1.f : 0.f)-speedBlend)*.18f;
+        boost=(input.held & TitanFlight::BoostButton) && !stun && !parry;
+        TitanFlight::boost(boost,speedBlend);
         if (!boost || std::hypot(dx,dy)>.15f) guardEscape=0;
         if (boost && !guardEscape && std::hypot(dx,dy)<.15f) dy=1;
         if (stun) dx=dy=0;
@@ -442,10 +470,10 @@ struct Fight
         // Snap a deliberate boost reversal into the opposite lane before
         // the next round arrives. Keep ordinary flight and coasting intact.
         const bool reverse=phase==Phase::Cannons && boost && dot(velocity,travel)<-.24f;
-        velocity=stun ? velocity*.94f : lerp(velocity,travel*TitanFlight::speed(speedBlend),reverse ? .92f : .21f);
+        velocity=stun ? velocity*.94f : lerp(velocity,travel*TitanFlight::speed(speedBlend),reverse ? .92f : TitanFlight::Acceleration);
         // Preserve strafing while the machine peels away at the rim. A
         // sustained forward boost must not carry Sonic through its arm.
-        if (phase==Phase::Cannons || phase==Phase::Recovering || phase==Phase::Knockback)
+        if (open() || phase==Phase::Cannons || phase==Phase::Recovering || phase==Phase::Knockback)
         {
             const float range=std::hypot(boss.x-player.x,boss.z-player.z);
             const float inward=std::max(0.f,dot(velocity,forward));
@@ -460,6 +488,16 @@ struct Fight
             player.z *= ArenaRadius/radius;
         }
     }
+    // The finishing launch is the one deliberate exit. During normal
+    // recoil, bend the path along the shaft wall and brake the outward
+    // component before the next barrage takes over.
+    static Point shaft(Point p)
+    {
+        const float r=std::hypot(p.x,p.z);
+        if (r>ArenaRadius) { p.x*=ArenaRadius/r; p.z*=ArenaRadius/r; }
+        return p;
+    }
+    bool launchContact() const { return launched() && age==0 && cue==Cue::Punch; }
     void retreat()
     {
         // The farthest point on the flight ring is opposite Sonic. Blend
@@ -476,20 +514,14 @@ struct Fight
         Point desired=goal-boss;
         desired=desired*(std::min(.095f,.61f/std::max(length(desired),.001f)));
         retreatVelocity=lerp(retreatVelocity,desired,.18f);
-        boss=boss+retreatVelocity;
-        const float radius=length({boss.x,0,boss.z});
-        if (radius>ArenaRadius)
-        {
-            boss.x*=ArenaRadius/radius;
-            boss.z*=ArenaRadius/radius;
-        }
+        boss=shaft(boss+retreatVelocity);
     }
     // A fresh boost during the final wind-up or the flight commits the ice
     // to Sonic's current location. Give him Gaia's full lateral speed at once
     // so the actual swept collision still decides a close call.
     void evadeIce(const Input &input)
     {
-        const bool held=(input.held&16)!=0;
+        const bool held=(input.held&TitanFlight::BoostButton)!=0;
         const bool pressed=held && !boostHeld;
         boostHeld=held;
         if (!pressed || iceCommitted || stun ||
@@ -810,66 +842,30 @@ struct Fight
     }
     void record(unsigned edges)
     {
-        if (!open() || ready()) return;
-        const unsigned key = edges&3;
-        if (key && queued<3) buffer[queued++] = key;
+        if (canStrike()) Combat::record(edges);
     }
     void combo()
     {
-        if (!open() || swat>12) return;
-        if (pose>=0 && !wait)
+        if (!canStrike()) return;
+        const Action action=advanceCombat(tick,withinReach(),swat);
+        if (action==Finish)
         {
-            ++pose;
-            if ((strike==1 && pose==PunchFrames-1) || (strike==2 && pose==KickStart-1))
-            {
-                // Display the last frame before consuming a buffered link.
-                // The native link window is 26 ticks from each punch.
-                wait = 12;
-                return;
-            }
-            if (pose==ComboFrames)
-            {
-                pose=-1;
-                strike=0;
-            }
-            if (pose==LeftHit || pose==RightHit || pose==KickHit || pose==KickFollow)
-            {
-                hitArmour();
-                impact = boss-direction*1.32f;
-                flash = pose<32 ? 7 : 11;
-                cue = pose<32 ? Cue::Punch : Cue::Kick;
-                if (pose==KickHit && ++combos==3)
-                {
-                    cue = Cue::Ready;
-                    queued = 0;
-                }
-            }
+            enter(Phase::Storm);
+            // Aim the last combination above the lower ring of rocks.
+            Point level=unit({direction.x,0,direction.z});
+            direction=unit(level+Point{0,lastRound() ? .14f : .04f,0});
+            cue=Cue::Flurry;
+            return;
         }
-        if (ready()) return;
-        if (wait && !--wait)
-        {
-            pose=-1;
-            strike=0;
-        }
-        if (queued && (strike==0 || wait))
-        {
-            const unsigned key = buffer[0];
-            for (int i=1;i<queued;++i) buffer[i-1]=buffer[i];
-            --queued;
-            if (key != (strike==2 ? 2u : 1u))
-            {
-                // A wrong link breaks the current chain only.
-                queued = strike = wait = 0;
-                pose=-1;
-                return;
-            }
-            swat=0;
-            pose = strike*PunchFrames;
-            ++strike;
-            wait=0;
-        }
+        const int beat=contactIndex();
+        if (beat<0 || !withinReach()) return;
+        hitArmour();
+        impact=boss-unit(boss-player)*1.32f;
+        flash=beat<2 ? 7 : 11;
+        const bool full=connect(beat) && charged();
+        if (cue==Cue::None)
+            cue=full ? Cue::Ready : beat<2 ? Cue::Punch : Cue::Kick;
     }
-
     template<class Emitter>
     void vulcan(Emitter muzzleAt)
     {
@@ -940,6 +936,8 @@ struct Fight
         for (int *timer : {&stun,&parry,&cooldown,&flash,&swat,&fire,&hitTime})
             if (*timer) --*timer;
         for (auto &burst:bursts) if (burst.life) --burst.life;
+        const bool playable=canStrike();
+        if (playable) suppress(input.held);
         Point previous = player;
         evadeIce(input);
         breakGuard(input);
@@ -950,12 +948,8 @@ struct Fight
             speedBlend*=.82f;
             if (blocking) slideGuard();
         }
-        if (phase==Phase::Drill && (input.pressed&8) && !cooldown)
-        {
-            parry = ParryTicks;
-            cooldown = 25;
-            swat = SwatFrames;
-        }
+        if (phase==Phase::Drill)
+            beginGuard(input.pressed,parry,cooldown,swat);
         switch (phase)
         {
         case Phase::Intro:
@@ -1053,10 +1047,10 @@ struct Fight
             if (!open())
             {
                 // On timeout only the unfinished round's armour recovers.
-                roundDamage=combos=flash=0;
+                roundDamage=charges=flash=0;
                 retreatVelocity={};
                 enter(Phase::Recovering);
-                hoverStart=tick+RestartBlend+StartMotion;
+                hoverStart=tick+RestartBlend+RestartTicks;
                 break;
             }
             // Keep the pursuit inside the open shaft even after a parry
@@ -1066,23 +1060,19 @@ struct Fight
             const float radius=length({mark.x,0,mark.z});
             if (radius>18) { mark.x*=18/radius; mark.z*=18/radius; }
             boss = lerp(anchor,mark,curve(age/55.f)) + Point{0,.24f*std::sin(age*.11f),0};
-            player = lerp(origin,boss-direction*6.f,curve((age-8)/31.f));
-            if (ready() && (input.pressed&4))
+            // Neutral stick assists the initial approach. Steering takes
+            // ownership immediately and never snaps back when released.
+            manualPursuit |= boost || std::hypot(input.x,input.y)>.15f;
+            if (!manualPursuit && age<=39)
             {
-                enter(Phase::Storm);
-                // Aim the last combination above the lower ring of rocks.
-                Point level=unit({direction.x,0,direction.z});
-                direction=unit(level+Point{0,lastRound() ? .14f : .04f,0});
-                cue=Cue::Flurry;
-                break;
+                player=lerp(origin,boss-direction*6.f,curve((age-8)/31.f));
+                velocity={};
             }
-            record(input.pressed);
-            combo();
             break;
         }
         case Phase::Storm:
         {
-            if (!vulnerable() || combos!=3)
+            if (!vulnerable() || !charged())
             {
                 startBarrage();
                 break;
@@ -1091,7 +1081,7 @@ struct Fight
             // player moves between contacts on the receding armour.
             const bool contact=std::binary_search(Contacts.begin(),Contacts.end(),age);
             if (contact) pushSpeed+=.031f+.012f*stormSpeed();
-            boss=boss+direction*pushSpeed;
+            boss=shaft(boss+direction*pushSpeed);
             pushSpeed*=.62f;
             pursuit+=(dot(boss-anchor,direction)-pursuit)*.42f;
             const float gap=4.1f-.92f*stormSpeed();
@@ -1116,7 +1106,7 @@ struct Fight
                     // This same contact releases the machine. No extra
                     // wind-up, enlarged projection or attached push.
                     ++round;
-                    roundDamage=combos=0;
+                    roundDamage=charges=0;
                     enter(finishing() ? Phase::Launch : Phase::Knockback);
                     pose=contactPose(i);
                     break;
@@ -1127,20 +1117,28 @@ struct Fight
         case Phase::Recovering:
             // Re-engage the engines without advancing the round or launching.
             if (age>RestartBlend) retreat();
-            if (age==RestartBlend+48*2) cue=Cue::Reboot;
-            if (age>=RestartBlend+StartMotion+24) startBarrage();
+            if (startMotionAge()==96) cue=Cue::Reboot;
+            if (age>=TimeoutTicks) startBarrage();
             break;
         case Phase::Knockback:
-            pose = age<KickStart-RightHit ? RightHit+age : -1;
+            if (cinematic()) pose=RightHit+age;
+            else if (age==KickStart-RightHit) pose=-1;
             // Settle before egb_start so its own root motion supplies the
-            // lift and sweep. Leave the last half-second to the hover loop.
+            // lift and sweep. Blend into hover before the gun wind-up.
             if (age<=Recover && !knockbackStopped)
             {
                 const Point from=boss;
                 const float brake=curve((age-16)/float(Recover-16));
                 const float arc=std::sin(3.14159265f*age/Recover);
                 const float travel=23.f*(1-std::pow(.947f,float(age)));
-                boss=anchor+direction*(travel+(18.f-travel)*brake)+Point{0,1.7f*arc*arc,0};
+                const float distance=travel+(18.f-travel)*brake;
+                const float side2=direction.x*direction.x+direction.z*direction.z;
+                const float along=anchor.x*direction.x+anchor.z*direction.z;
+                const float room=ArenaRadius*ArenaRadius-anchor.x*anchor.x-anchor.z*anchor.z;
+                const float edge=(std::sqrt(std::max(0.f,along*along+side2*room))-along)/std::max(.0001f,side2);
+                const float span=std::clamp(edge,0.f,18.f);
+                const float back=span>=18.f ? distance : span*(1.f-std::exp(-distance/std::max(.001f,span)));
+                boss=shaft(anchor+direction*back+Point{0,1.7f*arc*arc,0});
                 const float hit=sweep(*this);
                 if (hit<=1)
                 {
@@ -1148,7 +1146,10 @@ struct Fight
                     knockbackStopped=true;
                 }
             }
+            // Peel away with the thruster flare instead of hovering in
+            // striking range until the next cannon sequence starts.
             if (age==SpreadArms) cue=Cue::Reboot;
+            if (age>=SpreadArms) retreat();
             if (age>=KnockbackTicks) startBarrage();
             break;
         case Phase::Launch:
@@ -1180,6 +1181,12 @@ struct Fight
         }
         if (phase==Phase::Cannons || phase==Phase::IceCharge || phase==Phase::IceFlight)
             projectiles(previous);
+        if (playable && canStrike())
+        {
+            record(filter(input.pressed,input.held));
+            combo();
+        }
+        else if (!canStrike() && !cinematic()) clearCombo(false);
         guardAge=blocking ? guardAge+1 : 0;
         guard=std::clamp(guard+(blocking ? 1 : -1),0,GuardTicks);
     }

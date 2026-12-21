@@ -43,12 +43,13 @@ struct PlayerDraw
 static constexpr unsigned playerStrips[] = {329,327,2824,2101,6550,372,747,552,6986,5246,1484,1501};
 static PlayerDraw playerDraws[std::size(playerStrips)];
 static unsigned playerFrame = ~0u, playerMask = 0;
-static bool suppliedPlayer = false;
+static bool suppliedPlayer = false, shieldPackets = false;
 
 static void clearPlayerDraws()
 {
     for (auto &p : playerDraws)
         p.count = 0;
+    shieldPackets=false;
     Egg::lavaSurface.size = 0;
     playerFrame = ~0u;
     playerMask = 0;
@@ -58,7 +59,7 @@ static void clearPlayerDraws()
 void ForgetPlayerResource(GuestResource *r)
 {
     auto &lava = Egg::lavaSurface;
-    if (!r || (!fighting && !PhoenixArcade::holdResults && !lava.size))
+    if (!r || (!fighting && !shieldPackets && !PhoenixArcade::holdResults && !lava.size))
         return;
     auto referenced = [&](const PlayerDraw &p) {
         if (!p.count) return false;
@@ -80,7 +81,7 @@ void ForgetPlayerResource(GuestResource *r)
     if (lava.size <= lava.sections.size())
         for (unsigned i = 0; i < lava.size; ++i)
             if (referenced(lava.sections[i].draw)) lava.size = 0;
-    if (fighting || PhoenixArcade::holdResults)
+    if (fighting || shieldPackets || PhoenixArcade::holdResults)
         for (const auto &p : playerDraws)
             if (referenced(p)) return clearPlayerDraws();
 }
@@ -90,7 +91,11 @@ bool MaintainPlayer(const RenderCommand &command)
     if (Egg::active || (DragoonRoute::selected && TitanOnResults()))
         Egg::lavaSurface.capture(command);
     const bool phoenix=PhoenixArcade::visible() && PhoenixArcade::ready;
-    if ((!live && !phoenix) || !current || !current->ready || failed ||
+    const bool shield = !live && !phoenix && shieldFrames && !App::s_isLoading &&
+        !DragoonRoute::selected && !PhoenixRoute::selected && !TitanOnResults();
+    if (shieldPackets && !live && !shield)
+        clearPlayerDraws();
+    if ((!live && !phoenix && !shield) || !current || !current->ready || failed ||
         (PhoenixArcade::holdResults && !TitanOnResults()))
         return false;
     const auto &args = command.drawIndexedPrimitive;
@@ -100,6 +105,10 @@ bool MaintainPlayer(const RenderCommand &command)
         return false;
     auto get = [](int n) { return std::bit_cast<float>(ByteSwap32(g_vertexShaderConstants[n])); };
     if (fabsf(get(11) + 1) > .001f || fabsf(get(15)) > .001f || get(5) < .5f || get(5) > 5.f)
+        return false;
+    // During the shield only remember the native player commands. Never
+    // replay a packet or change the native depth pass until the duel starts.
+    if (shield && (count==1684 || !g_pipelineState.colorWriteEnable))
         return false;
     if (playerFrame != current->serial)
     {
@@ -148,6 +157,18 @@ bool MaintainPlayer(const RenderCommand &command)
                 }
             }
             SetPrimitiveType(args.primitiveType);
+        }
+        if (shield)
+        {
+            if (part==std::begin(playerStrips))
+            {
+                playerMask=0;
+                suppliedPlayer=false;
+            }
+            else if (!(playerMask & 1u) ||
+                     std::memcmp(playerDraws[0].vs+44,g_vertexShaderConstants+44,3*sizeof(uint32_t)))
+                return false;
+            shieldPackets=true;
         }
         if (suppliedPlayer)
             return true;

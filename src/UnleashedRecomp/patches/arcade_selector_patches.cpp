@@ -178,7 +178,11 @@ namespace
         {
             if (stage.country != country)
                 continue;
-            if (stage.sequence == PhoenixRoute::sequence && !PhoenixRoute::available(GetGamePath()))
+            const auto trial = PhoenixRoute::trialFor(stage.sequence);
+            if (trial && (!(trial & PhoenixRoute::trialCatalog & PhoenixRoute::trialSequences) ||
+                          !PhoenixRoute::trialsInstalled(GetGamePath(), trial)))
+                continue;
+            if ((trial || stage.sequence == PhoenixRoute::sequence) && !PhoenixRoute::available(GetGamePath()))
                 continue;
             if (stage.sequence == DragoonRoute::sequence && !DragoonRoute::available(GetGamePath()))
             {
@@ -205,6 +209,16 @@ namespace
                 memcpy(base + found, temporary.data(), temporary.size());
             }
             // Bosses already have their own localized names in the retail list.
+            // The right-hand panel consumes the score, seconds and rank
+            // directly from the selected 0x3c row in sub_82570EC0.
+            auto slot = SuperRecords::slot(stage.sequence);
+            if (slot != SuperRecords::Slot::None)
+            {
+                const auto best = SuperRecords::read(GetSaveFilePath(true),slot);
+                PPC_STORE_U32(target + 20, best.score());
+                PPC_STORE_U32(target + 24, std::bit_cast<uint32_t>(best.time()));
+                PPC_STORE_U32(target + 28, best.rank());
+            }
             if (!stage.labelKey)
                 continue;
             const PPCContext saved = ctx;
@@ -285,7 +299,9 @@ PPC_FUNC(sub_8256D338)
     if (!text || !begin || end < begin || selected >= (end - begin) / 0x3C) return;
     const uint32_t row = begin + uint32_t(selected) * 0x3C;
     const char* key = GuestString(base, row);
-    if (!key || !std::string_view(key).starts_with("Arcade_")) return;
+    const char* sequence = GuestString(base, row + 4);
+    if (!key || (!std::string_view(key).starts_with("Arcade_") &&
+                 !(sequence && PhoenixRoute::trialFor(sequence)))) return;
     const PPCContext saved = ctx;
     // 824CD6F8 consumes both string arguments. Clone into raw guest slots,
     // leaving the row's shared string and our RAII cell string owned normally.

@@ -81,7 +81,7 @@
         if (power>0)
         {
             sprite(g,g.halo,hub,4.5f*power,rgba(.10f,.64f,1,.58f*power));
-            sprite(g,ripple,hub,2.2f+6.5f*ease((f.age-Fight::SpreadArms+10)/36.f),
+            sprite(g,ripple,hub,2.2f+6.5f*ease((start-86)/36.f),
                    rgba(.25f,.7f,1.23f,power*.57f));
         }
     }

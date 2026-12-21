@@ -69,13 +69,16 @@ int main()
     for (const auto& stage : ArcadeNative::stages)
     {
         BeginStage(&stage);
+        const unsigned trial = stage.sequence == "GoToMykonosETF" ? 1 : stage.sequence == "GoToSnowETF" ? 2 :
+            stage.sequence == "GoToNYETF" ? 4 : stage.sequence == "GoToPetraBoss" ? 8 : 0;
+        assert(PhoenixRoute::trial == trial);
         assert(!superGaia.load());
-        assert(PhoenixRoute::selected == (stage.sequence == "GoToChinaBoss"));
+        assert(PhoenixRoute::selected == (stage.sequence == "GoToChinaBoss" || trial != 0));
         assert(DragoonRoute::selected == (stage.sequence == DragoonRoute::sequence));
         assert(soloGaia.load() == (stage.sequence == "GoToDarkGaia" || PhoenixRoute::selected || DragoonRoute::selected));
         assert(PhoenixRoute::awaitingScene == PhoenixRoute::selected);
         ObserveBossArchive("#BossFinalDarkGaia.arl");
-        assert(PhoenixRoute::selected == (stage.sequence == "GoToChinaBoss"));
+        assert(PhoenixRoute::selected == (stage.sequence == "GoToChinaBoss" || trial != 0));
         assert(DragoonRoute::selected == (stage.sequence == DragoonRoute::sequence));
         ObserveBossArchive("#BossDarkGaia1_1Run.arl");
         assert(soloGaia.load() && !superGaia.load());

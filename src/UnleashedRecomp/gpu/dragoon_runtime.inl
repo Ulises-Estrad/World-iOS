@@ -34,6 +34,7 @@ static void line(Battle &b, Audio &a, const char *key, float gain=.58f)
 static void start(Battle &b, Audio &audio)
 {
     fight=Fight{};
+    fight.timing=TitanFlight::AttackTiming::fresh();
     DragoonRoute::clearTicks=-1;
     replyAt=-1;
     impactAt=hurtAt=vulcanHurtAt=0;
@@ -159,12 +160,12 @@ static void sound(Battle &b, Audio &a)
             hurtAt=b.voiceReady;
             break;
         case Cue::Punch:
-            if (fight.open())
+            if (fight.canStrike())
             {
                 b.voice(a,0);
                 play(a,"body_hit2",.22f);
             }
-            if (fight.launched())
+            if (fight.launchContact())
             {
                 a.play("impactL",.52f,.17f);
                 play(a,"machinebreak",.4f);
@@ -175,7 +176,7 @@ static void sound(Battle &b, Audio &a)
                 if (fight.round==1)
                     replyAt=max(fight.tick+Fight::KnockbackTicks,b.voiceReady+5);
             }
-            else if (fight.open()) a.play("impactS",.42f,fight.pose<16 ? -.17f : .17f);
+            else if (fight.canStrike()) a.play("impactS",.42f,fight.pose<16 ? -.17f : .17f);
             else if (fight.tick>=impactAt)
             {
                 // Group several visual contacts per audible beat. Keep the
@@ -204,7 +205,7 @@ static void sound(Battle &b, Audio &a)
             // Longer combo gaps can expose a second kick after the dialogue.
             if (fight.pose==Fight::KickHit)
             {
-                if (fight.combos==2 && fight.tick>=max(hurtAt,b.voiceReady))
+                if (fight.open() && fight.charges==Fight::Required-1 && fight.tick>=max(hurtAt,b.voiceReady))
                     line(b,a,"V_EGG_022",.56f);
                 else b.voice(a,1);
             }

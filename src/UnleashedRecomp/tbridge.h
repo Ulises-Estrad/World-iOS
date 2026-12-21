@@ -7,6 +7,22 @@
 #include <os/logger.h>
 #include <array>
 #include <atomic>
+
+// The shield actor still owns SuperSonic's effect manager. Its normal
+// parallel update also drives autopilot and health drain, so dispatch just
+// the stock boost enter/exit on the actor's own update thread.
+extern bool SuperFlightBoost();
+static void UpdateSuperFlightEffects(uint32_t actor, uint8_t *base)
+{
+    if (!PPC_LOAD_U32(actor+712)) return;
+    const bool requested=SuperFlightBoost();
+    const bool playing=PPC_LOAD_U32(actor+800)!=0;
+    if (requested==playing) return;
+    if (requested)
+        GuestToHostFunction<void>(sub_8244CDD0,actor);
+    else
+        GuestToHostFunction<void>(sub_8244A558,actor);
+}
 // The guest director requests entry and consumes the result on its own update thread.
 enum class TitanPhase : unsigned
 {
@@ -21,6 +37,16 @@ static std::atomic<unsigned> titanDirector{0};
 static std::atomic<bool> titanResults{false};
 extern bool TitanFinishing();
 static std::atomic<float> titanFinishTime{-1.f};
+static SuperRecords::Clock titanClock;
+static bool shieldIntro=false;
+static void SetStageClock(SWA::CGameDocument *doc,float seconds)
+{
+    // Native HUD and result getter both consume the member at +0x5c.
+    if (!doc || !doc->m_pMember) return;
+    auto *member = reinterpret_cast<uint8_t *>(doc->m_pMember.operator->());
+    be<float> time=seconds;
+    std::memcpy(member+0x5c,&time,sizeof(time));
+}
 bool TitanOnResults()
 {
     return titanResults.load();
@@ -133,7 +159,7 @@ static unsigned TitanInput(float *x, float *y, float *yaw, float *pitch)
         result |= 4;
     if ((btn & XAMINPUT_GAMEPAD_X) || g.bRightTrigger > 30)
         result |= 16;
-    if ((PhoenixRoute::selected || DragoonRoute::selected) && (btn & XAMINPUT_GAMEPAD_RIGHT_THUMB))
+    if (btn & XAMINPUT_GAMEPAD_RIGHT_THUMB)
         result |= TitanFlight::Recenter;
     if (!GameWindow::s_isFocused)
         result |= 128;
@@ -162,10 +188,27 @@ static bool CheckTitan()
         (!App::s_isLoading || !ArcadeMusic::superGaia.load()))
         titanResults = false;
     if (state != TitanPhase::Fighting && state != TitanPhase::Pending)
+    {
+        // On shield death the native retry builds a new director. Suppress
+        // the few setup ticks it inherits before its countdown starts.
+        if (shieldIntro && state==TitanPhase::Idle && ArcadeMusic::superGaia && !App::s_isLoading)
+        {
+            auto *doc=SWA::CGameDocument::GetInstance();
+            if (doc && doc->m_pMember)
+            {
+                be<float> t;
+                std::memcpy(&t,reinterpret_cast<uint8_t *>(doc->m_pMember.operator->())+0x5c,4);
+                if (float(t)>.20f) shieldIntro=false;
+                else if (float(t)>0) { SetStageClock(doc,0); shieldIntro=false; }
+            }
+        }
         return false;
+    }
     const bool start = state == TitanPhase::Pending;
     if (start)
     {
+        titanClock={};
+        shieldIntro=false;
         LOGN("Titan: starting battle on the game thread.");
         titanPhase = TitanPhase::Fighting;
         practiceFrames = 0;
@@ -177,16 +220,21 @@ static bool CheckTitan()
     TitanUpdateExit(App::s_isLoading, scene);
     if (StepBattle(start, TitanInput, Config::EffectsVolume))
     {
-        // The live document continues animating throughout M8_11_1. Snapshot
-        // the stage clock once, on the frame that the last strike connects.
-        if (DragoonRoute::selected && DragoonRoute::clearTicks.load() >= 0)
-            titanFinishTime = DragoonRoute::clearTicks.load() / 60.f;
-        else if (TitanFinishing() && titanFinishTime.load() < 0 && scene && scene->m_pMember)
+        extern int TitanAttempt(bool &,bool &);
+        bool approaching=false,resetting=false;
+        int attempt=TitanAttempt(approaching,resetting);
+        if (scene && scene->m_pMember)
         {
-            auto *member = reinterpret_cast<const uint8_t *>(scene->m_pMember.operator->());
-            be<float> seconds;
-            memcpy(&seconds, member + 0x5c, sizeof(seconds)); // sub_8250C740
-            titanFinishTime = seconds;
+            auto *member=reinterpret_cast<const uint8_t *>(scene->m_pMember.operator->());
+            be<float> raw;
+            std::memcpy(&raw,member+0x5c,4);
+            const float seconds=titanClock.sample(float(raw),attempt,approaching,resetting,TitanFinishing());
+            if (attempt>=0 || resetting || TitanFinishing()) SetStageClock(scene,seconds);
+            if (TitanFinishing() && titanFinishTime.load()<0)
+            {
+                titanFinishTime=seconds;
+                if (attempt>=0) DragoonRoute::clearTicks=attempt;
+            }
         }
         return !TitanMenuActive();
     }
@@ -196,7 +244,18 @@ static bool CheckTitan()
         titanPhase = TitanPhase::Idle;
     }
     else
+    {
         titanPhase = TitanPhase::Cleared;
+        if ((PhoenixRoute::selected || DragoonRoute::selected) && titanFinishTime.load()>=0)
+        {
+            using SuperRecords::Slot;
+            const auto slot=DragoonRoute::selected ? Slot::Dragoon : PhoenixRoute::trial==1 ?
+                Slot::Titan : PhoenixRoute::trial==2 ? Slot::Mother : PhoenixRoute::trial==4 ?
+                Slot::Master : PhoenixRoute::trial==8 ? Slot::Guardian : Slot::Phoenix;
+            if (!SuperRecords::record(GetSaveFilePath(true),slot,DragoonRoute::clearTicks.load()))
+                LOGN_WARNING("Could not save the Super Sonic boss record.");
+        }
+    }
     return false;
 }
 extern "C" bool PracticeTitan(unsigned owner)
@@ -205,7 +264,14 @@ extern "C" bool PracticeTitan(unsigned owner)
     if (PhoenixRoute::selected || DragoonRoute::selected)
         return titanPhase == TitanPhase::Idle && !titanResults.load();
     if (!practice || titanPhase != TitanPhase::Idle)
+    {
+        if (!practice && owner!=practiceOwner && titanPhase==TitanPhase::Idle)
+        {
+            practiceOwner=owner;
+            shieldIntro=true;
+        }
         return false;
+    }
     if (owner != practiceOwner)
     {
         practiceOwner = owner;

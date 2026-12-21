@@ -43,63 +43,92 @@ struct vs_in
 vertex vs_out vs(vs_in in [[stage_in]], constant Addresses& addresses [[buffer(8)]])
 {
     vs_out out = {};
-    float4 _70 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).Obj * float4(in.in_var_POSITION, 1.0);
-    float4 _101;
-    if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 14.0)
+    float4 _76 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).Obj * float4(in.in_var_POSITION, 1.0);
+    bool _79 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 1.0;
+    bool _85;
+    if (_79)
     {
-        float2 _81 = _70.xz;
-        float4 _100 = _70;
-        _100.y = _70.y + ((0.01200000010430812835693359375 * sin(((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z * 1.7000000476837158203125) + dot(_81, float2(0.550000011920928955078125, 0.37000000476837158203125)))) - (((1.0 - smoothstep(2.0, 8.0, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.y)) * (1.0 - smoothstep(13.0, 19.0, length(_81 - (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.xz)))) * 1.85000002384185791015625));
-        _101 = _100;
+        _85 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0;
     }
     else
     {
-        _101 = _70;
+        _85 = false;
     }
-    float3 _109;
-    if (in.in_var_BLENDINDICES.z > 0.5)
+    bool _91;
+    if (_85)
     {
-        _109 = in.in_var_BLENDWEIGHT.xyz;
-    }
-    else
-    {
-        _109 = float3(0.0);
-    }
-    float2 _110 = in.in_var_BLENDINDICES.xy;
-    float4 _113 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP * _101;
-    float4 _124;
-    if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 1.0)
-    {
-        float4 _123 = _113;
-        _123.z = _113.w * (((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.w > 0.5) ? 9.9999999747524270787835121154785e-07 : 0.999998986721038818359375);
-        _124 = _123;
+        _91 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z > 0.0;
     }
     else
     {
-        _124 = _113;
+        _91 = false;
+    }
+    float4 _108;
+    if (_91)
+    {
+        float _96 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z * 0.7599999904632568359375;
+        float3 _106 = _76.xyz + ((in.in_var_NORMAL * cos(_96)) + ((in.in_var_BLENDWEIGHT.xyz - float3(1.0)) * (16.0 * sin(_96))));
+        _108 = float4(_106.x, _106.y, _106.z, _76.w);
+    }
+    else
+    {
+        _108 = _76;
     }
     float4 _137;
-    float3 _138;
-    float2 _139;
-    if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 7.0)
+    if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 14.0)
     {
-        float2 _136 = _110;
-        _136.x = in.in_var_BLENDWEIGHT.w;
-        _137 = float4(in.in_var_POSITION.xy, float(int((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.w > 0.5)), 1.0);
-        _138 = in.in_var_BLENDWEIGHT.xyz;
-        _139 = _136;
+        float4 _136 = _108;
+        _136.y = _108.y + ((0.01200000010430812835693359375 * sin(((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z * 1.7000000476837158203125) + dot(_108.xz, float2(0.550000011920928955078125, 0.37000000476837158203125)))) - (((1.0 - smoothstep(2.0, 8.0, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.y)) * (1.0 - smoothstep(13.0, 19.0, length(_108.xz - (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.xz)))) * 1.85000002384185791015625));
+        _137 = _136;
     }
     else
     {
-        _137 = _124;
-        _138 = in.in_var_NORMAL;
-        _139 = _110;
+        _137 = _108;
     }
-    out.gl_Position = _137;
-    out.out_var_NORMAL = _138;
+    float3 _145;
+    if (in.in_var_BLENDINDICES.z > 0.5)
+    {
+        _145 = in.in_var_BLENDWEIGHT.xyz;
+    }
+    else
+    {
+        _145 = float3(0.0);
+    }
+    float2 _146 = in.in_var_BLENDINDICES.xy;
+    float4 _149 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP * _137;
+    float4 _159;
+    if (_79)
+    {
+        float4 _158 = _149;
+        _158.z = _149.w * (((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.w > 0.5) ? 9.9999999747524270787835121154785e-07 : 0.999998986721038818359375);
+        _159 = _158;
+    }
+    else
+    {
+        _159 = _149;
+    }
+    float4 _172;
+    float3 _173;
+    float2 _174;
+    if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 7.0)
+    {
+        float2 _171 = _146;
+        _171.x = in.in_var_BLENDWEIGHT.w;
+        _172 = float4(in.in_var_POSITION.xy, float(int((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.w > 0.5)), 1.0);
+        _173 = in.in_var_BLENDWEIGHT.xyz;
+        _174 = _171;
+    }
+    else
+    {
+        _172 = _159;
+        _173 = in.in_var_NORMAL;
+        _174 = _146;
+    }
+    out.gl_Position = _172;
+    out.out_var_NORMAL = _173;
     out.out_var_TEXCOORD = in.in_var_TEXCOORD;
-    out.out_var_TEXCOORD1 = _139;
-    out.out_var_POSITION = _101.xyz;
-    out.out_var_COLOR0 = _109;
+    out.out_var_TEXCOORD1 = _174;
+    out.out_var_POSITION = _137.xyz;
+    out.out_var_COLOR0 = _145;
     return out;
 }

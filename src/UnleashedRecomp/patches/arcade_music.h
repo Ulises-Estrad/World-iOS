@@ -101,6 +101,7 @@ inline void ObserveBossArchive(std::string_view name)
     // the closed PDA, before the map's first perspective pass.
     if (stage && name == "WorldMap")
     {
+        PhoenixRoute::trial = 0;
         PhoenixRoute::selected = PhoenixRoute::awaitingScene = false;
         DragoonRoute::selected = false;
         superGaia = soloGaia = false;
@@ -109,6 +110,7 @@ inline void ObserveBossArchive(std::string_view name)
     }
     if (run)
     {
+        PhoenixRoute::trial = 0;
         PhoenixRoute::selected = PhoenixRoute::awaitingScene = false;
         DragoonRoute::selected = false;
     }
@@ -122,6 +124,7 @@ inline void ObserveBossArchive(std::string_view name)
     // stage's own placement archive can override the active route.
     else if (stage && (name=="BossEggBeetle" || name=="BossEggLancer" || name=="BossEggRayBird"))
     {
+        PhoenixRoute::trial = 0;
         PhoenixRoute::selected = PhoenixRoute::awaitingScene = false;
         DragoonRoute::selected = false;
         superGaia.store(false,std::memory_order_relaxed);
@@ -146,7 +149,8 @@ inline constexpr CrossWorldsBank BankForStage(const ArcadeNative::Stage* stage)
 inline bool BeginStage(const ArcadeNative::Stage* stage)
 {
     superGaia.store(false, std::memory_order_relaxed);
-    PhoenixRoute::selected = stage && stage->sequence == PhoenixRoute::sequence;
+    PhoenixRoute::trial = stage ? PhoenixRoute::trialFor(stage->sequence) : 0;
+    PhoenixRoute::selected = stage && (PhoenixRoute::trial || stage->sequence == PhoenixRoute::sequence);
     PhoenixRoute::awaitingScene = PhoenixRoute::selected.load();
     DragoonRoute::selected = stage && stage->sequence == DragoonRoute::sequence;
     soloGaia.store(PhoenixRoute::selected || DragoonRoute::selected ||
@@ -180,7 +184,9 @@ inline std::filesystem::path AlternateBank(
         original.filename() == "mat_loadinfo_bg_lb.dds" && original.parent_path().filename() == "Loading")
     {
         const auto preview = gameData() / "SoloGaia" /
-            (PhoenixRoute::selected ? "PhoenixLoading.dds" : "DragoonLoading.dds");
+            (PhoenixRoute::trial == 1 ? "TitanLoading.dds" : PhoenixRoute::trial == 2 ? "MotherLoading.dds" :
+             PhoenixRoute::trial == 4 ? "MasterLoading.dds" : PhoenixRoute::trial == 8 ? "GuardianLoading.dds" :
+             PhoenixRoute::selected ? "PhoenixLoading.dds" : "DragoonLoading.dds");
         std::error_code ec;
         if (std::filesystem::is_regular_file(preview, ec))
             return preview;

@@ -8,7 +8,7 @@ static StagePass stageProgram(int mode,bool opaque)
     if (mode==26 || mode==30 || mode==32 || mode==33) return StagePass::Translucent;
     if (mode>=22) return StagePass::Surface;
     if (opaque) return StagePass::Solid;
-    return mode==7 || mode==16 || mode==17 ? StagePass::Additive : StagePass::Alpha;
+    return mode==7 || mode==15 || mode==16 || mode==17 ? StagePass::Additive : StagePass::Alpha;
 }
 void setMaterial(int mode,const Part &part)
 {

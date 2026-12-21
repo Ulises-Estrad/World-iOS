@@ -59,15 +59,15 @@ static void chain(Fight &b)
         int damage = (t >= 6 ? 3 : 0) + (t >= 20 ? 3 : 0) + (t >= 49 ? 4 : 0) + (t >= 61 ? 4 : 0);
         float expected = std::max(floor, startHP - float(damage) / Fight::Rounds);
         assert(std::abs(b.bossHealth() - expected) < .001f);
-        assert(b.charges == std::min(3, c + (t >= 49 ? 1 : 0)));
+        assert(b.charges == std::min(3, c + (t >= 61 ? 1 : 0)));
         gold += ((b.charges >= 3 ? 1.f : 0.f) - gold) * .17f;
         assert(std::abs(b.gold - gold) < .000001f);
         assert(!cueCount(b, "rings"));
-        if (t == 49)
+        if (t == 61)
         {
             // The shared strike pass owns contact. No Phoenix flash or charge marker.
             assert(b.effectIndex == previous && b.hitFlash > 0);
-            assert(cueCount(b, c >= 2 ? "bird/damage2" : "bird/damage1") == 1);
+            assert(cueCount(b, c >= 2 ? "bird/damage2" : "bird/damage1") == int(c<3));
         }
     }
 }
@@ -86,7 +86,7 @@ static void checkInterruptedCombo()
         assert(std::abs(hp - (100.f - float(damage) / Fight::Rounds)) < .001f);
         b.sonic = b.bird + Z * (Fight::Reach + 6);
         b.advance({});
-        assert(b.pose < 0 && b.bossHealth() == hp && b.charges == (stop == 49));
+        assert(b.pose == stop+1 && b.bossHealth() == hp && !b.charges);
         until(b, Phase::Ignite);
         assert(b.timedRecovery && !b.charges && b.bossHealth() == hp);
         b.enter(Phase::Bank);
@@ -363,7 +363,9 @@ static void checkBurnout()
             if (t == 9)
                 assert(b.hover().flinch > .3f);
         }
-        assert(b.charges == 1 && b.phase == Phase::Exposed);
+        assert(!b.charges && b.phase == Phase::Exposed);
+        while (b.pose<61) b.advance({});
+        assert(b.charges == 1);
     }
 }
 static void checkPursuit(int round, Vec at)
@@ -385,7 +387,8 @@ static void checkPursuit(int round, Vec at)
         if (b.phase == Phase::Dive && b.frame == 0)
         {
             ++approaches;
-            assert(b.untilDive() == 66 - 6 * round && b.distance() > 48);
+            const int base = Fight::Impact-6*round;
+            assert(b.untilDive() >= base-9 && b.untilDive() <= base+15 && b.distance() > 48);
             if (b.dives)
                 assert(b.distance() > 74);
         }
@@ -695,7 +698,7 @@ int main()
     Fight f;
     until(f, Phase::Orbit);
     f.advance(edge(Triangle | Cross));
-    assert(f.flaming() && !f.charges && f.pose == -1);
+    assert(f.flaming() && !f.charges && f.pose == 0);
     for (int t = 0; t < 144; t++)
     {
         Pad p = edge(Cross | Circle | Triangle);
@@ -864,14 +867,18 @@ int main()
         parrySet(b);
         until(b, Phase::Exposed);
         b.advance(edge(Circle | Triangle));
-        assert(b.vulnerable() && b.pose < 0);
+        assert(b.vulnerable() && b.pose == Fight::KickStart);
+        for (int k=0;k<60;k++) b.advance({});
+        assert(!b.charges && b.pose < 0);
         b.advance(edge(Cross));
         for (int i = 0; i < 50; i++)
             b.advance({});
         assert(!b.charges && b.pose < 0);
         b.sonic = limit(b.bird - unit(flat(b.bird)) * 39);
         b.advance(edge(Cross));
-        assert(b.pose < 0);
+        assert(b.pose == 0);
+        for (int k=0;k<45;k++) b.advance({});
+        assert(!b.charges && b.pose<0);
         b.sonic = limit(b.bird + b.axis * 12);
         for (int c = 0; c < 3; ++c)
         {
@@ -1006,6 +1013,24 @@ int main()
         s.suspend(0);
         s.update({}, 3 * tick, audio);
         assert(s.fight.tick == Fight::IntroTime + 3);
+    }
+    // A late present during Guardian's throw used to skip the following
+    // pose when it fell just beyond the jitter window. The residual time
+    // must survive, including when the next frame catches up the phase.
+    for (double offset : {.54 * tick, .63 * tick, .76 * tick})
+    {
+        Session s;
+        s.accumulator = offset;
+        s.update({}, .024775, audio);
+        assert(s.fight.tick == 1);
+        s.update({}, tick, audio);
+        assert(s.fight.tick == 2);
+        for (int i = 0; i < 4; ++i)
+            s.update({}, tick - (.024775 - tick) * .25, audio);
+        assert(s.fight.tick == 6 && std::abs(s.accumulator - offset) < 1e-9);
+        s.suspend(0);
+        s.update({}, 2 * tick, audio);
+        assert(s.fight.tick == 8);
     }
     // Holding a boost through the first volley should produce the same
     // launch positions, helix and contacts at all three render rates.

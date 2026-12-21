@@ -18,9 +18,13 @@ struct Cue
 // the gameplay thread, never in the audio callback or just at first load.
 inline Cue selectCue(const Bank &bank, std::string_view name, bool japanese)
 {
+    // Suppress only Super Sonic's hurt takes before language fallback.
+    // Losing rings, shield impacts and attack effort use separate cues.
+    if (name=="hurt1" || name=="hurt2" || name=="ja/hurt1" || name=="ja/hurt2")
+        return {nullptr, true};
     static constexpr std::string_view voices[] = {
         "ja/punch1", "ja/punch2", "ja/kick1", "ja/kick2",
-        "ja/hurt1", "ja/hurt2", "ja/triangle", "ja/triangle_growl"
+        "ja/triangle", "ja/triangle_growl"
     };
     bool voice = false;
     for (auto key : voices)

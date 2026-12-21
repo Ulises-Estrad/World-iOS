@@ -70,8 +70,8 @@
         Battle &h=hero;
         h.t=f.frozen() ? f.tick-f.age : f.tick;
         h.pos=vec(f.player);
-        h.charge=f.open() ? f.combos : 0;
-        if (f.open()) h.updateGold();
+        h.charge=f.cinematic() ? 0 : f.charges;
+        if (!f.cinematic()) h.updateGold();
         else h.gold=0;
         h.eye=vec(f.boss);
         h.velocity=vec(f.velocity);
@@ -87,14 +87,14 @@
         h.boosting=f.boost;
         if (!f.frozen() || !f.age)
         {
-            h.boost+=((f.boost ? 1.f : 0.f)-h.boost)*.18f;
+            TitanFlight::boost(f.boost,h.boost);
             V offset=h.pos-h.eye;
             h.angle=f.orbit ? f.yaw : atan2f(XMVectorGetX(offset),XMVectorGetZ(offset));
             h.pitch=f.orbit ? f.pitch : atan2f(-XMVectorGetY(offset),hypotf(XMVectorGetX(offset),XMVectorGetZ(offset)));
             h.orient();
             h.blendFlight(offset,vec(f.travel));
         }
-        if (!f.open())
+        if (!f.canStrike() || f.boost)
         {
             h.hits.clear();
             h.poseTick=f.pose;
@@ -106,13 +106,12 @@
         for (auto &hit:h.hits)
         {
             ++hit.age;
-            if (hit.age==hit.impact)
+            if (hit.age==hit.impact && f.contactIndex()>=0 && (f.landedBeats & (1u<<f.contactIndex())))
             {
                 hit.connectedAt=hit.age;
                 hit.landed=true;
+                // Skin and contact are sampled together on the scene pass.
                 hit.contact=hit.start+hit.dir*(hit.reach()*hit.stopped);
-                h.impacts[h.impactCursor++ % std::size(h.impacts)]=
-                    {hit.contact,hit.dir,hit.across,h.t,hit.side,hit.jab,hit.kick,hit.big,false};
             }
         }
         std::erase_if(h.hits,[](const Hit &hit){return hit.age>hit.length;});
@@ -120,21 +119,29 @@
         {
             // Use all four P22 lanes and both Sundial arcs. Only their travel
             // distance changes to meet the front plate at the new range.
-            auto first=h.hits.size();
+
             ++h.swings;
             h.projectStudio(f.pose/Rig::PunchFrames,0,false);
-            for (size_t i=first;i<h.hits.size();i++)
+
+        }
+        h.syncCombat(f);
+    }
+    void fitArmour()
+    {
+        for (auto &hit:hero.hits)
+        {
+            if (hit.age<0 || hit.age>hit.impact+1) continue;
+            auto probe=hit.probe();
+            for (const auto &part:steel.parts) probe.sample(part.vb,part.ib);
+            for (const auto &part:glass.parts) probe.sample(part.vb,part.ib);
+            if (!hit.fitSurface(probe,.074f*actorScale,hit.landed)) continue;
+            if (hit.landed && !hit.credited)
             {
-                Hit &hit=h.hits[i];
-                hit.stopped=sat((length3(h.eye-h.pos)-1.43f)/hit.reach());
+                hit.credited=true;
+                hero.impacts[hero.impactCursor++ % std::size(hero.impacts)]=
+                    {hit.surface,hit.dir,hit.across,hero.t,hit.side,hit.jab,hit.kick,hit.big,false};
             }
         }
-        if (f.pose<0 && h.poseTick>=0)
-        {
-            if (!h.releaseTicks) h.cancelMotion();
-            h.tickMotion();
-        }
-        else h.poseTick=f.pose;
     }
     // Cross the forearms in front of the upper chest. Reach from the
     // animated shoulders using each arm's actual two segment lengths. The
@@ -223,6 +230,13 @@
         // Match the Titan effect pass after the host's bloom and DOF. Reuse
         // the posed frame and its shake, never resample the animation.
         g.begin(c.eye,c.focus,c.fov,c.up);
+        if (f.phase==Phase::Intro)
+        {
+            // Draw on the full-resolution HUD pass. The stage target can
+            // be scaled and its depth-of-field blurs individual letters.
+            title.draw(g,f.age-Fight::TitleStart);
+            return;
+        }
         g.f.vp=XMMatrixLookAtRH(c.eye,c.focus,c.up)*c.projection;
         const M orientation=effectsOrientation;
         const V center=g.sonic.pos("Hips");
@@ -231,7 +245,7 @@
             g.draw(steel.parts,XMMatrixIdentity(),12);
         drawPlayerMotionAndGold(g,hero,center,actorScale,c.eye,c.forward,c.screen,
                                 XMConvertToDegrees(2.f*atanf(1.f/XMVectorGetY(c.projection.r[1]))),prior);
-        if (!f.frozen()) drawPlayerBoost(g,hero,actorScale,c.eye,c.forward,c.screen);
+        if (f.cinematic() && !f.frozen()) drawPlayerBoost(g,hero,actorScale,c.eye,c.forward,c.screen);
         // Hold each shot at its own impact point even if Sonic boosts out
         // of guard. The shorter flight keeps the rapid stream legible.
         for (const auto &hit:f.bursts)
@@ -249,7 +263,7 @@
         }
         if (hero.stun)
             drawDamageEffects(g,hero,orientation,c.screen,actorScale);
-        if (!f.open()) return;
+        if (!f.canStrike() || f.boost) return;
         g.renderCrosswind(planCrosswind(hero),orientation,c.screen,center,c.eye,c.forward,actorScale);
         drawImpacts(g,hero,c.eye,c.forward,c.screen,actorScale,orientation);
     }

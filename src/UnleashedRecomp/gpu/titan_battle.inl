@@ -34,7 +34,7 @@ static float strikeEntry(V start, V dir, float distance, V eye, float from, floa
     float d = c / (-b + sqrtf(discriminant));
     return d <= distance ? d : FLT_MAX;
 }
-static constexpr int MaxBoss = 9600, RequiredKicks = 3, ParryTicks = 15, BurstTicks = 148, LaunchTicks = 46, FallTicks = 112;
+static constexpr int MaxBoss = 9600, RequiredKicks = TitanFlight::Combat::Required, ParryTicks = TitanFlight::Combat::ParryTicks, BurstTicks = 148, LaunchTicks = 46, FallTicks = 112;
 static constexpr int SwipeTicks = 12;
 static constexpr int ResetOut = 30, ResetBlack = 44, ResetIn = 33;
 static constexpr float GaiaLavaY = -23.05f;
@@ -80,6 +80,23 @@ struct Hit
     V surface = v();
     int connectedAt = -1;
     float reach() const { return kick ? 24.f : 21.f; }
+    // Keep the front of the expanding glove just outside the skin.
+    // Sparks use the skin itself. The slash opens towards the player.
+    bool fitSurface(Phoenix::StrikeSurface &probe,float actor,bool registered)
+    {
+        if (!probe.finish(registered ? reach() : (kick ? 1.25f : .55f))) return false;
+        surface=v(probe.point.x,probe.point.y,probe.point.z);
+        dir=v(probe.dir.x,probe.dir.y,probe.dir.z);
+        const float gap=kick ? .045f : .11f*(actor+.29f*probe.distance);
+        stopped=sat((probe.distance-gap)/reach());
+        contact=start+dir*(reach()*stopped);
+        return true;
+    }
+    Phoenix::StrikeSurface probe() const
+    {
+        auto vec=[](V p){return Phoenix::Vec{XMVectorGetX(p),XMVectorGetY(p),XMVectorGetZ(p)};};
+        return Phoenix::StrikeSurface(vec(start),vec(dir),reach());
+    }
     float progress(float tick) const
     {
         const float u = sat(tick/float(impact));
@@ -93,18 +110,26 @@ struct Hit
 // Claw tips can travel several body widths in one simulation tick.
 struct ClawPose
 {
-    V joints[22]{}; // wrist, palm, five chains of four joints
-    static int parent(int i) { return i < 2 ? 0 : (i - 2) % 4 == 0 ? 1 : i - 1; }
-    static float radius(int i) { return i < 2 ? .94f : (i - 2) % 4 == 3 ? .20f : .36f; }
+    static constexpr int Bones = 22, Tips = 5;
+    V joints[Bones + Tips]{}; // wrist, palm, five digit chains and their mesh tips
+    int count = Bones;
+    static int parent(int i)
+    {
+        if (i >= Bones)
+            return 5 + (i - Bones) * 4;
+        return i < 2 ? 0 : (i - 2) % 4 == 0 ? 1 : i - 1;
+    }
+    static float radius(int i) { return i < 2 ? .94f : i >= Bones || (i - 2) % 4 == 3 ? .20f : .36f; }
     bool touches(const ClawPose &prev, V before, V after) const
     {
-        for (int i = 0; i < 22; i++)
+        for (int i = 0; i < min(count, prev.count); i++)
         {
             int base = parent(i);
             float rad = radius(i) + PlayerRadius;
-            for (int j = 0; j <= 5; j++)
+            const int samples = i >= Bones ? 9 : 5;
+            for (int j = 0; j <= samples; j++)
             {
-                float t = j * .2f;
+                float t = float(j) / samples;
                 if (sweep(mix(prev.joints[base], prev.joints[i], t) - before,
                           mix(joints[base], joints[i], t) - after, v(), rad))
                     return true;
@@ -120,13 +145,7 @@ struct Rock
     int age = 0, broken = 0;
     bool passed = false;
 };
-struct Seeker
-{
-    V pos, speed, trail;
-    int age = 0;
-    float radius = 2.68f * .049f;
-    bool passed = false;
-};
+#include "titan_seeker.inl"
 struct Battle
 {
     struct Impact
@@ -150,10 +169,10 @@ struct Battle
         if (retryFrame<ResetOut) return ease(float(retryFrame)/ResetOut);
         return 1.f-ease((retryFrame-ResetOut-ResetBlack)/float(ResetIn));
     }
-    int volley = 0, cooldown = 0, buffer = 0, beat = 0, kind = Rest, left = 0, duration = 0, idle = 46,
+    int volley = 0, beat = 0, kind = Rest, left = 0, duration = 0, idle = 46,
         freeze = 0, stagger = 0, flash = 0, flight = 0, contacts = 0, swings = 0;
     int closeTicks = 0, special = 0, charge = 0, swat = 0, armIndex = 0, throwCount = 0;
-    int blockedAt = -100;
+    int blockedAt = -100, rightSwipes = 0;
     bool wasClose = false;
     int closeMoves = 0;
     int voiceReady = 0;
@@ -182,8 +201,8 @@ struct Battle
         // before the kick, even when both punches were already buffered.
         voiceReady = t + (group == 2 ? 42 : group == 0 ? Rig::KickStart : 30);
     }
-    int links = 0, linkWait = 0, quick = 0, swatSide = 1;
-    static constexpr int LinkWindow = 26, RepeatWindow = 14;
+    TitanFlight::Combat controls;
+    int swatSide = 1;
     float flightYaw = 0, flightPitch = 0, bossYawStep = 0;
     float facing = 0, angle = 0, pitch = 0, turn = 0, tilt = 0, ascend = 0, boost = 0, z = 18, lean = 0,
           zoom = 0, pan = 0, kickback = 0, thrust = 0, gold = 0;
@@ -201,6 +220,16 @@ struct Battle
     // A held link pose must not keep a trail alive. Use the simulation
     // tick of each accepted strike, independent of the pose cursor.
     int trailStarts[3] = {-1, -1, -1};
+    // All routes draw the same pose, fade, and trail clocks. Encounter
+    // scripts only override the pose during cinematics and knockback.
+    void syncCombat(const TitanFlight::Combat &player)
+    {
+        poseTick=player.releaseTicks ? player.releasing : player.pose;
+        releaseTicks=player.releaseTicks;
+        charge=player.charges;
+        for (int beat=0;beat<3;++beat) trailStarts[beat]=player.trailStarts[beat];
+        if (player.pose>=0) swat=0;
+    }
     float poseWeight() const
     {
         if (poseTick < 0) return 0.f;
@@ -211,24 +240,16 @@ struct Battle
     {
         if (poseTick >= 0 && !releaseTicks)
             releaseTicks = min(6,Rig::ComboFrames-poseTick);
-        links=linkWait=buffer=0;
+        controls.clearCombo(false);
     }
     void tickMotion()
     {
-        if (poseTick < 0) return;
-        if (releaseTicks)
-        {
-            if (!--releaseTicks) poseTick=-1;
-            return;
-        }
-        const int end=links==1 ? Rig::PunchFrames-1 : links==2 ? Rig::KickStart-1 : Rig::ComboFrames-1;
-        if (poseTick < end) ++poseTick;
-        else if (end==Rig::ComboFrames-1) poseTick=-1;
-        else if (linkWait<=1 && !buffer) cancelMotion();
+        if (poseTick>=0 && releaseTicks && !--releaseTicks) poseTick=-1;
     }
     vector<Rock> stones;
     static constexpr int VolleyCount = 4, MinSpacing = 20, MaxSpacing = 34;
     int nextPair = 0, pairGap = 0, recover = 115;
+    int throwRelease = 0;
     float nextRockRadius = 3.2f;
     V throwOrigin(int side = 1) const
     {
@@ -330,7 +351,7 @@ struct Battle
                 best = i;
         return best;
     }
-    bool arriving = false;
+    bool arriving = false, manualAim = false, centering = false;
     int approach = 0;
     float shieldFov = 0;
     float handoffFov(float target) const
@@ -453,8 +474,7 @@ struct Battle
     void clearActions()
     {
         pendingParry = false;
-        combo = chain = move = counter = buffer = parry = links = linkWait = quick =
-            swat = 0;
+        combo = chain = move = counter = parry = swat = 0;
         hits.clear();
         cancelMotion();
     }
@@ -481,10 +501,26 @@ struct Battle
     void fly(Audio &a, unsigned btn, float dx, float dy, float rx, float ry)
     {
         TitanFlight::stick(dx,dy);
-        // Retain the chosen world-space aim on stick release.
-        TitanFlight::rotate(rx,ry,turn,tilt,angle,pitch);
+        // Start locked to the eye. Any deliberate camera input retains
+        // the chosen world heading, until R3 requests the shortest turn back.
+        TitanFlight::stick(rx,ry);
+        if (btn & TitanFlight::Recenter) { manualAim=false; centering=true; }
+        if (rx==0 && ry==0 && !(btn & TitanFlight::Recenter)) centering=false;
+        if ((rx!=0 || ry!=0) && !centering) manualAim=true;
+        if (manualAim)
+            TitanFlight::steer(rx,ry,angle,pitch,turn,tilt);
+        else
+        {
+            turn=tilt=0;
+            V delta=pos-eye;
+            const float ax=XMVectorGetX(delta),az=XMVectorGetZ(delta);
+            float range=hypotf(ax,az);
+            if (range>.05f)
+                angle+=clamp(remainderf(atan2f(ax,az)-angle,XM_2PI)*.21f,-.17f,.17f);
+            pitch+=clamp((atan2f(-XMVectorGetY(delta),range)-pitch)*.21f,-.12f,.12f);
+        }
         orient();
-        bool fast = (btn & 16) && !stun && !parry;
+        bool fast = (btn & TitanFlight::BoostButton) && !stun && !parry;
         if (fast && !boosting)
         {
             boostStart = t;
@@ -498,7 +534,7 @@ struct Battle
             dy = 1;
         if (stun)
             dx = dy = 0;
-        velocity += ((right * dx + forward * dy) * TitanFlight::speed(boost) - velocity) * .21f;
+        velocity += ((right * dx + forward * dy) * TitanFlight::speed(boost) - velocity) * TitanFlight::Acceleration;
         V wanted = stun ? mix(launchFrom, launchTo, 1 - powf(float(stun - 1) / (LaunchTicks - 1), 2.24f))
                         : pos + velocity;
         V next = insideStage(eye,wanted);
@@ -548,6 +584,7 @@ struct Battle
         }
         if (cost)
         {
+            controls.loseCharge();
             charge = 0;
             gold = 0;
             if (damageVoice) voice(a, 2);
@@ -595,6 +632,7 @@ struct Battle
     void schedule(Audio &a, int type)
     {
         kind = type;
+        throwRelease = 0;
         blockedAt = -100;
         spent = false;
         volley = nextPair = pairGap = 0;
@@ -602,6 +640,8 @@ struct Battle
         target = pos;
         laserDirection = v();
         armIndex = nearestArm();
+        if (kind == Claw && armIndex % 2)
+            ++rightSwipes;
         // The arm tracks through the wind-up and almost the entire sweep.
         // The eye locks its initial line early enough to dodge the first pulse.
         flight = kind == Laser ? 10 : kind == Claw ? 3 : 0;
@@ -707,24 +747,14 @@ struct Battle
             V start = hydra(i), dir = unit(pos - start);
             float pace = random(105, 147) * .01f;
             seekers.push_back({start, dir * pace, start});
+            seekers.back().coastTicks = 9 + 2*(i % 3);
             float pan = clamp(dot3(start - eye, right) * .05f, -.62f, .62f);
             a.play(fired & 1 ? "hydraA" : "hydraB", spray ? .165f : .20f, pan);
         }
         for (auto &shot : seekers)
         {
             V old = shot.pos;
-            float speed = length3(shot.speed);
-            V toward = pos - old;
-            // Curve after launch. Limited turn rate lets a late cross dodge
-            // clear the head without a U-turn back into the camera.
-            if (length3(toward) > .01f)
-            {
-                V desired = unit(toward);
-                float angle = acosf(clamp(dot3(shot.speed / speed, desired), -1.f, 1.f));
-                float turnRate = .010f + .008f * ease(shot.age / 48.f);
-                if (angle > .0001f)
-                    shot.speed = XMVector3TransformNormal(shot.speed, aim(shot.speed, desired, turnRate / angle));
-            }
+            shot.steer(pos,stun ? v() : pos-prev);
             shot.trail = mix(shot.trail, old, .23f);
             shot.pos += shot.speed;
             ++shot.age;
@@ -736,6 +766,7 @@ struct Battle
                 {
                     a.play("flareHit", .27f);
                     push(a, 7, true);
+                    if (dead) return; // lethal damage clears the seeker array
                 }
             }
         }
@@ -756,12 +787,12 @@ struct Battle
         const bool close = z <= Near;
         if (close && !wasClose && kind == Rest && idle < 500)
             idle = min(idle, 18);
-        if (close && kind == Rocks)
+        if (close && kind == Rocks && !throwRelease)
         {
-            // Finish the winding throw without stalling the next claw.
+            // Cancel future rocks, never seek the winding arm straight
+            // to the release key. Existing projectiles keep travelling.
             volley = VolleyCount;
-            recover = min(recover, max(34, 34-left));
-            left = min(left,0);
+            throwRelease = 35;
         }
         wasClose = close;
         if (kind == Rest && !stagger && --idle <= 0)
@@ -847,7 +878,8 @@ struct Battle
         }
         updateRocks(a, prev);
         updateHydras(a, prev);
-        if (kind != Rest && left < -(kind == Rocks ? recover : kind == Laser ? BeamTicks : kind == Claw ? 38 : 36))
+        const bool released = kind==Rocks && throwRelease && --throwRelease==0;
+        if (released || (kind != Rest && left < -(kind == Rocks ? recover : kind == Laser ? BeamTicks : kind == Claw ? 38 : 36)))
         {
             kind = Rest;
             idle = close ? random(17, 29) : random(111, 161) - (boss < MaxBoss / 2 ? 18 : 0);
@@ -872,7 +904,7 @@ struct Battle
         for (int pass = 0; pass < 7; ++pass)
         {
             bool adjusted = false;
-            for (int i = 0; i < 22; ++i)
+            for (int i = 0; i < claw.count; ++i)
             {
                 V start = claw.joints[ClawPose::parent(i)], limb = claw.joints[i] - start;
                 V d = origin + lensOffset - start;
@@ -891,8 +923,8 @@ struct Battle
     }
     float followDepth() const
     {
-        return .294f + .052f * zoom + (arriving ? 0.f : .036f * boost) - .009f * pan +
-               3.32f * clawPull();
+        return .271f + .041f * zoom + (arriving ? 0.f : .032f * boost) - .007f * pan +
+               2.72f * clawPull();
     }
     float followFov() const
     {
@@ -905,7 +937,7 @@ struct Battle
         burstOriginSize = (1.f + 7.15f * clawPull()) /
                           (followDepth() * tanf(XMConvertToRadians(followFov()) * .5f));
         clearActions();
-        charge = 0;
+        charge = controls.charges = 0;
         gold = 0;
         freeze = 0;
         special = 1;
@@ -915,7 +947,6 @@ struct Battle
         if (length3(burstRight) < .5f)
             burstRight = right;
         velocity = v();
-        cooldown = 0;
         boosting = false;
         // Triangle suspends all incoming damage immediately. Let the existing
         // debris animation finish instead of dropping the entire volley.
@@ -1015,28 +1046,22 @@ struct Battle
             boost = 0;
             kind = Rest;
             idle = 28;
-            cooldown = 8;
             zoom = 0;
             pan = 0;
             if (!boss)
                 win = 1;
         }
     }
-    void enqueue(int key)
+    void recordStrikes(unsigned held, unsigned tap)
     {
-        // XXO has exactly one legal continuation at each step. Store the
-        // length of the queued prefix, including presses ahead of playback.
-        // A wrong key never overwrites the next link or supplies a missing X.
-        const int next = (linkWait ? links : 0) + buffer;
-        if (next >= 3 || key != (next == 2 ? 2 : 1)) return;
-        if (!linkWait && cooldown > RepeatWindow) return;
-        ++buffer;
-    }
-    void recordStrikes(unsigned btn, unsigned tap)
-    {
-        if ((btn & 16) || stun || arriving || dead || win || special || retryFrame) return;
-        if (tap & 1) enqueue(1);
-        if (tap & 2) enqueue(2);
+        if (stun || parry || arriving || dead || win || special || retryFrame) return;
+        if (controls.suppress(held))
+        {
+            erase_if(hits, [](auto &h) { return !h.landed; });
+            syncCombat(controls);
+            return;
+        }
+        controls.record(tap);
     }
     void projectStrike(int beatIndex,int power,bool counterHit)
     {
@@ -1066,26 +1091,18 @@ struct Battle
         poseTick=Rig::PunchFrames*beatIndex;
         if (!beatIndex) trailStarts[1]=trailStarts[2]=-1;
         trailStarts[beatIndex]=t;
-        links=beatIndex+1;
         projectStrike(beatIndex,power,counterHit);
     }
-    void strike(Audio &a)
+    void strike(Audio &a,int beatIndex)
     {
-        if (!buffer || parry || stun || swat>12) return;
-        const int beatIndex=linkWait ? links : 0;
-        if (beatIndex>2 || (beatIndex ? quick : cooldown)) return;
         const bool kick=beatIndex==2, counterHit=counter>0;
-        // Split damage across the projections. Only the kick builds charge.
+        // Split damage across the projections. Credit the beat only once.
         const int power=counterHit ? 112 : kick ? 70 : beatIndex ? 27 : 23;
         ++move;
         ++swings;
         voice(a, kick ? 1 : 0);
         projectStudio(beatIndex,power,counterHit);
-        --buffer;
         counter=0;
-        quick=Rig::PunchFrames;
-        linkWait=kick ? 0 : LinkWindow;
-        cooldown=kick ? Rig::SpinFrames + Rig::RecoveryFrames : LinkWindow;
         a.play("step",.109f);
     }
     void advance(Audio &a, unsigned btn, unsigned tap, float dx, float dy, float rx, float ry)
@@ -1133,58 +1150,36 @@ struct Battle
             burstFrame(a);
             return;
         }
-        if (btn & 16)
-        {
-            buffer = 0;
-            links = linkWait = 0;
-            hits.clear();
-            cancelMotion();
-        }
-        else recordStrikes(btn,tap);
-        if ((tap & 4) && length3(pos - eye) <= Near && charge >= RequiredKicks && !stun && closeTicks < roarLimit() && kind != Roar && !(btn & 16))
-        {
-            startBurst(a);
-            return;
-        }
+        recordStrikes(btn,tap);
         if (freeze)
         {
             // Hit stop consumes input edges, but no combat time. Remember a
             // fresh chord for the next live tick without extending its window.
-            if ((tap & 8) && !pcd && !stun)
+            if ((tap & TitanFlight::GuardButton) && !pcd && !stun)
                 pendingParry = true;
             --freeze;
             return;
         }
         if (pendingParry)
         {
-            tap |= 8;
+            tap |= TitanFlight::GuardButton;
             pendingParry = false;
         }
-        tickMotion();
         t++;
-        for (int *n : {&cooldown, &quick, &linkWait, &pcd, &parry, &counter, &parried, &stun, &chain, &stagger,
+        for (int *n : {&pcd, &parry, &counter, &parried, &stun, &chain, &stagger,
                        &flash, &swat})
             if (*n > 0)
                 --*n;
-        if (!linkWait && links && links<3)
-        {
-            if (buffer) linkWait=1; // Honour a press on the inclusive final tick.
-            else links=0;
-        }
         if (!chain)
             combo = 0;
-        if ((tap & 8) && !pcd && !stun && !(btn & 16))
+        if (!stun && !(btn & TitanFlight::BoostButton) && controls.beginGuard(tap,parry,pcd,swat))
         {
-            parry = ParryTicks;
-            pcd = 25;
-            swat = 24;
-            buffer = 0;
             swatSide = kind == Claw ? (armIndex % 2 ? -1 : 1) : (move % 2 ? -1 : 1);
             cancelMotion();
             erase_if(hits, [](auto &h) { return h.age <= 0; });
         }
         V prev = pos;
-        fly(a, btn, dx, dy, rx, ry);
+        fly(a,btn | (tap & TitanFlight::Recenter),dx,dy,rx,ry);
         incoming(a, prev);
         if (dead)
         {
@@ -1239,13 +1234,15 @@ struct Battle
                 h.contact = start + h.dir * nearest;
                 h.landed = true;
                 h.connectedAt=h.age;
+                // Each fist casts four rays. Both independent slash arcs
+                // must also land before the shared meter can advance.
+                if (h.group==swings && controls.links &&
+                    controls.connect(h.kick ? 2+h.jab : controls.links-1))
+                    charge=controls.charges;
                 if (!h.credited)
                 {
                     ++contacts;
                     ++combo;
-                    // The first slash to connect earns the kick's only charge.
-                    if (h.kick)
-                        charge = min(RequiredKicks, charge + 1);
                     for (auto &peer : hits)
                         if (peer.group == h.group)
                             peer.credited = true;
@@ -1261,8 +1258,21 @@ struct Battle
         if(soundHit)landedSound(a,soundHit->big,soundHit->kick,soundHit->jab);
         updateGold();
         erase_if(hits, [](auto &h) { return h.age > h.length; });
-        if (!(btn & 16))
-            strike(a);
+        if (stun || parry || controls.recovering(swat))
+        {
+            tickMotion();
+            return;
+        }
+        const auto action=controls.advanceCombat(t,length3(pos-eye)<=Near &&
+            closeTicks<roarLimit() && kind!=Roar);
+        if (action==TitanFlight::Combat::Finish)
+        {
+            startBurst(a);
+            return;
+        }
+        if (action!=TitanFlight::Combat::None)
+            strike(a,int(action)-1);
+        syncCombat(controls);
     }
 };
 

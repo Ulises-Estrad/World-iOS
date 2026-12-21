@@ -20,12 +20,12 @@
     float sweepPower(const Fight &f) const
     {
         const float t=float(f.swipeAge());
-        return ease((t+Fight::SwipeContact)/19.f)*(1-ease(t/(f.open() ? 9.f : 26.f)));
+        return ease((t+f.drillTicks())/19.f)*(1-ease(t/(f.open() ? 9.f : 26.f)));
     }
     void swipeEffects(View &g,const Fight &f)
     {
         const int age=f.swipeAge();
-        if (age < -Fight::SwipeContact || age>15+TrailTicks) return;
+        if (age < -f.drillTicks() || age>15+TrailTicks) return;
         const float power=sweepPower(f), tick=float(f.tick);
         if (power>0)
         {

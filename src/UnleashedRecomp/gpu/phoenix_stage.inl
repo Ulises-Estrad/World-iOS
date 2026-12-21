@@ -132,10 +132,10 @@ struct Landscape
     };
     unique_ptr<RenderBuffer> buffer;
     vector<Strip> strips;
-    void build(Phoenix::Data &data)
+    void build(Phoenix::Data &data, const string &prefix = {})
     {
         size_t size = 0;
-        for (auto key : {"sky", "arena"})
+        for (auto key : {prefix + "sky", prefix + "arena"})
             for (auto &part : data.meshes.at(key))
                 size += part.vertices.size() * sizeof(Vertex) + part.indices.size() * 2 + 16;
         // The main view and both lights reuse the same stream every frame.
@@ -148,11 +148,14 @@ struct Landscape
             throw runtime_error("Phoenix terrain allocation failed");
         auto ptr = static_cast<uint8_t *>(staging->map());
         // Fixed moon frustum from phoenix.hlsl. Only the fire frustum moves.
-        const V moon = v(-.674062f, .728823f, .120234f);
+        const bool city = prefix=="ny/" || prefix=="dg/";
+        const V moon = prefix.empty() ? v(-.674062f, .728823f, .120234f) :
+            XMVector3Normalize((prefix=="ap/" || prefix=="ny/") ? (city ? v(-.694f,.504f,-.514f) : v(-.2299f,.9729f,.022f)) :
+                               (city ? v(-.334f,.886f,.321f) : v(-.517f,.808f,.282f)));
         const V east = XMVector3Normalize(XMVector3Cross(v(0, 1, 0), moon));
         const V north = XMVector3Cross(moon, east);
         size_t offset = 0;
-        for (auto key : {"sky", "arena"})
+        for (auto key : {prefix + "sky", prefix + "arena"})
             for (auto &part : data.meshes.at(key))
             {
                 const auto a = uint32_t(part.vertices.size() * sizeof(Vertex));
@@ -165,7 +168,8 @@ struct Landscape
                     V pos = vectorOf(p);
                     lo = XMVectorMin(lo, pos);
                     hi = XMVectorMax(hi, pos);
-                    const auto lamps = fixtureLighting(p,n,data);
+                    const auto lamps = prefix.empty() ? fixtureLighting(p,n,data) :
+                        Phoenix::Vec{orig.joints[0]/127.f,orig.joints[1]/127.f,orig.joints[2]/127.f};
                     *dst++ = {{p.x, p.y, p.z},
                               {n.x, n.y, n.z},
                               {orig.u, orig.v},
@@ -184,7 +188,7 @@ struct Landscape
                 const bool casts = spans(east, 112) && spans(north, 112) && spans(moon, 168);
                 strips.push_back({&part, RenderVertexBufferView(buffer->at(offset), a),
                                   RenderIndexBufferView(buffer->at(offset + a), b, RenderFormat::R16_UINT),
-                                  string_view(key) == "sky", center, extent, casts});
+                                  key.ends_with("sky"), center, extent, casts});
                 offset = (offset + a + b + 15) & ~size_t(15);
                 vector<Phoenix::SkinVertex>().swap(part.vertices);
                 vector<uint16_t>().swap(part.indices);
@@ -255,7 +259,7 @@ struct Geometry
 struct Resources
 {
     map<tuple<RenderFormat, RenderSampleCounts, bool>, Pipelines> pipelines;
-    Landscape landscape;
+    Landscape landscape, trials[4];
     ShadowAtlas shadows;
     GuestTexture *refraction = nullptr;
     // Allocate before the close-up, share one HDR resolve across all
@@ -353,6 +357,9 @@ static void prepareAssets()
         // BeginArcadeStage runs after the fence for g_frame has retired.
         // Keep the opening under the existing loading fade until the upload
         // slot comes around again. Do not issue a blocking wait or re-upload.
+        const auto &fight = runtime->state();
+        if (fight.trial && !resources->trials[fight.trialSlot()].buffer)
+            resources->uploadFrame = NUM_FRAMES;
         if (resources->uploadFrame != NUM_FRAMES)
         {
             if (resources->uploadFrame == g_frame)
@@ -362,6 +369,7 @@ static void prepareAssets()
         auto &data = runtime->data;
         for (auto &[name, image] : data.textures)
         {
+            if (image.pixels.empty()) continue;
             // Share identical resident Dark Gaia effect slots. The Phoenix
             // materials receive separate descriptors for both flame states.
             const auto key = current->images.contains(name) ? name : "phoenix/" + name;
@@ -370,7 +378,13 @@ static void prepareAssets()
             resources->textures[name] = current->images.at(key);
             vector<uint32_t>().swap(image.pixels);
         }
-        resources->landscape.build(data);
+        if (!resources->landscape.buffer)
+            resources->landscape.build(data);
+        if (fight.trial && !resources->trials[fight.trialSlot()].buffer)
+        {
+            static constexpr const char *arena[]={"ap/","ho/","ny/","dg/"};
+            resources->trials[fight.trialSlot()].build(data,arena[fight.trialSlot()]);
+        }
         resources->uploadFrame = g_frame;
     }
     catch (const exception &e)
@@ -571,7 +585,10 @@ struct Animate
                 bone = bone * center;
         }
         else
+        {
+            rig.finishSample();
             rig.place("Hip", v(), 1, XMMatrixIdentity());
+        }
         fatigue(h);
         plumage(b, body);
         for (int i = 0; i < rig.N; ++i)
@@ -585,6 +602,235 @@ struct Animate
 static_assert(Phoenix::Fight::ComboEnd == Rig::ComboFrames);
 static_assert(Phoenix::Fight::HurtTicks == LaunchTicks);
 static_assert(Phoenix::Fight::ParryTicks == ParryTicks);
+// Use the measured hip-to-head and shoulder axes of the current flight
+// clip. A velocity vector alone cannot choose roll in a vertical dive.
+static void nightFlightFrame(Rig &rig, V up, V right, V anchor, float weight)
+{
+    const V pivot = rig.pos("Hips");
+    auto basis = [](V vertical, V across) {
+        V y = unit(vertical);
+        V z = unit(XMVector3Cross(across,y));
+        return M(XMVector3Cross(y,z),y,z,XMVectorSet(0,0,0,1));
+    };
+    const M from = basis(rig.pos("Head")-pivot, rig.pos("UpperArm_R")-rig.pos("UpperArm_L"));
+    const M to = basis(up,right);
+    V q = XMQuaternionRotationMatrix(XMMatrixTranspose(from)*to);
+    q = XMQuaternionSlerp(XMQuaternionIdentity(),q,weight);
+    const M pose = tr(-pivot)*XMMatrixRotationQuaternion(q)*tr(mix(pivot,anchor,weight));
+    for (auto &joint : rig.world) joint = joint*pose;
+}
+
+static void nightLimb(Rig &rig, S a, S middle, S end, V target, V pole, float w)
+{
+    V start = rig.pos(a), line = target - start;
+    const float upper = length3(rig.pos(middle) - start);
+    const float lower = length3(rig.pos(end) - rig.pos(middle));
+    const float d = clamp(length3(line), fabsf(upper - lower) + .00001f, upper + lower - .00001f);
+    const float along = (d*d + upper*upper - lower*lower) / (2*d);
+    const V dir = unit(line);
+    const V bend = unit(pole - dir * dot3(pole,dir));
+    const V mid = start + dir * along + bend * sqrtf(max(0.f,upper*upper - along*along));
+    rig.bend(a, middle, mid, w);
+    rig.bend(middle, end, start + dir*d, w);
+}
+
+// Drive the right fist through the chest along the same vertical line
+// as the body. The other elbow stays out with its glove tucked in.
+static void nightHammer(Rig &rig, const Phoenix::Fight &b)
+{
+    float t = float(b.finishAge());
+    float w = ease((t+28)/11)*(1-ease((t-4)/14));
+    if (w <= 0) return;
+    // Load the shoulder before contact, give at the elbow on the
+    // catch, then twist through the hit while the feet trail the hips.
+    const float wind=ease((t+25)/9)*(1-ease((t+16)/5));
+    const float catchHit=ease((t+13)/4)*(1-ease((t+9)/5));
+    const float push=ease((t+10)/9)*(1-ease((t-2)/11));
+    const float twist=.655f+.38f*wind-.29f*push+.09f*catchHit;
+    const V right=vectorOf(b.side)*std::cos(twist)-vectorOf(b.axis)*std::sin(twist);
+    const V forward=vectorOf(b.side)*std::sin(twist)+vectorOf(b.axis)*std::cos(twist);
+    const V down = v(0,-1,0);
+    const float recoil=ease((t-1)/7)*(1-ease((t-8)/10));
+    const V line = unit(down+forward*(.12f+.24f*wind-.19f*catchHit+.22f*push+.49f*recoil)
+                        + right*(.23f*wind-.16f*push));
+    nightFlightFrame(rig,line,right,vectorOf(b.sonic),w);
+    // Raise the chin in Sonic's local frame. The binding pose faces +Z.
+    // Leave the chest and punching shoulder on the vertical attack line.
+    int head = rig.id.at("Head");
+    V pivot = rig.pos("Head");
+    V sight = unit(XMVector3TransformNormal(v(0,0,1),rig.inv[head]*rig.world[head]));
+    V target = unit(down + forward*(.25f+.14f*wind+.1f*catchHit));
+    M gaze = tr(-pivot)*aim(sight,target,w)*tr(pivot);
+    for (int i=0; i<rig.N; ++i)
+        if (rig.child(i,head)) rig.world[i] = rig.world[i]*gaze;
+    const V shoulder = rig.pos("UpperArm_R");
+    // The muzzle is wider than the shoulders. Open the elbow out and
+    // protract the punching shoulder before extending the forearm.
+    const float fold = wind*.65f + catchHit*.54f + recoil*.57f;
+    const V strike = unit(line*(1-.73f*fold)+forward*(.98f-.14f*push)+right*(.54f+.65f*fold));
+    rig.bend("UpperArm_R","ForeArm_R",shoulder+strike,w,1+.66f*w*(1-fold));
+    rig.bend("ForeArm_R","Hand_R",rig.pos("ForeArm_R")+line+forward*.35f-right*fold*.74f,w,1+.47f*w*(1-fold));
+    rig.bend("Hand_R","Middle1_R",rig.pos("Hand_R")+line,w);
+    // Fold the off hand over the outside of the rib cage. The cuff is
+    // large, so its centre needs to clear the skin before the hand turns.
+    V front = unit(forward-line*dot3(line,forward));
+    // Protract the free shoulder slightly, allowing the elbow to stay
+    // bent without jamming the rolled cuff between the chin and ribs.
+    int arm=rig.id.at("UpperArm_L");
+    for (int j=0;j<rig.N;++j)
+        if (rig.child(j,arm)) rig.world[j].r[3] += front*(.16f*w);
+    V guard = rig.pos("Spine1") - right*(.415f+.12f*wind) + front*(.46f+.08f*push) - line*(.06f+.14f*catchHit);
+    nightLimb(rig,"UpperArm_L","ForeArm_L","Hand_L",guard,-right-line*.9f+front*.38f,w);
+    rig.bend("Hand_L","Middle1_L",rig.pos("Hand_L")+right+front*.20f-line*.08f,w);
+    for (int i = 0; i < 2; ++i)
+    {
+        S suffix = i ? "_R" : "_L";
+        float lag=ease((t+14-i*2)/6)*(1-ease((t+7-i*2)/8));
+        float tuck=(i ? .11f+.44f*wind+.22f*push : .24f+.78f*lag+.34f*recoil);
+        V trail = -line + right*((i ? 1.f : -1.f)*(.15f+.15f*lag));
+        rig.bend("Thigh"+suffix,"Calf"+suffix,rig.pos("Thigh"+suffix)+trail+forward*tuck,w);
+        rig.bend("Calf"+suffix,"Foot"+suffix,rig.pos("Calf"+suffix)+trail-forward*(tuck+.26f*lag),w);
+    }
+}
+
+static void nightDescent(Rig &rig, const Phoenix::Fight &b)
+{
+    using Fight = Phoenix::Fight;
+    float t = float(b.frame);
+    float dt = t-Fight::Touchdown;
+    float amount = 1-ease((dt+6)/5);
+    if (amount <= 0) return;
+    // Carry the lateral axis through the crest like Frame::turn on the
+    // Phoenix. Half a roll puts the quills back towards the chase lens.
+    const V wing = vectorOf(b.side);
+    float arc = Phoenix::sat((t-Fight::Crest+12)/24);
+    V line = vectorOf(b.returnDirection(b.frame));
+    V lateral = unit(wing-line*dot3(line,wing));
+    float bank = XM_PI*ease(arc);
+    V right = lateral*std::cos(bank) + XMVector3Cross(line,lateral)*std::sin(bank);
+    nightFlightFrame(rig,line,right,vectorOf(b.sonic),amount);
+    float streamline = amount*(1-ease((dt+13)/8));
+    for (int i=0; i<2; ++i)
+    {
+        S side = i ? "_R" : "_L";
+        V spread = right * (i ? 1.f : -1.f);
+        rig.bend("Thigh"+side,"Foot"+side,rig.pos("Thigh"+side)-line+spread*.14f,streamline);
+        float sweep = .42f+.83f*std::sin(XM_PI*arc);
+        rig.bend("UpperArm"+side,"Hand"+side,rig.pos("UpperArm"+side)-line+spread*sweep,streamline);
+    }
+}
+
+// Correct the two soles and the striking glove independently against
+// the floe. The last whole-body check also covers quills, cuffs and knee.
+static float nightContact(Animate &anim, const Phoenix::Fight &b, const Phoenix::Data &data,
+                          const Phoenix::NightFloor &floor)
+{
+    const int t = b.frame - Phoenix::Fight::Touchdown;
+    if (t < -5 || t > 64) return 0;
+    auto &rig = anim.sonic;
+    const float surface = max(floor.height(b.sonic),floor.objects.surfaceTop(b.sonic,1.15f,12.f)) + .002f;
+    float weight = ease(t+1.f) * (1-ease((t-24.f)/15));
+    float seat = 0;
+    if (weight>0)
+    {
+        const int joints[] = {rig.id.at("Foot_L"),rig.id.at("Foot_R"),rig.id.at("Hand_R"),rig.id.at("Thigh_R")};
+        int group[256]{};
+        XMFLOAT4 rows[256]{};
+        for (int i=0; i<rig.N; ++i)
+        {
+            // Classify the boot before the overlapping thigh branch.
+            for (int k=0; k<4; ++k)
+                if (rig.child(i,joints[k])) { group[i]=k+1; break; }
+            XMStoreFloat4(&rows[i], XMMatrixTranspose(rig.inv[i]*rig.world[i]).r[1]);
+        }
+        float low[5] = {0,100,100,100,100};
+        for (const auto &p : data.support)
+        {
+            int part = group[p.joints[std::max_element(p.weights,p.weights+4)-p.weights]];
+            if (!part) continue;
+            float y=0;
+            int sum=0;
+            for (int j=0;j<4;++j) if (int w=p.weights[j])
+            {
+                const auto &m=rows[p.joints[j]];
+                y += (m.x*p.position.x + m.y*p.position.y + m.z*p.position.z + m.w)*w;
+                sum += w;
+            }
+            if (sum) low[part] = min(low[part], y/sum);
+        }
+        // Let the bend in the rear knee carry the body's weight. Align
+        // the rigid shoes and fist independently so their tips stay planted.
+        seat = clamp(surface-low[4],-.08f,.08f)*weight;
+        anim.translatePlayer(Phoenix::Y*seat);
+        for (int i=0; i<rig.N; ++i)
+        {
+            int k = group[i];
+            if (k && k<4)
+                rig.world[i] = rig.world[i]*tr(v(0,clamp(surface-low[k]-seat,-.22f,.22f)*weight,0));
+        }
+    }
+    float correction = max(0.f,surface-anim.playerBottom(data.support));
+    anim.translatePlayer(Phoenix::Y*correction);
+    return seat + correction;
+}
+
+// Pose contact in world space after the Studio scale and translation. Work on
+// complete joint branches so the cuffs and glove keep the Studio pose.
+static void nightLanding(Rig &rig, const Phoenix::Fight &b)
+{
+    const float t = float(b.frame - Phoenix::Fight::Touchdown);
+    const float w = ease((t + 8) / 8) * (1 - ease((t-24)/20));
+    if (w <= 0) return;
+    // The punch source has a lifted hip. Remove that offset as the knee
+    // touches down, then unwind the punch's shoulder twist.
+    const V hips = vectorOf(b.sonic), front = vectorOf(b.axis), right = -vectorOf(b.side), up = v(0,1,0);
+    const V pivot = rig.pos("Hips");
+    const V shoulders = rig.pos("UpperArm_R")-rig.pos("UpperArm_L");
+    M unwind = tr(-pivot)*aim(shoulders,right,w)*tr(mix(pivot,hips,w));
+    for (auto &joint : rig.world) joint = joint * unwind;
+    auto move = [&](float x, float y, float z) { return (right*x + up*y + front*z) * 2.44f; };
+    const float settle = ease(t/15.f);
+    M brace = tr(-hips) * aim(rig.pos("Spine1") - hips, move(0,.51f + .28f * settle,1), w) * tr(hips);
+    for (auto &joint : rig.world) joint = joint * brace;
+    rig.bend("Neck","Head",rig.pos("Neck")+move(0,1,.38f-.52f*settle),w);
+    // Two-link solve with a separate pole for each elbow and knee.
+    auto plant = [&](S a, S middle, S end, V target, V pole) {
+        nightLimb(rig,a,middle,end,target,pole,w);
+    };
+    const V floor = hips - up*b.sonic.y;
+    plant("Thigh_R","Calf_R","Foot_R",floor+move(.108f,.177f,-.134f),-up+right*.28f);
+    plant("Thigh_L","Calf_L","Foot_L",floor+move(-.166f,.158f,.184f),front+up);
+    // A toe target alone leaves roll unconstrained. Reorient the entire
+    // boot using its bind frame so the standing sole stays flat on the ice.
+    auto boot = [&](S name, float pitch, float yaw) {
+        int id = rig.id.at(name);
+        M rest = XMMatrixInverse(nullptr,rig.inv[id]);
+        M now = rig.world[id];
+        V p = rig.pos(name);
+        rest.r[3] = now.r[3] = XMVectorSet(0,0,0,1);
+        for (int k=0; k<3; ++k) now.r[k] = XMVector3Normalize(now.r[k]);
+        M dq = XMMatrixTranspose(now)*rest*rot(pitch, std::atan2(b.axis.x,b.axis.z)+yaw, 0);
+        auto q = XMQuaternionSlerp(XMQuaternionIdentity(),XMQuaternionRotationMatrix(dq), w);
+        M align = tr(-p)*XMMatrixRotationQuaternion(q)*tr(p);
+        for (int k=0; k<rig.N; ++k)
+            if (rig.child(k,id)) rig.world[k] = rig.world[k]*align;
+    };
+    boot("Foot_L",0,.36f);
+    boot("Foot_R",.14f,-1.23f);
+    plant("UpperArm_R","ForeArm_R","Hand_R",floor+move(.174f,.139f,.205f),right-front*.57f);
+    rig.bend("Hand_R","Middle1_R",rig.pos("Hand_R")+move(.12f,-1,.15f),w);
+    // Keep the balancing elbow behind the shoulder as the torso rises.
+    // Blend back to the moving wrist before releasing the elbow constraint.
+    float recover = ease((t-10)/26.f);
+    float follow = w*(1-ease((t-28)/14.f));
+    V trailing = rig.pos("UpperArm_L") + move(-.166f+.061f*recover,-.022f-.032f*recover,-.192f+.086f*recover);
+    // Maintain clearance as the large open cuff rolls past the rear boot.
+    // Lower the wrist into free flight only after the hips have lifted.
+    trailing=XMVectorSetY(trailing,max(XMVectorGetY(trailing),b.braceSurface+.56f));
+    nightLimb(rig,"UpperArm_L","ForeArm_L","Hand_L",trailing,-right*.49f-front+up*.37f,follow);
+    rig.bend("Hand_L","Middle1_L",rig.pos("Hand_L")-up*.42f-front*(1-.37f*recover),follow);
+}
+
 static M poseSonic(Rig &rig, const Phoenix::Fight &f, Battle &motion)
 {
     using P = Phoenix::Phase;
@@ -600,9 +846,8 @@ static M poseSonic(Rig &rig, const Phoenix::Fight &f, Battle &motion)
     motion.boostStart = f.boostStart;
     motion.boostEnd = f.boostEnd;
     motion.velocity = vectorOf(f.travel);
-    motion.poseTick = f.releaseTicks ? f.releasing : f.pose;
-    motion.releaseTicks = f.releaseTicks;
     motion.swat = f.parryAnim;
+    motion.syncCombat(f);
     motion.parry = f.parry;
     motion.parried = f.parried;
     motion.swatSide = f.parrySide;
@@ -617,7 +862,79 @@ static M poseSonic(Rig &rig, const Phoenix::Fight &f, Battle &motion)
     else
         motion.dead = 0;
     auto dir = f.heading;
-    if (f.finisher())
+    if(f.cityTrial && f.finisher()){
+        motion.boost=motion.thrust=0;
+        motion.lean=motion.ascend=0;motion.poseTick=-1;motion.releaseTicks=0;
+        if(f.wizard()){
+            // Keep the forward flight rig through the climb and both loops.
+            // A buffered melee/parry pose must never interrupt this pass.
+            motion.swat=0;
+            motion.boostStart=motion.boostEnd=-1;
+            if(f.phase==P::Rush){
+                float t=float(f.effectFrame());
+                float flying=1-ease((t-Phoenix::Fight::HighEnd-1)/15.f);
+                motion.thrust=flying;
+                motion.boost=(.74f+.26f*ease(t/6.f))*flying;
+                motion.lean=.30f*flying;
+                motion.boosting=flying>.25f;
+                motion.boostStart=f.tick-f.frame;
+            }else if(f.phase==P::Down){
+                float follow=ease((f.frame-2.f)/17)*(1-ease((f.frame-47.f)/25));
+                motion.thrust=.62f*follow;
+                motion.ascend=-.31f*follow;
+            }
+            dir=f.heading;
+        }else if(!f.wizard()){
+            // The stock forward boost already has a flight silhouette.
+            // Blend into the ordinary breathing hover behind the Guardian.
+            float dash=1.f-ease((f.guardianAge()-1.f)/15.f);
+            motion.boost=motion.thrust=dash;
+            motion.boostStart=motion.boostEnd=-1;
+            dir=f.heading;
+        }
+    }
+    else if (f.trial && f.finisher())
+    {
+        motion.thrust = motion.boost = motion.lean = motion.ascend = 0;
+        motion.poseTick = -1;
+        motion.releaseTicks = 0;
+        if (f.trial == 1)
+        {
+            int a = f.finishAge();
+            if (f.phase == P::Rush)
+            {
+                for (int beat : Phoenix::Fight::TitanBlows)
+                {
+                    const int dt = f.frame - beat;
+                    motion.boost = max(motion.boost, ease((dt+10.f)/6) * (1-ease((dt-3.f)/6)));
+                }
+                motion.boost = max(motion.boost,.74f*ease((f.frame-2.f)/6));
+                motion.thrust = .58f+.42f*motion.boost;
+                if (a >= -14) motion.boost = 1;
+            }
+            if (a >= -28 && a < 19)
+            {
+                // Follow the authored windup, contact and follow-through.
+                // Keep the fist over the chest with the arm solve below.
+                motion.poseTick = clamp(int((a+26)*.35f),0,15);
+                motion.releaseTicks = min(6,min(a+29,19-a));
+            }
+        }
+        else if (f.phase == P::Rush)
+            motion.thrust = motion.boost = ease((f.frame-6.f)/7);
+        else
+        {
+            float t = float(f.frame - Phoenix::Fight::Touchdown);
+            motion.thrust = motion.boost = 1 - ease((t+25)/18);
+            motion.ascend = ease((t-26)/15)*(1-ease((t-69)/29));
+            if (t>=-18 && t<46)
+            {
+                motion.poseTick = 5;
+                motion.releaseTicks = min(6,min(int(t)+19,46-int(t)));
+            }
+        }
+    }
+    else if (f.finisher())
     {
         motion.boost = 1 - ease((age + 9.f) / 8);
         motion.thrust = 1 - ease((age - 3.f) / 20);
@@ -634,7 +951,7 @@ static M poseSonic(Rig &rig, const Phoenix::Fight &f, Battle &motion)
                                               ease((age - 7.f) / 21)));
         }
     }
-    if (f.finalRound() && f.phase == P::Down && age > 6)
+    if (!f.trial && f.finalRound() && f.phase == P::Down && age > 6)
     {
         // Roll out of the plunge with the shield fight's directional
         // clips. Sample the path on both sides so skipped draws and hit
@@ -669,7 +986,8 @@ static M poseSonic(Rig &rig, const Phoenix::Fight &f, Battle &motion)
         motion.thrust -= .7f * brace;
         motion.pitch += .28f * brace;
     }
-    M orientation = posePlayer(rig, motion);
+    const float focus=f.finisher() && f.wizard() ? 1.f : 0.f;
+    M orientation = posePlayer(rig, motion, focus);
     if (f.phase == P::Fall && f.frame > 30)
     {
         // Turn the head-first fall onto the chest. The gloves and shoes
@@ -707,33 +1025,19 @@ static M poseSonic(Rig &rig, const Phoenix::Fight &f, Battle &motion)
     // Dark Gaia is authored at 0.049 of the original model scale.
     float cinematic =
         f.finisher() ? ease((age + Phoenix::Fight::Slam) / 15.f) * (1 - ease((age - 15.f) / 43.f)) : 0;
+    if (f.trial && f.finisher()) cinematic = f.phase == P::Rush ? ease(f.frame/12.f) : 1-ease(f.trialRise());
     M placement = scale((1.48f + .96f * cinematic) / .049f) * tr(vectorOf(f.sonic));
     for (auto &joint : rig.world)
         joint = joint * placement;
+    if (!f.cityTrial && f.trial == 1 && (f.phase == P::Rush || f.phase == P::Down))
+        nightHammer(rig,f);
+    if (!f.cityTrial && f.trial == 2 && f.phase == P::Down)
+    {
+        nightDescent(rig,f);
+        nightLanding(rig,f);
+    }
     motion.pos = vectorOf(f.sonic);
     return orientation;
-}
-
-static void drawAura(View &g, float size, float tick, float boost, V eye, V forward, M plane)
-{
-    // Results retires the gameplay particle system. Reuse the
-    // Dark Gaia force-aura cells behind the posed torso, independent of XXO.
-    if (!g.finishCells[0].empty())
-    {
-        V core = mix(g.sonic.pos("Hips"), g.sonic.pos("Spine1"), .73f);
-        float depth = max(.01f, dot3(core - eye, forward));
-        float radius = size * (1.02f + .043f * sinf(tick * .145f));
-        float ratio = 1 + radius * .23f / depth;
-        float phase = tick * .235f;
-        float blend = ease(phase - floorf(phase));
-        M anchor =
-            scale(radius * ratio) * rot(0, 0, tick * .0145f) * plane * tr(eye + (core - eye) * ratio);
-        for (int i = 0; i < 2; ++i)
-        {
-            float alpha = (i ? blend : 1 - blend) * (.51f - .23f * boost);
-            g.draw(g.finishCells[(int(phase) + i) & 3], anchor, 7, XMVectorSet(1, .985f, .68f, alpha));
-        }
-    }
 }
 
 static void drawMoves(View &g, Battle &motion, const Phoenix::Fight &fight, M orientation, V eye, V forward,
@@ -746,15 +1050,31 @@ static void drawMoves(View &g, Battle &motion, const Phoenix::Fight &fight, M or
     float cinematic = fight.finisher() ? ease((fight.slamAge() + Fight::Slam) / 15.f) *
                                              (1 - ease((fight.slamAge() - 15.f) / 43.f))
                                        : 0;
+    if (fight.trial && fight.finisher()) cinematic = fight.phase == P::Rush ? ease(fight.frame/12.f) : 1-ease(fight.trialRise());
     float perspective = (1.48f + .96f * cinematic) / .049f;
     M plane = XMMatrixInverse(nullptr, camera);
     plane.r[3] = XMVectorSet(0, 0, 0, 1);
     auto &stage = *runtime;
-    stage.emitterTime = motion.t / 60.f;
-    stage.emitterSize = emitterRadius(stage.emitterTime, motion.boost, motion.dead, .049f * perspective);
-    stage.emitterChest = XMVector3TransformCoord(mix(g.sonic.pos("Hips"), g.sonic.pos("Spine1"), .73f), camera);
+    stage.flightDir = vectorOf(Phoenix::unit(fight.travel,fight.heading));
+    stage.flightPass = !fight.finisher() && !motion.dead && !fight.hurt;
+    stage.emitterSize = emitterRadius(motion.dead, .049f * perspective);
+    V centerGlow = mix(g.sonic.pos("Hips"), g.sonic.pos("Spine1"), .73f);
+    float dive = !fight.cityTrial && fight.trial == 1 && fight.finisher() ?
+        ease((fight.finishAge()+26.f)/7) * (1-ease((fight.finishAge()-2.f)/12)) : 0.f;
+    // The particle pass, cone and gold halo share the post-contact torso.
+    stage.emitterChest = XMVector3TransformCoord(centerGlow, camera);
+    stage.emitterSize *= 1-.19f*dive;
+    if(fight.wizard() && fight.phase==P::Rush)stage.emitterSize*=.76f;
+    if(fight.cityTrial && fight.trial==2 && fight.finisher()){
+        float nearField=1-Phoenix::ease((Phoenix::len(stage.scene.camera.eye-fight.sonic)-3.4f)/4.f);
+        stage.emitterSize*=1-.78f*nearField;
+        if(fight.phase==Phoenix::Phase::Rush && fight.guardianAge()<0)
+            stage.emitterSize*=.42f+.58f*nearField;
+        if(fight.finisher() && fight.guardianAge()>=0 && fight.guardianAge()<Fight::GuardianReveal)
+            stage.emitterSize=0.f;
+    }
     drawReadyGold(g, motion, eye, forward, plane, perspective);
-    if (fight.phase == P::Rush && fight.frame >= Fight::PassStart)
+    if (!fight.trial && fight.phase == P::Rush && fight.frame >= Fight::PassStart)
     {
         // Bind the same boost jet and contact particles as Dark Gaia to
         // the local diagonal path. Never replay the shield's world-space path.
@@ -779,14 +1099,28 @@ static void drawMoves(View &g, Battle &motion, const Phoenix::Fight &fight, M or
             }
         }
     }
-    drawPlayerBoost(g, motion, perspective, eye, forward, plane);
+    if (!fight.cityTrial && fight.trial && fight.phase == P::Rush)
+    {
+        motion.boosting = fight.boostStart > fight.boostEnd;
+        motion.velocity = vectorOf(fight.heading);
+    }
+    else if(fight.cityTrial && fight.trial==2 && fight.phase==P::Rush){
+        motion.boosting=fight.guardianAge()<0;
+        if(motion.boosting)motion.boostStart=fight.tick-fight.frame;
+        motion.velocity=vectorOf(fight.heading);
+    }
+    else if(fight.wizard() && fight.phase==P::Rush){
+        motion.boosting=fight.frame<Phoenix::Fight::HighEnd+13;
+        motion.velocity=vectorOf(fight.heading);
+    }
+    if (fight.finisher())
+        drawPlayerBoost(g, motion, perspective * (1-.43f*dive), eye, forward, plane, fight.cityTrial && fight.trial==2?.34f:1-.73f*dive);
     drawDamageRings(g, motion, plane.r[0], plane.r[1], forward, orientation, perspective);
     if (!fight.finisher() && (fight.pose >= 0 || fight.releaseTicks))
     {
         motion.hits.reserve(10); // Four rays per punch and two slashes.
         for (int beat = 0; beat < 3; beat++)
         {
-            motion.trailStarts[beat] = fight.trailStarts[beat];
             if (fight.trailStarts[beat] < 0)
                 continue;
             int elapsed = fight.tick - fight.trailStarts[beat];
@@ -798,16 +1132,24 @@ static void drawMoves(View &g, Battle &motion, const Phoenix::Fight &fight, M or
             {
                 auto &h = motion.hits[j];
                 h.age += elapsed;
-                h.stopped = sat((fight.distance() - 2.1f) / h.reach());
-                if (h.age >= h.impact)
+                if (h.age<0 || h.age>h.length) continue;
+                const unsigned key = beat==2 ? (2u+unsigned(h.jab!=0)) : unsigned(beat);
+                const bool landed=h.age>=h.impact && (fight.landedBeats & (1u<<key));
+                auto probe=h.probe();
+                for (size_t k=stage.scene.bossFirst;k<stage.scene.bossEnd;++k)
                 {
-                    h.contact = h.point(h.impact);
+                    const auto &mesh=stage.scene.commands[k];
+                    probe.sample(mesh.vertices,mesh.indices);
+                }
+                if (!h.fitSurface(probe,.074f*perspective,landed)) continue;
+                if (landed)
+                {
                     h.landed = true;
                     h.connectedAt = h.impact;
                     if (!h.jab || (h.kick && h.jab == 1))
                     {
                         auto &hit = motion.impacts[motion.impactCursor++];
-                        hit.at = h.contact;
+                        hit.at = h.surface;
                         hit.dir = h.dir;
                         hit.right = h.across;
                         hit.tick = fight.tick - h.age + h.impact;
@@ -831,7 +1173,7 @@ static void drawMoves(View &g, Battle &motion, const Phoenix::Fight &fight, M or
     drawImpacts(g, motion, eye, forward, plane, perspective, orientation);
 }
 
-static void drawPlayer()
+static void drawPlayer(const Phoenix::Fight &shot)
 {
     PlayerDraw savedState;
     savedState.capture();
@@ -847,6 +1189,23 @@ static void drawPlayer()
                 p.pipeline.sampleCount != g_renderTarget->sampleCount)
                 continue;
             p.apply();
+            if(shot.cityTrial && shot.trial==2 && shot.phase==Phoenix::Phase::Rush && shot.guardianAge()<0){
+                    // The host lava light is biased heavily toward red. Only
+                    // adjust the original matched player packets. The saved
+                    // render state below owns both banks for subsequent draws.
+                    auto word=[](float x){return ByteSwap32(std::bit_cast<uint32_t>(x));};
+                    const float key[]={.52f,.62f,.51f},fill[]={.70f,.88f,.67f};
+                    const float rim=.60f;
+                    const float wrap[]={.205f,.28f,.39f};
+                    for(int j=0;j<2;++j)for(int i=0;i<3;++i){
+                        auto &ps=g_pixelShaderConstants[(36+j)*4+i];
+                        auto &vs=g_vertexShaderConstants[(184+j)*4+i];
+                        if(ps!=vs)continue;
+                        float level=std::bit_cast<float>(ByteSwap32(ps));
+                        if(level>=0 && level<=3)
+                            ps=vs=word((j?fill:key)[i]+rim*wrap[i]*(j?1.f:.22f));
+                    }
+            }
             if (!Bind(p.count))
             {
                 FlushRenderStateForRenderThread();
@@ -916,7 +1275,7 @@ static bool poseResults(Phoenix::Scene &scene, float seconds)
     const float t = Phoenix::ease((seconds - 5.83f) / .82f);
     const V head = v(.118f, .895f, .54f);
     const V sight = XMVector3TransformNormal(vectorOf(scene.camera.eye - mark.p), XMMatrixTranspose(world)) -
-                    head * 1.48f;
+                    head * resultScale;
     const float yaw = atan2f(XMVectorGetX(sight), XMVectorGetZ(sight));
     const float pitch = -atan2f(XMVectorGetY(sight), std::hypot(XMVectorGetX(sight), XMVectorGetZ(sight)));
     // The native clip dips behind its origin before rebounding. Delay
@@ -925,7 +1284,7 @@ static bool poseResults(Phoenix::Scene &scene, float seconds)
     const float turn = .41f * Phoenix::ease((seconds - 1.93f) / .76f);
     const M place = tr(-head) * XMMatrixRotationX((pitch - .218f) * settle) *
                     XMMatrixRotationY(turn + (yaw - .09f - turn) * t) *
-                    tr(head) * scale(1.48f) * world;
+                    tr(head) * scale(resultScale) * world;
     for (size_t i = 0; i < std::size(playerDraws); ++i)
     {
         if (!(playerMask & (1u << i)))
@@ -954,6 +1313,16 @@ static bool poseResults(Phoenix::Scene &scene, float seconds)
         if (seconds < 1.7f && Phoenix::len(hips - mark.p) < 6.f)
             return false;
         resultEntered = true;
+    }
+    // Move the whole pose before the light, shadow, camera and particles
+    // are resolved. No frame can reveal a stationary hero at mid-screen.
+    const V local = XMVector3TransformCoord(rig.pos("Hips"),XMMatrixInverse(nullptr,place));
+    if (XMVectorGetZ(local) < -5.5f)
+    {
+        const V shift = XMVector3TransformNormal(ResultsAura::entryArc(local),place);
+        const M arc = tr(shift);
+        for (auto &joint : rig.world) joint = joint * arc;
+        hips = Animate::xyz(rig.pos("Hips"));
     }
     auto chest = Animate::xyz(rig.pos("Spine1"));
     scene.playerRoot = Phoenix::lerp(hips, chest, .73f);
@@ -997,6 +1366,1210 @@ static void resolveStroke()
     g_dirtyStates = DirtyStates(true);
 }
 
+// The direction at Triangle entry defines a local stage. All cameras,
+// contact points and shadow anchors turn with that same frame.
+static void nightCamera(Phoenix::Scene &s, const Phoenix::Fight &b)
+{
+    using namespace Phoenix;
+    // Rush and Down have separate phase clocks. Follow the absolute
+    // impact time through the slam so the camera never replays the sweep.
+    const float age = float(b.finishAge());
+    const float t = b.trial == 1 ? Fight::titanTime(age + Fight::GroundSlam) : float(b.frame);
+    auto p = [&](float x,float y,float z) { return b.trialPos(x,y,z); };
+    auto lens = [&](float x,float y,float z) { return b.nightPos(x,y,z); };
+    Vec eye, target;
+    float fov = 43;
+    if (b.trial == 1)
+    {
+        float sweep = Phoenix::ease(t/40);
+        float under = Phoenix::ease((t-38)/32);
+        float launch = Phoenix::ease((t-76)/31);
+        float high = Phoenix::ease((t-96)/36);
+        float slam = Phoenix::ease((t-103)/50);
+        float settle = Phoenix::ease((age-2)/42);
+        // Stay inside the buildings during the low sweep. Open the
+        // lens a little to keep the approaching hero in the shot.
+        eye = lerp(p(-7,8.4f,16.8f),p(-4,5.4f,16.4f),sweep);
+        fov += 9*(1-sweep);
+        target = lerp(p(0,7,2),p(0,5,-2),sweep);
+        eye = lerp(eye,p(22,4.6f,12),under);
+        target = lerp(target,p(0,9.1f,-5.2f),under);
+        eye = lerp(eye,p(28,20,7),launch);
+        eye += lens(-4,17,-4)*(Fight::TrialScale*high);
+        target = lerp(target,p(1.9f,22.8f,-8),launch);
+        target += lens(.3f,6.9f,-.5f)*(Fight::TrialScale*high);
+        fov += 10*under - 8*high;
+        // Profile both boost contacts before pulling out for the launch.
+        float knees = Phoenix::ease((t-19)/14)*(1-Phoenix::ease((t-41)/16));
+        float back = Phoenix::ease((t-56)/18)*(1-Phoenix::ease((t-79)/19));
+        eye = lerp(eye,p(1,3.3f,13),knees);
+        target = lerp(target,p(.4f,2.7f,-1),knees);
+        eye = lerp(eye,p(12,5,-8.4f),back);
+        target = lerp(target,p(0,8.25f,-6.5f),back);
+        // Follow the chest all the way to contact, then let the camera
+        // settle independently of the smaller bounce in the limbs.
+        Vec hand = b.sonic + lens(0,-.97f-.82f*settle,.68f);
+        float drive=Phoenix::ease((t-143)/41);
+        float catchUp=Phoenix::ease((age+1)/13);
+        // Let the pair descend through the frame. A camera bolted
+        // to the knuckles cancels the acceleration of the punch.
+        float lag=std::sin(Pi*drive)*2.8f+3.3f*drive*(1-catchUp);
+        // Look past the shoulder from the head end. The free arm swings
+        // through the sight line of the launch camera during the catch.
+        Vec close = hand + lens(15.9f+4.1f*drive,9.3f+lag,-10.7f+8.2f*drive);
+        target = lerp(target,hand+Y*(lag*.42f-1.3f*(1-drive)),slam);
+        eye = lerp(eye,close,slam);
+        target = lerp(target,p(0,5.6f,-7.4f),settle);
+        eye = lerp(eye,p(14,8.6f,6.4f),settle);
+        fov += 6*slam-3*settle;
+    }
+    else if (b.phase == Phase::Rush)
+    {
+        float swallow = Phoenix::ease(t/(Fight::BellyEntry + 20));
+        float pan = Phoenix::ease((t-Fight::BellyEntry-12)/(Fight::InsideTicks-24));
+        eye = lerp(p(12,6,22),p(6.5f,5.4f,21),swallow);
+        eye += p(-12,-1.7f,-4.8f)*pan;
+        target = lerp(p(0,6,5),p(0,5.8f,.8f),swallow);
+        target += p(0,.36f,-1.5f)*pan;
+        float swell = Phoenix::ease((age+21)/21);
+        fov += 6*swell + 8*Phoenix::ease((t-7)/7)*(1-Phoenix::ease((t-Fight::BellyEntry)/10));
+        eye += p(-2,-1,4)*swell;
+    }
+    else
+    {
+        // Follow from behind the quills. Stay on the same side of the
+        // half-loop and let the returning hero overtake the descending lens.
+        float dt = age-Fight::Touchdown;
+        float ascent = Phoenix::ease((age-1)/15);
+        float tip = Phoenix::ease((age-Fight::Crest+11)/25);
+        float land = Phoenix::ease((dt+17)/17);
+        float rise = Phoenix::ease((dt-26)/69);
+        float brace = Phoenix::ease((dt-2)/20);
+        // Let the bank travel across the frame. A rigid chase offset
+        // cancels the visible curvature of even a wide return arc.
+        float bank = Phoenix::ease((age-12)/10)*(1-Phoenix::ease((age-43)/15));
+        Vec offset = lerp(lens(-4,-8,13),lens(-3.2f,8,10),tip);
+        // Show the crest in profile. The pilot crosses the view just as
+        // the camera turns from the rising back view into the dive.
+        offset += lens(-16.f,1,-6.3f)*bank;
+        Vec chase = b.sonic + offset;
+        Vec drift = b.axis*((dot(b.sonic,b.axis)-b.braceRadius*.5f)*.60f*bank);
+        Vec low = lens(-2.45f,1.42f+b.braceSurface,b.braceRadius+2.67f);
+        eye = lerp(p(-7.5f,2.7f,20.2f),chase,ascent);
+        eye = lerp(eye,b.sonic+low-b.nightExit(Fight::Touchdown),land);
+        if (dt >= 0) eye = low;
+        eye += lens(.26f,.09f,-.2f)*brace + lens(4.5f,7.8f,3.9f)*rise;
+        if (dt>=0) eye.y += 1.8f*std::sin(Pi*rise);
+        target = lerp(p(0,6.16f,-.7f),b.sonic+lens(0,.25f+.12f*land,-.12f)-drift,Phoenix::ease(age/2));
+        fov = 49 + 8*Phoenix::ease(age/4) - 12*ascent + 6*tip + land*2 - brace*4 + rise*6;
+    }
+    float shock = age >= 0 ? 1-Phoenix::ease(age/16) : .39f*(1-Phoenix::ease((b.tick-b.staggerTick)/8.f));
+    eye += lens(.34f*std::sin(2.17f*t),.62f*std::cos(2.73f*t),0)*shock;
+    if (b.trial == 2 && age >= Fight::Touchdown)
+    {
+        // An angular kick has to move the aim point, too. Orbiting the
+        // player alone kept the impact perfectly fixed at screen center.
+        float d = age-Fight::Touchdown;
+        float decay = (1-Phoenix::ease(d/21))*std::exp(-.095f*d);
+        Vec kick = lens(.14f*std::sin(1.72f*d),-.235f*std::cos(1.43f*d),.04f*std::sin(2.27f*d))*decay;
+        target += kick;
+        eye = eye - kick*.56f;
+        fov += 3.f*std::cos(.6f*d)*decay;
+    }
+    if (float u = b.trialRise(); u > 0)
+    {
+        // End on the same over-the-shoulder axis and lens as gameplay.
+        // Clear the hero's path before he flies back to the attack lane.
+        float pan = Phoenix::ease(u);
+        Vec away = unit(b.sonic - b.bird,b.axis);
+        Vec chase = b.sonic + away*10.2f + Y*3.5f + b.side*1.45f;
+        Vec focus = lerp(b.sonic,b.bird,.48f)+Y*1.15f;
+        eye = lerp(eye,chase,Phoenix::ease(std::min(1.f,u*1.33f)));
+        target = lerp(target,focus,pan);
+        fov = std::lerp(fov,62.f,pan);
+    }
+    if (b.trial==1 && s.floor)
+    {
+        // The last parry can leave Titan near any wall. Keep the dolly
+        // on the arena side of the first facade, including the near plane.
+        Vec ray=eye-target;
+        float reach=std::max(.1f,len(ray));
+        float fraction=s.floor->objects.contact(target,eye);
+        if (fraction<=1.f)
+            eye=target+ray*std::max(.04f,fraction-1.4f/reach);
+    }
+    s.camera.tracking = false;
+    s.camera.aim(eye,target,fov);
+}
+
+static void nightEffects(Phoenix::Scene &s, const Phoenix::Fight &b)
+{
+    using namespace Phoenix;
+    int age = b.finishAge();
+    if (b.trial == 2 && age >= Fight::Touchdown && age < Fight::Touchdown + 23)
+    {
+        float u = (age-Fight::Touchdown)/23.f;
+        float radius = .52f + 7.3f*u*(2-u);
+        Vec contact = flat(b.sonic)+Y*.09f;
+        s.quad(s.batch("eff_com_ray_ring05",Mode::Glow, gold.alpha(.71f*(1-u))),contact,
+               {radius,0,0},{0,0,radius});
+        s.glow(contact,2.4f,white.alpha(.68f*(1-Phoenix::ease(u*3))));
+    }
+    if (b.trial == 2 && age >= -6 && age < 33)
+    {
+        float t = Phoenix::sat((age+6)/39.f);
+        float a = Phoenix::ease((age+6)/6.f)*(1-Phoenix::ease(t));
+        Vec core = b.trialPos(0,5.5f,0);
+        s.glow(core, 22+17*t, gold.alpha(.85f*a));
+        s.glow(core, 29+22*t, white.alpha(.87f*a), "eff_common_cross_ray00",.23f*t);
+        for (int i=0; i<32; ++i)
+        {
+            float angle = i*2.4f;
+            Vec dir = unit(radial(angle) + Y*(.11f+1.6f*std::sin(i*7.f)));
+            float span = 10+float((i*13)%21);
+            auto ray = [&](float q) {return core + dir * (span*(1+q)*q) + Y*(q*6);};
+            s.streak(ray(std::max(0.f,t-.21f)),ray(t),.19f*(1-t),gold.alpha(.93f*a));
+            s.glow(ray(t),.54f*(1-t),white.alpha(a));
+        }
+    }
+
+    if (b.phase == Phase::Rush)
+    {
+        // A short tail across the distance actually travelled, persisting
+        // for a few frames after the body disappears inside Big Mother.
+        if (b.trial == 2 && b.frame > Fight::BellyEntry-Fight::Dash && b.frame < Fight::BellyEntry+7)
+        {
+            float a = 1-Phoenix::ease((b.frame-Fight::BellyEntry)/7.f);
+            Vec start = b.breakPos(Fight::BellyEntry-Fight::Dash);
+            Vec head = b.breakPos(std::min(b.frame,Fight::BellyEntry));
+            Vec tail = lerp(start,head,1-a);
+            s.streak(tail,head,1.32f,gold.alpha(.89f*a));
+            s.streak(tail,head,.49f,white.alpha(.97f*a));
+            s.glow(head,2.1f,gold.alpha(.59f*a));
+        }
+        if (b.trial == 1)
+        {
+            float a = b.frame < 9 ? 0.f : 1.f;
+            for (int i=0; i<4 && a>0; ++i)
+            {
+                Vec from=b.throwPos(b.frame-i-1), to=i ? b.throwPos(b.frame-i) : s.playerRoot;
+                float energy = sat((len(to-from)-.87f)*.88f);
+                float clear = b.frame >= Fight::TitanBlows.back()-6 && i == 0 ? .19f : .67f;
+                s.streak(from,to,.57f*(1-.2f*i),gold.alpha(clear*energy));
+                a = energy;
+            }
+        }
+    }
+
+    if (b.phase == Phase::Down && b.trial == 2 && age < Fight::Touchdown)
+    {
+        // One uninterrupted trail. No second flash or thrust at the crest.
+        float a = 1-.33f*Phoenix::ease((age-18)/10.f)*(1-Phoenix::ease((age-36)/10.f));
+        for (int i=0; i<std::min(8,age); ++i)
+        {
+            Vec from=b.nightExit(age-i-1), to=b.nightExit(age-i);
+            s.streak(from,to,1.06f*(1-.12f*i),gold.alpha(a*.76f));
+            s.streak(from,to,.46f*(1-.12f*i),white.alpha(a*.84f));
+        }
+    }
+}
+
+// Resolve the support of the same skinned positions that go to the
+// renderer and the shadow atlas. Each boot can sit at a different height.
+static float seatNightBoss(Phoenix::Scene &s, const Phoenix::Fight &b, Rig &rig, size_t first,
+                           float airborne = 0.f)
+{
+    using namespace Phoenix;
+    const bool titan = b.trial == 1;
+    const bool down = b.phase == Phase::Down || b.phase == Phase::Results;
+    const bool thrown = titan && b.phase == Phase::Rush && b.frame > Fight::TitanBlows[0];
+    const bool leap = titan && b.phase==Phase::Orbit && b.nightMove()==Fight::NightMove::Wave &&
+                      b.waveStyle()==2 && rig.clips.contains("jumpWave");
+    const bool jump = b.phase==Phase::Orbit && b.nightMove()==Fight::NightMove::BodySlam;
+    const float age = b.phase==Phase::Results ? 300.f : float(b.finishAge());
+    const bool toppled = (down && b.trialRise() < .72f) || (!titan && b.inside() && age > -6);
+    const auto &floor = *s.floor;
+    const float target = down && !titan ? Phoenix::ease(age/12) : 1.f;
+    const float planted = thrown ? 1-Phoenix::ease((b.frame-Fight::TitanBlows[0])/2.5f) : 1-airborne;
+    const float supported = thrown ? 0.f : toppled ? target : planted;
+    std::array<int,256> limb{};
+    for (int i=0;i<2;++i)
+    {
+        S suffix = i ? "_R" : "_L";
+        int foot = rig.id.at("Foot"+suffix), calf = rig.id.at("Calf"+suffix);
+        for (int n=0; n<rig.N; ++n)
+            if (rig.child(n,foot)) limb[n] = i+1;
+            else if (rig.child(n,calf)) limb[n] = i+3;
+    }
+    // In the KO clips the back spikes sit below the authored floor.
+    // They should compress at the floor, never prop up the torso.
+    const int pelvis=rig.id.at("Hips");
+    float pelvisGap=1.e5f;
+    float low = 1.e5f, sole[2] = {1.e5f,1.e5f};
+    for (size_t i = first; i < s.count; ++i)
+    {
+        const auto &q = s.commands[i];
+        for (size_t j=0; j<q.vertices.size(); ++j)
+        {
+            Vec v = q.vertices[j].p;
+            if (v.y > 11*Fight::TrialScale && !toppled && !jump) continue;
+            const auto &skin = q.source->vertices[j];
+            int joint=skin.joints[std::max_element(skin.weights,skin.weights+4)-skin.weights];
+            const int bone=limb[joint];
+            if (toppled && joint==pelvis && v.y<pelvisGap+1)
+                pelvisGap=std::min(pelvisGap,v.y-floor.height(v));
+            if (v.y > 1.f + low && (bone < 1 || bone > 2 || v.y > 1.f + sole[bone-1])) continue;
+            float gap = v.y - floor.height(v);
+            low = std::min(low,gap);
+            if (bone == 1 || bone == 2) sole[bone-1] = std::min(sole[bone-1],gap);
+        }
+    }
+    constexpr float margin = .002f;
+    float root = 0, left = 0, right = 0;
+    if (toppled)
+    {
+        const float settle=Phoenix::ease((age-(titan ? 0.f : 37.f))/(titan ? 9.f : 34.f)) *
+                           (1-Phoenix::ease(b.trialRise()/.43f));
+        float rest=pelvisGap < 100 ? std::min(pelvisGap+(titan ? .46f : .69f),low+2.25f) : low;
+        // As soon as Titan braces, the heels support the lift. The
+        // rotating shoulder spikes and the planted palm can cross the
+        // floor plane and must never become the root of the character.
+        float stand= titan ? Phoenix::ease(b.trialRise()/.15f)
+                           : Phoenix::ease((b.trialRise()-.39f)/.33f);
+        float plantedLow=std::min(sole[0],sole[1]);
+        if (plantedLow>99) plantedLow=low;
+        root=(margin-std::lerp(std::lerp(low,rest,settle),plantedLow,stand))*supported;
+        // Let both heels settle after the body rocks back. Keep the
+        // natural upturned toes and release the constraint for get-up.
+        if (sole[0]<100 && sole[1]<100)
+        {
+            left=std::clamp(margin-sole[0]-root,-1.5f,0.f)*settle;
+            right=std::clamp(margin-sole[1]-root,-1.5f,0.f)*settle;
+            left+=(plantedLow-sole[0])*stand;
+            right+=(plantedLow-sole[1])*stand;
+        }
+    }
+    else if (sole[0]<100 && sole[1]<100)
+    {
+        float base = std::min(sole[0],sole[1]);
+        // The feet in the idle and winding-up clips have different
+        // authored heights. Seat both soles independently, then blend the
+        // correction through the calves. A real launch bypasses both.
+        float hop = !titan && b.phase == Phase::Arrival && b.frame > Fight::TrialRoar + 32 ?
+                    Phoenix::ease((base-.17f)/.47f) : 0;
+        float weight = planted * (1-hop);
+        root = (margin-base)*weight;
+        // Preserve the lifted foot during authored steps. Pulling both
+        // boots down throughout a stride makes the sole skate along stone.
+        float stride = titan && b.phase==Phase::Orbit ? Phoenix::ease(b.frame/18.f)*
+            (1-Phoenix::ease((b.frame-b.moveLength()+18.f)/18.f)) : 0.f;
+        const auto foot = [&](int k) { return -(sole[k]-base)*weight*(1-stride); };
+        left = foot(0);
+        right = foot(1);
+    }
+    if (b.phase == Phase::Arrival && b.frame < Phoenix::Fight::DropTime)
+    {
+        root = b.dropHeight() + margin - low;
+        left = right = 0;
+    }
+    if (jump && b.frame>=32 && b.frame<=Fight::BodyHit+14)
+    {
+        // Drive the lowest part of the moving body along the launch arc.
+        // At the slam the legs compress before returning to the foot solve.
+        float airborne=Phoenix::ease((b.frame-32.f)/8)*(1-Phoenix::ease((b.frame-Fight::BodyHit)/14.f));
+        root=std::lerp(root,margin-low,airborne)+b.bodyLift();
+        left*=1-airborne;
+        right*=1-airborne;
+    }
+    if (b.phase == Phase::Rush && b.launchLift>0 && b.frame<12)
+    {
+        float blend=Phoenix::ease(b.frame/12.f);
+        root=std::lerp(margin-low+b.launchLift,root,blend);
+        left*=blend;
+        right*=blend;
+    }
+    if (leap && b.frame>=54 && b.frame<Fight::WaveHit)
+    {
+        float u=(b.frame-54.f)/(Fight::WaveHit-54);
+        root+=84*u*(1-u);
+        float free=Phoenix::ease(u*7)*(1-Phoenix::ease((u-.86f)*7.15f));
+        left*=1-free;
+        right*=1-free;
+    }
+    const float shifts[] = {0,left,right,left*.45f,right*.45f};
+    for (size_t i=first; i<s.count; ++i)
+    {
+        auto &q = s.commands[i];
+        for (size_t j=0; j<q.vertices.size(); ++j)
+        {
+            auto &p = q.vertices[j].p;
+            p.y += root;
+            if (left || right)
+            {
+                auto &skin = q.source->vertices[j];
+                float delta = 0;
+                int sum = 0;
+                for (int k=0; k<4; ++k) if (int w=skin.weights[k])
+                {
+                    sum += w;
+                    delta += w * shifts[limb[skin.joints[k]]];
+                }
+                if (sum) p.y += delta / sum;
+            }
+            if (p.y < .12f) p.y = std::max(p.y, floor.height(p)+margin);
+        }
+    }
+    return root;
+}
+
+// Correct the pose against the final, ground-fitted skin, after the
+// authored flight path and before projecting shadows, the jet and effects.
+// Touch only the frame-local copy. A paused frame must solve identically.
+static void touchTitan(Phoenix::Scene &s, Phoenix::Fight &b, size_t first, Animate &anim)
+{
+    using namespace Phoenix;
+    using P = Phoenix::Phase;
+    if (!b.finisher() || b.phase == P::Results) return;
+    const int frame = Fight::GroundSlam + b.finishAge();
+    const bool leg = frame == Fight::TitanBlows[0];
+    const bool back = frame == Fight::TitanBlows[1];
+    const bool drive = frame >= Fight::TitanBlows[2] && frame <= Fight::GroundSlam+2;
+    if (!leg && !back && !drive) return;
+
+    auto point = [&](const char *name) {
+        XMFLOAT3 p;
+        XMStoreFloat3(&p,anim.sonic.pos(name));
+        return Vec{p.x,p.y,p.z};
+    };
+    Vec dir = leg ? -b.axis : back ? Y : -Y;
+    Vec tip = leg ? b.sonic + Y*.23f : point(back ? "Nose" : "Middle1_R");
+    tip += dir*(leg ? .41f : back ? .15f : .11f);
+    // Intersect a short segment through the contact point on both sides.
+    // The nearest outward face is the contact, even on a folded limb.
+    float hit = 2.f;
+    Vec contact = tip;
+    for (size_t i = first; i < s.count; ++i)
+    {
+        auto &q = s.commands[i];
+        const auto &ix = q.source->indices;
+        for (size_t j = 0; j+2 < ix.size(); j+=3)
+        {
+            Vec a = q.vertices[ix[j]].p;
+            Vec edge = q.vertices[ix[j+1]].p-a;
+            Vec other = q.vertices[ix[j+2]].p-a;
+            Vec h = cross(dir,other);
+            float det = dot(edge,h);
+            if (std::abs(det) < 1.e-7f) continue;
+            Vec delta = tip-a;
+            float u = dot(delta,h)/det;
+            if (u < 0 || u > 1) continue;
+            Vec k = cross(delta,edge);
+            float v = dot(dir,k)/det;
+            if (v < 0 || v+u > 1) continue;
+            float depth = dot(other,k)/det;
+            if (depth >= -1.25f && depth < hit) hit = depth;
+        }
+    }
+    if (hit > 1.25f) return;
+    contact = tip + dir*hit;
+    Vec shift = dir*hit;
+    if (drive && b.finishAge()>0) shift=shift*(1-Phoenix::ease(b.finishAge()/3.f));
+    anim.translatePlayer(shift);
+    b.sonic += shift;
+    s.playerRoot = b.sonic;
+    for (auto &fx : b.effects)
+        if (fx.type == Effect::Hit && (fx.tick == b.tick ||
+            (drive && b.tick-fx.tick == frame-Fight::TitanBlows.back())))
+            fx.p = contact;
+    if (drive)
+    {
+        nightCamera(s,b);
+        float hold = 1-Phoenix::ease((b.finishAge()-1.f)/5);
+        float pulse = .77f+.15f*std::cos(1.3f*frame);
+        s.glow(contact,1.26f,white.alpha(.67f*hold*pulse),"eff_common_cross_ray00",frame*.21f);
+        s.glow(contact,1.07f,gold.alpha(.71f*hold));
+    }
+}
+
+// Use the club's wrist track in the same pose as the two arms. Re-aim
+// only the end of each swing, leaving the windup and recoil authored.
+static void trialClub(Phoenix::Scene &s, const Phoenix::Fight &b, Rig &rig, Phoenix::Frame body)
+{
+    using namespace Phoenix;
+    using Move = Fight::NightMove;
+    const bool broken=b.finalRound() && b.finishTime>0;
+    if (!broken) s.brokenAt=-1;
+    if (broken && (b.phase==Phase::Results || b.frame>=38)) return;
+    const bool attack=b.phase==Phase::Orbit || b.vulnerable();
+    const float since=float(b.tick-b.tiredStart);
+    auto &bone = s.palette[rig.id.at("Club")];
+    auto point = [&](Vec p) { return body(bone.transform(p)); };
+    // The weapon track also has a translation for the old summon.
+    // Take rotation from it and keep a fixed pivot inside the palm.
+    Vec grip=body(Animate::xyz(XMVector3TransformCoord(v(.78f,-.03f,.09f),
+                                    rig.world[rig.id.at("Hand_R")])));
+    Vec y = unit(point(Y)-point({}),Y);
+    Vec x = unit(point({1,0,0})-point({}));
+    float t = b.motionFrame(b.vulnerable() ? b.trialContact()+since : float(b.frame));
+    float weight = 0;
+    Vec to = b.strikePoint();
+    if (attack && b.nightMove()==Move::Triple)
+    {
+        for (auto hit : Fight::ClubHits)
+        {
+            float dt=t-hit;
+            weight += Phoenix::ease((dt+5)/5)*(1-Phoenix::ease((dt-2)/10));
+            if (dt>=-5 && dt<12)
+            {
+                // Catch the near side of the club against the guard. Turn
+                // the head away from the chase lens as the parry rebounds.
+                Vec away=unit(Y*.42f-cross(Y,b.look));
+                float deflect=b.parried ? Phoenix::ease(dt/6)*(1-Phoenix::ease((dt-6)/6)) : 0;
+                to += away*(4.55f+4.f*deflect);
+            }
+        }
+    }
+    else if (attack && b.nightMove()==Move::Wave)
+    {
+        const float d=t-Fight::WaveHit;
+        weight=Phoenix::ease((d+3)/3)*(1-Phoenix::ease((d-11)/14));
+        to=b.court+b.look*36.f+Y*3.85f;
+        if (b.waveStyle()==0) to=b.court+unit(b.look+cross(Y,b.look)*.53f)*36.f+Y*3.85f;
+        if (b.waveStyle()==2) weight=0;
+        // Clear the player's line of sight as the club is wound up.
+        if (d<-25)
+        {
+            weight=.54f*Phoenix::ease((b.frame-3.f)/16)*(1-Phoenix::ease((b.frame-48.f)/18));
+            to=grip+Y*19.f-cross(Y,b.look)*13.f;
+        }
+    }
+    if (weight>0)
+    {
+        auto turn=aim(vectorOf(y),vectorOf(unit(to-grip,y)),weight);
+        y=Animate::xyz(XMVector3TransformNormal(vectorOf(y),turn));
+        x=Animate::xyz(XMVector3TransformNormal(vectorOf(x),turn));
+    }
+    // Roll the club out beside the resting hand. At all other low
+    // angles lift the head just enough to keep it out of the paving.
+    const float rest=(b.phase==Phase::Down || b.phase==Phase::Results) ?
+        (b.phase==Phase::Results ? 1.f : Phoenix::ease((b.frame+2.f)/10))*(1-Phoenix::ease(b.trialRise()/.63f)) : 0.f;
+    if (rest>0)
+    {
+        Vec out=unit(flat(grip),-cross(Y,b.look));
+        Vec resting=unit(out*.82f-b.look*.62f+Y*((3.94f-grip.y)/16.f));
+        y=unit(lerp(y,resting,rest),resting);
+    }
+    // The haft also projects behind the fist. On low upward strikes,
+    // let the grip slide towards the butt to keep it above the floor.
+    grip.y=std::max(1.17f,grip.y);
+    const float minTilt=std::clamp((4.05f-grip.y)/(grip.y<4.05f ? 5.7f : 19.48f),-1.f,.92f);
+    if (y.y<minTilt)
+        y=unit(flat(y),-cross(Y,b.look))*std::sqrt(1-minTilt*minTilt)+Y*minTilt;
+    Vec z=unit(cross(x,y),b.look);
+    x=unit(cross(y,z));
+    constexpr float size=4.1f;
+    float haft=std::min(1.25f*size,(grip.y-1.06f)/std::max(.01f,y.y));
+    Phoenix::Frame club{x*size,y*size,z*size,grip-y*haft};
+    if (broken)
+    {
+        // Release the grip once. Fragment the actual weapon in its last
+        // world transform so no debris follows the hand or reaches Results.
+        if (s.brokenAt!=b.finishTime)
+        {
+            s.brokenAt=b.finishTime;
+            s.brokenClub=club;
+        }
+        const float t=float(b.frame);
+        const float shrink=1-Phoenix::ease((t-16.f)/22.f);
+        for (const auto &part:s.data.meshes.at("ap/weapon"))
+        {
+            auto &q=s.batch(part.texture,Mode::Solid,{});
+            q.terrain=true;
+            for (size_t i=0;i+2<part.indices.size();i+=3)
+            {
+                Vec center{};
+                for (int j=0;j<3;++j) center+=part.vertices[part.indices[i+j]].position*(1.f/3);
+                Vec pivot{(std::floor(center.x*2)+.5f)*.5f,(std::floor(center.y*2)+.5f)*.5f,
+                           (std::floor(center.z*2)+.5f)*.5f};
+                float a=dot(pivot,{7.31f,4.93f,11.1f});
+                Vec drift=Vec{std::sin(a),0,std::cos(a)}*(t*.19f);
+                Vec pos=s.brokenClub(pivot)+drift;
+                pos.y=std::max(.74f*shrink,pos.y+t*(.22f+.17f*std::sin(3*a)-.023f*t));
+                float spin=t*(.083f+.13f*std::sin(a));
+                auto roll=[&](Vec p){ return Vec{p.x*std::cos(spin)-p.y*std::sin(spin),
+                    p.y*std::cos(spin)+p.x*std::sin(spin),p.z}; };
+                auto &c=s.brokenClub;
+                if (q.vertices.size()>65532) break;
+                for (int j=0;j<3;++j)
+                {
+                    const auto &src=part.vertices[part.indices[i+j]];
+                    Vec pt=pos+roll(c(src.position)-c(pivot))*shrink;
+                    pt.y=std::max(.01f,pt.y);
+                    q.indices.push_back(uint16_t(q.vertices.size()));
+                    q.vertices.push_back({pt,src.u,src.v,unit(roll(c(src.normal)-c.p))});
+                }
+            }
+        }
+        return;
+    }
+    s.model("ap/weapon",club,false,{},true);
+    if (rest>0) s.shadow(club(Y*4.1f),4.f*rest);
+}
+
+static void reachClub(Rig &rig, const Phoenix::Fight &b, Phoenix::Frame body)
+{
+    using namespace Phoenix;
+    if (b.nightMove()!=Fight::NightMove::Triple || !(b.phase==Phase::Orbit || b.vulnerable())) return;
+    const float t=b.motionFrame(b.vulnerable() ? float(b.trialContact()+b.tick-b.tiredStart) : float(b.frame));
+    float w=0;
+    for (int hit : Fight::ClubHits)
+        w+=Phoenix::ease((t-hit+15)/14)*(1-Phoenix::ease((t-hit-1)/12));
+    if (w<=0) return;
+    int upper=rig.id.at("UpperArm_R"), elbow=rig.id.at("ForeArm_R"), hand=rig.id.at("Hand_R");
+    Vec grip=body(Animate::xyz(XMVector3TransformCoord(v(.78f,-.03f,.09f),rig.world[hand])));
+    Vec delta=b.strikePoint()+unit(Y*.42f-cross(Y,b.look))*4.55f-grip;
+    float reach=len(delta);
+    Vec push=unit(delta,b.look)*((reach-15.f)*w);
+    push.y=std::max(1.9f-grip.y,push.y);
+    V offset=vectorOf({dot(push,body.x),dot(push,body.y),dot(push,body.z)})/dot(body.y,body.y);
+    offset=XMVectorSetW(offset,0);
+    for (int j=0;j<rig.N;++j)
+    {
+        if (rig.child(j,hand)) rig.world[j].r[3]+=offset;
+        else if (j==elbow) rig.world[j].r[3]+=offset*.54f;
+        else if (j==upper) rig.world[j].r[3]+=offset*.12f;
+    }
+}
+
+// The left arm crosses in front of the chest on roll key 34.5.
+// Let the forearm carry the fist through the locked bearing. The club
+// stays in the opposite hand throughout the roll and cannot score a hit.
+static void sweepTitan(Rig &rig,const Phoenix::Fight &b,Phoenix::Frame body)
+{
+    using namespace Phoenix;
+    if (b.nightMove()!=Fight::NightMove::Spin || !(b.phase==Phase::Orbit || b.vulnerable())) return;
+    float d=b.vulnerable() ? float(b.tick-b.tiredStart) : float(b.frame-b.trialContact());
+    float w=Phoenix::ease((d+13)/11)*(1-Phoenix::ease((d-1)/10));
+    if (w<=0) return;
+    Vec arc=b.strikePoint()-b.court;
+    float a=std::clamp(-d*.135f,-1.29f,1.38f);
+    Vec radial=flat(arc)*std::cos(a)+cross(Y,arc)*std::sin(a);
+    Vec direction=unit(radial,b.look);
+    Vec tangent=cross(Y,direction);
+    Vec target=b.court+radial+Y*(arc.y-.23f*d)+tangent*3.12f-direction*1.35f;
+    const float scale=dot(body.y,body.y);
+    auto local=[&](Vec p) { return vectorOf({dot(p,body.x),dot(p,body.y),dot(p,body.z)})/scale; };
+    const V center=v(.64f,0,.20f);
+    auto fist=[&]() { return XMVector3TransformCoord(center,rig.world[rig.id.at("Hand_L")]); };
+    V at=local(target-body.p);
+    V axis=at-rig.pos("UpperArm_L");
+    rig.bend("UpperArm_L","ForeArm_L",rig.pos("UpperArm_L")+axis+v(.36f,-.24f,0),w);
+    rig.bend("ForeArm_L","Hand_L",at,w);
+    rig.bend("Hand_L","FingerC1_L",at,w);
+    V delta=XMVectorSetW(at-fist(),0)*w;
+    int upper=rig.id.at("UpperArm_L"), elbow=rig.id.at("ForeArm_L"), hand=rig.id.at("Hand_L");
+    for (int j=0;j<rig.N;++j)
+    {
+        if (rig.child(j,hand)) rig.world[j].r[3]+=delta;
+        else if (j==elbow) rig.world[j].r[3]+=delta*.54f;
+        else if (j==upper) rig.world[j].r[3]+=delta*.12f;
+    }
+}
+
+// The first two stretchy joints stay at the shoulder. Distribute the
+// remaining reach across the arm and move all the fingers with the wrist.
+static void reachMother(Rig &rig, const Phoenix::Fight &b, Phoenix::Frame body, float t)
+{
+    using namespace Phoenix;
+    using Move=Fight::NightMove;
+    if (b.phase!=Phase::Orbit && !b.vulnerable()) return;
+    const bool roll=b.nightMove()==Move::Sweep;
+    if (!roll && b.nightMove()!=Move::Stretch) return;
+    float d=t-(roll ? Fight::SweepHit : Fight::StretchHit);
+    float w=Phoenix::ease((d+14)/11)*(1-Phoenix::ease((d-2)/12));
+    if (w<=0) return;
+    auto stretch=[&](const S &suffix) {
+        int hand=rig.id.at("Hand"+suffix);
+        Vec wrist=body(Animate::xyz(rig.pos("Hand"+suffix)));
+        Vec point=b.strikePoint();
+        Vec target;
+        if (roll)
+        {
+            // The left arm is coming across the camera on the active
+            // key. Carry the opposite hand with the same arm span.
+            float a = std::clamp(.135f*d,-1.6f,1.6f);
+            Vec face = flat(point)-cross(Y,b.look)*2.65f;
+            target = (face*std::cos(a)+cross(Y,face)*std::sin(a))*(suffix=="_L" ? 1.f : -1.f)+Y*point.y;
+        }
+        else
+        {
+            // The active palm is already descending at contact. Recoil
+            // starts below the guard, with no pose parked on the ground.
+            float rise=std::clamp(-d*1.78f,-5.4f,14.f);
+            target=point+Y*(2.28f+rise)-b.look*(5.16f+.047f*d*d);
+            target.y=std::max(target.y,1.56f);
+        }
+        Vec delta=(target-wrist)*(w/dot(body.y,body.y));
+        V shift=vectorOf({dot(delta,body.x),dot(delta,body.y),dot(delta,body.z)});
+        V shoulder=rig.pos("Arm"+suffix);
+        V end=rig.pos("Hand"+suffix)+shift;
+        for (int i=1;i<=4;++i)
+        {
+            float u=.2f*i;
+            V &joint=rig.world[rig.id.at("Arm"+std::to_string(i)+suffix)].r[3];
+            joint += shift*Phoenix::ease(u);
+            if (!roll)
+            {
+                float bend=.82f-.39f*Phoenix::ease((d+10)/10);
+                V bow=v(.24f,bend,0)*(4*u*(1-u));
+                joint=mix(joint,mix(shoulder,end,u)+bow,w);
+            }
+        }
+        for (int i=0;i<rig.N;++i)
+            if (rig.child(i,hand)) rig.world[i].r[3] += shift;
+    };
+    stretch(!roll && b.leftPunch() ? "_L" : "_R");
+    if (roll) stretch("_L");
+}
+
+static void splash(Phoenix::Scene &s, Phoenix::Vec at, int age, float size)
+{
+    using namespace Phoenix;
+    if (age<0 || age>=34) return;
+    float t=age/34.f;
+    float fade=1-Phoenix::ease(t);
+    float r=size*(1.2f+8*t);
+    auto &foam=s.batch("eff_com_ray_ring05",Mode::Glow,{.54f,.83f,1,.8f*fade});
+    for (int i=0;i<2;++i)
+    {
+        float d=r*(1.35f-.5f*i);
+        s.quad(foam,at+Y*.12f,{d,0,0},{0,0,d});
+    }
+    auto &mist=s.batch("eff_boss_chn_smoke1",Mode::Alpha,{.74f,.93f,1,.80f*fade});
+    for (int j=0;j<13;++j)
+    {
+        Vec dir=radial(j*2.39996f);
+        float h=size*(.42f+(.45f+.14f*(j%4))*std::sin(Pi*std::sqrt(t)));
+        s.quad(mist,at+dir*(r*.39f)+Y*(.65f*h),s.camera.right*h*1.27f,Y*(1.56f*h));
+    }
+    auto &spray=s.batch("eff_spsonic_tail",Mode::Alpha,{.68f,.89f,1.f,.94f*fade});
+    for (int j=0;j<72;++j)
+    {
+        Vec dir=radial(j*2.39996f);
+        float vx=3.8f+j%7, vy=7.1f+1.9f*((j*5)%9);
+        float y=t*(vy-25*t);
+        if (y<0) continue;
+        Vec point=at+(dir*(.66f+.13f*(j%4)+vx*t)+Y*y)*size;
+        Vec along=unit(dir*vx+Y*(vy-50*t),Y);
+        s.quad(spray,point,along*(size*(.107f+.54f*std::exp(-t*10))),
+               unit(cross(along,s.camera.forward),Y)*(.046f*size));
+    }
+}
+
+// Reuse the night map's intact meshes and their companion fracture
+// sections. Each has a shared pivot. Only the first shock hits these props.
+static void nightScenery(Phoenix::Scene &s, const Phoenix::Fight &b)
+{
+    using namespace Phoenix;
+    if (b.trial!=2) return;
+    if (!s.data.meshes.contains("ho/berg/0")) return;
+    // Place shelves in open channels sampled from the actual coastline.
+    // Broken groups cluster around outcrops, leaving long gaps of open sea.
+    struct Island { float x,z,scale; int shape, teeth; };
+    constexpr Island islands[]={{-43,3,1.04f,0,2},{-49,10,.49f,1,1},
+        {-34,-18,.81f,2,2},{-26,-38,1.47f,3,3},{-4,-52,.72f,1,1},
+        {6,-57,1.25f,0,2},{32,-22,.87f,3,3},{38,-17,.46f,2,1},
+        {56,-12,1.28f,1,3},{44,23,.69f,3,2},{23,32,.62f,0,1},
+        {8,44,1.12f,2,3},{-26,48,1.08f,3,3},{-33,54,.45f,1,1},
+        // Offshore ice remains after the inner shelves break. Irregular
+        // groups follow the open water beyond the coastal rock outcrops.
+        {0,95,1.75f,3,3},{19,73,.92f,2,1},{24,91,1.32f,0,2},
+        {58,101,2.28f,1,3},{47,82,.87f,2,1},{53,53,1.66f,0,3},
+        {65,38,.72f,3,1},{73,19,1.11f,1,2},{91,-24,1.38f,2,3},
+        {65,-37,1.47f,0,2},{82,-47,2.16f,3,3},{101,-58,.96f,1,1},
+        {53,-53,1.12f,1,1},{82,-82,1.81f,2,3},{37,-65,1.24f,3,2},
+        {19,-73,.54f,0,1},{-67,-67,.67f,3,1},{-65,-38,1.06f,2,2},
+        {-76,0,.85f,1,1},{-73,19,1.34f,3,2},{-101,58,1.86f,0,3},
+        {-67,67,1.13f,2,2},{-82,82,2.32f,3,3},{-38,65,.73f,1,1},
+        {-47,82,1.26f,2,2},{-30,113,2.08f,0,3}};
+    int i=0;
+    for (auto &island : islands)
+    {
+        Vec center{island.x,Fight::Sea,island.z};
+        float phi=std::atan2(island.x,island.z);
+        Vec dir=unit(flat(center)), side=cross(Y,dir);
+        float scale=island.scale;
+        int delay=Fight::WaveTicks+int((len(flat(center))-Fight::DomeRange)*.6f);
+        const bool offshore=len(flat(center))>65.f;
+        int age=offshore || b.breakAt<0 ? -1 : b.tick-b.breakAt-delay;
+        int k=i++;
+        if (age>=56) continue;
+        if (offshore && dot(center-s.camera.eye,s.camera.forward)<-12.f*scale) continue;
+
+        float t=std::max(0,age)/60.f;
+        if (age>=0)
+        {
+            splash(s,center+dir*4,age-17,1.02f);
+            // Smaller fragments of the stage's breakable iceberg are
+            // flung out of the seams between the three main segments.
+            for (int j=0;j<3 && age<35;++j)
+            {
+                float spin=phi+2.094f*j+k*1.4f;
+                Vec axis=radial(spin);
+                float u=age/35.f;
+                float size=.32f*scale*(1-Phoenix::ease((u-.64f)/.36f));
+                if (size<.015f) continue;
+                Vec p=center+axis*(1+7*u)+dir*(6*u)+Y*(1+u*(19+2*j-24*u));
+                auto frag=Phoenix::Frame::face(p,axis,size,spin+u*5);
+                frag.p+=p-frag(-Y*5);
+                s.model("ho/break/ice"+std::to_string((k+j)%6+1),frag,false,{},true);
+            }
+        }
+        for (int j=0;j<island.teeth;++j)
+        {
+            int seed=37*k+j*13;
+            float f=j ? (j==1 ? .63f : .49f) : 1.f;
+            float skew=j==0 ? 0.f : j==1 ? 2.92f : -2.55f;
+            float tilt=(seed%7-3)*(j ? .18f : .113f);
+            float yaw=phi+seed*1.28f;
+            float bob=(b.tick-std::max(0,age))*.048f+seed;
+            Vec offset=side*(skew*scale)+dir*(j ? .96f*scale : 0)+Y*(.13f*std::sin(bob)-.12f);
+            float size=scale*f*(1-Phoenix::ease((t-.56f)/.35f));
+            if (size<.01f) continue;
+            Vec launch=(dir*(8.f+seed%9)+side*(3.04f*skew)+Y*(8.f+seed%7-31*t))*t;
+            float turn=t*(2.5f+.5f*(seed%7))*(j==1 ? -1 : 1);
+            auto frame=Phoenix::Frame::face(center+offset+launch,radial(yaw+.55f*turn),
+                                size,tilt+.048f*std::sin(bob*.61f)+turn);
+            s.model("ho/berg/"+std::to_string(j ? (island.shape+j)%4 : island.shape),frame,false,{},true);
+        }
+    }
+}
+
+static void nightWarning(Phoenix::Scene &s,const Phoenix::Fight &b,Phoenix::Vec socket,Phoenix::Vec chest)
+{
+    using namespace Phoenix;
+    if (b.phase!=Phase::Orbit || b.nightMove()!=Fight::NightMove::Wave) return;
+    int remaining=Fight::WaveHit-b.frame;
+    if (remaining>66 || remaining<=0) return;
+    float t=(66-remaining)/66.f;
+    float power=Phoenix::ease(t*1.9f)*(.48f+.52f*t);
+    int style=b.waveStyle();
+    Color tint=style==0 ? Color{.17f,.69f,1.48f} : style==1 ? Color{.13f,1.13f,.82f} :
+                                                      Color{.54f,.66f,1.49f};
+    Vec core=lerp(chest,socket,.16f);
+    s.glow(core,10+12*t,tint.alpha(.84f*power));
+    for (int j=0;j<3;++j)
+    {
+        float u=std::fmod(t*1.52f+j/3.f,1.f);
+        float size=9.f+17.f*u;
+        s.glow(core,size,tint.alpha(.73f*power*std::sin(Pi*u)),"eff_boss_chn_shockwave",u*.22f,.83f);
+    }
+    s.glow(socket,3.1f+7.8f*t,tint.alpha(power),"ap/eff_em_titn_weapon_light00",t*4.5f);
+    // The energy originates on Titan and streams out from his chest
+    // and striking arm. Accelerate the pulses into the actual impact.
+    auto &quads=s.batch("eff_spsonic_tail",Mode::Glow,tint.alpha(.91f*power));
+    for (int k=0;k<55;++k)
+    {
+        float u=std::fmod(k*.618f+1.3f*t+1.16f*t*t,1.f);
+        Vec source=k%3 ? core : socket;
+        float phi=k*2.39996f+u*.83f;
+        Vec dir=unit(radial(phi)+Y*(.8f*std::sin(k*25.f)-.28f));
+        Vec p=source+dir*((k%3 ? 7.2f : 2.6f)+u*u*(6+7*t));
+        Vec along=unit(dir+cross(Y,dir)*.49f);
+        float weight=std::sin(Pi*u);
+        s.quad(quads,p,along*((.82f+2.42f*t)*weight),
+               unit(cross(along,s.camera.forward),Y)*(.183f*weight));
+    }
+    for (int i=0;i<3;++i)
+    {
+        float u=std::fmod(t+t*t*1.5f+i/3.f,1.f);
+        float radius=6+u*(7.f+7*t);
+        float a=power*std::sin(Pi*u);
+        s.quad(s.batch("eff_com_ray_ring05",Mode::Glow,tint.alpha(.9f*a)),
+            flat(core)+Y*(.2f+u*.45f),Vec{radius,0,0},Vec{0,0,radius});
+    }
+}
+
+// A pressure pulse distorts small patches of the scene, then tears
+// into wind. Nothing is drawn across the transparent centre. All
+// streamers share the original impact tick and the same depth test.
+static void slamFront(Phoenix::Scene &s,const Phoenix::Fight &b)
+{
+    using namespace Phoenix;
+    const int age=b.tick-b.waveAt;
+    if (age<0 || age>=Fight::WaveTicks+17) return;
+    const int style=b.pressureStyle();
+    const bool burst=style==1, swirl=style==2;
+    auto &cam=s.camera;
+    const float fade=1-Phoenix::ease((age-12.f)/21.f);
+    const float u=Phoenix::sat(age/float(Fight::WaveTicks));
+    const float radius=b.waveRadius()+.49f*std::max(0,age-Fight::WaveTicks);
+    const Vec base=b.slamOrigin+Y*.29f;
+    const Color tint=b.trial==1 ? Color{.18f,1.05f,.83f} : Color{.49f,.78f,1.13f};
+    auto noise=[](int k) { float a=k*1.32471796f; return a-std::floor(a); };
+    // All four batches must stay valid while the ribbons are emitted.
+    if (s.commands.size()<s.count+5) s.commands.resize(s.count+5);
+    auto &air=s.batch("eff_boss_chn_shockwave",Mode::Alpha,{});
+    air.refract=true;
+    auto &mist=s.batch("eff_boss_chn_smoke1",Mode::Glow,
+                      burst ? tint.alpha(.61f*fade) : Color{.73f,.89f,1,.24f*fade});
+    auto &jets=s.batch("eff_spsonic_tail",Mode::Glow,
+                      burst ? tint.alpha(.73f*fade) : Color{.84f,.94f,1,.55f*fade});
+    auto &sparks=s.batch("eff_spsonic_tail",Mode::Glow,{.82f,1,1,.92f*fade});
+    // Fan the release over the curved volume. The fast ribbons climb
+    // and curl independently, with their leading curls at the hit front.
+    const int count=swirl ? 38 : burst ? 84 : 31;
+    for (int i=0;i<count;++i)
+    {
+        const float seed=noise(37*i+13), size=noise(83*i+2);
+        const float phi=i*2.399963f+.45f*seed;
+        // Interleave the ground stream, shoulders, and crown. The
+        // same expanding air front now peels off the whole silhouette.
+        const float level=burst ? (i%7+.15f+.71f*size)/7.f :
+            (i%3==1 ? .14f+.35f*size : .018f+.113f*size);
+        const float spin=(swirl ? 1.18f : burst ? .51f : .19f)*(seed+.47f)*(swirl || i%2 ? 1 : -1);
+        const float scale=std::min(1.f,radius*.113f);
+        const float length=(swirl ? .79f : .23f+.37f*size)*std::min(1.f,19.f/radius);
+        const float head=1.f-.14f*seed;
+        auto point=[&](float t) {
+            float h=level*(.68f+.32f*t)+.043f*std::sin(t*5+phi+u*3);
+            if (burst) h=std::clamp(h+.085f*std::sin(Pi*t)*(seed-.34f),.006f,.994f);
+            float k=head-length*(1-t);
+            float a=phi+spin*(u*.57f+t-1);
+            Vec dir=radial(a);
+            return base+(dir*(Fight::domeWidth(h)*k)+Y*(std::max(.006f,h)*Fight::DomeAspect))*radius;
+        };
+        Vec last=point(0);
+        for (int j=0;j<=9;++j)
+        {
+            float t=j/9.f;
+            Vec p=point(t), dir=unit(point(t+.035f)-p,Y);
+            Vec across=unit(cross(dir,cam.eye-p),cam.up);
+            float envelope=std::sin(Pi*t);
+            float width=scale*(.44f+size*.62f)*envelope*Phoenix::ease(len(cam.eye-p)/14.f);
+            float x=dot(across,cam.right), y=-dot(across,cam.up);
+            int k=int(air.vertices.size());
+            for (int sign : {-1,1})
+                air.vertices.push_back({p+across*(sign*width*1.85f),float(sign),.36f*fade*envelope,{x,y,0}});
+            if (j) for (int idx : {-2,-1,0,0,-1,1}) air.indices.push_back(uint16_t(k+idx));
+            // The curved quads share their end vertices. Sample a single
+            // streak along its length instead of nine repeated sprites.
+            k=int(jets.vertices.size());
+            for (int sign : {-1,1})
+                jets.vertices.push_back({p+across*(sign*width*(burst ? .88f : .34f)),t,sign<0?0.f:1.f});
+            if (j) for (int idx : {-2,-1,0,0,-1,1}) jets.indices.push_back(uint16_t(k+idx));
+            if (j==7 && (burst ? i%2==0 : i%3!=1))
+            {
+                float r=(1.15f+2.4f*seed)*scale;
+                s.quad(mist,p,cam.right*r*(1+size),cam.up*r*(burst ? 1.25f : .68f));
+            }
+            if (j==9 || (burst && j==6))
+            {
+                const float d=(.42f+seed*1.55f)*scale;
+                s.quad(sparks,p+across*(size-.5f)*3,unit(p-last,dir)*d,across*(.053f+.121f*size));
+            }
+            last=p;
+        }
+    }
+    // Smaller tongues lift off the paving between the radial jets.
+    if (burst)
+    {
+        auto &curl=s.batch("eff_boss_chn_smoke1",Mode::Glow,tint.alpha(.66f*fade));
+        for (int j=0;j<49;++j)
+        {
+            Vec dir=radial(j*2.4f+.2f*age*.01f);
+            float h=(1.2f+4.1f*noise(j*11))*std::min(1.f,radius*.17f);
+            float layer=j%3 ? .91f*noise(47*j+3) : .02f;
+            Vec at=base+dir*(radius*Fight::domeWidth(layer)*(.72f+.22f*noise(79*j+1)))+
+                Y*(h*.54f+layer*Fight::DomeAspect*radius);
+            s.quad(curl,at,cam.right*h*.53f,unit(Y+dir*(.54f+.5f*u))*h);
+        }
+    }
+}
+
+// Both trials use the original enemy skeletons. Match the attack's
+// contact to the 60 Hz simulation and play each native recovery to rest.
+static void nightWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seconds, Animate &anim)
+{
+    using namespace Phoenix;
+    using P = Phoenix::Phase;
+    const bool titan = b.trial == 1;
+    using Move=Fight::NightMove;
+    const Move move=b.nightMove();
+    const char *attack=move==Move::Spin ? "spin" : move==Move::BodySlam ? "jump" :
+                       move==Move::Sweep || move==Move::Wave ? "sweep" : "strike";
+    if (move==Move::Wave && b.waveStyle()==2 && rig.clips.contains("jumpWave")) attack="jumpWave";
+    if (move==Move::Wave && b.waveStyle()==0 && rig.clips.contains("sideWave")) attack="sideWave";
+    if (b.leftPunch()) attack="strikeLeft";
+    const bool jump=b.phase==P::Orbit && move==Move::BodySlam;
+    const float t = float(b.frame);
+    const auto duration = [&](const char *clip) { return float(rig.clips.at(clip).size() / rig.N - 1) * 2; };
+    const auto layer = [&](const char *clip, float tick, float weight) {
+        rig.layer(clip, tick / 60.f, weight, false);
+    };
+    s.count = 0;
+    s.fire = 0;
+    s.lightOrigin = b.bird;
+    s.playerRoot = b.sonic;
+    int blend=b.phase==P::Rush ? (b.liveFinish ? 12 : 8) :
+              b.phase==P::Orbit && !b.strikes ? 16 : 0;
+    rig.beginSample(b.tick,b.frame,blend);
+    rig.layer("guard", b.tick / 60.f, 1, true);
+    if (b.phase == P::Arrival)
+    {
+        // The airborne loop has no root travel. Apply the fall separately
+        // from the foot solve so the soles only meet the floor at impact.
+        float dt = t-Fight::DropTime;
+        float roar = t-Fight::TrialRoar;
+        float release = Phoenix::ease((t-207)/69);
+        float yaw = -.47f + .61f * Phoenix::ease(t/198);
+        float height = b.dropHeight();
+        float push = Phoenix::ease((dt+6)/86);
+        Vec dolly = radial(yaw) * (57.f - 13.f * push) + Y*(6.7f+.46f*height);
+        Vec aim = Y*((titan ? 13.9f : 13.2f)+.85f*height);
+        // Leave room for the overhead reach and the second, smaller
+        // hop in the original Big Mother roar.
+        if (!titan)
+        {
+            float lift = Phoenix::ease((t-96)/39) * (1-Phoenix::ease((t-172)/42));
+            dolly += radial(yaw)*(6.f*lift);
+            aim.y += 5.6f*lift;
+        }
+        if (dt>=0 && dt<30)
+        {
+            float kick = std::exp(-.107f*dt)*(1-Phoenix::ease(dt/30));
+            Vec shake = Vec{.46f*std::sin(1.67f*dt),-1.24f*std::cos(1.21f*dt),0}*kick;
+            dolly = dolly-shake*.61f;
+            aim += shake;
+        }
+        dolly.x += 8.5f * Phoenix::ease((t-175)/43);
+        s.camera.tracking = false;
+        Vec arm = unit(b.sonic-b.bird);
+        s.camera.aim(lerp(dolly,b.sonic+arm*10.2f+Y*3.5f+Vec{1.45f,0,0},release),
+                     lerp(aim,lerp(b.sonic,b.bird,.48f)+Y*1.15f,release),49+13*release);
+        const float lead = titan ? 2.f : 7.f;
+        const float w = 1-Phoenix::ease((roar+5)/15);
+        layer("intro",t*duration("intro")/Fight::DropTime,w);
+        if (rig.clips.contains("land") && dt>=-lead)
+        {
+            float at = dt<=4 ? lead+dt : lead+4+(dt-4)*1.75f;
+            layer("land",at,w);
+        }
+        layer("roar",roar,(1-w)*(1-Phoenix::ease((roar-138)/32)));
+    }
+    else
+    {
+        if (b.phase == P::Results)
+            s.resultMark = s.camera.victory(b,seconds);
+        else if (b.finisher())
+            nightCamera(s,b);
+        else
+            s.camera.follow(b);
+        if (b.finisher() && rig.clips.contains("finish"))
+        {
+            rig.layer("dazed", (b.tick - b.tiredStart) / 60.f, 1, true);
+            layer("finish", b.nightKey()*2, b.phase == P::Rush ? Phoenix::ease(t/8) : 1);
+            if (float u = b.trialRise(); u > 0)
+            {
+                if (titan)
+                {
+                    // Revival starts standing. First roll the shoulders
+                    // off the floor, tuck the knees and lean onto the
+                    // free palm. Straighten the legs under that weight.
+                    std::array<Pose,256> down;
+                    std::copy(rig.pose.begin(),rig.pose.end(),down.begin());
+                    float rise=Phoenix::ease((u-.32f)/.65f);
+                    layer("rise",duration("rise")*rise,1);
+                    const int spine=rig.id.at("Spine"), left=rig.id.at("UpperArm_L");
+                    const int legL=rig.id.at("Thigh_L"), legR=rig.id.at("Thigh_R");
+                    for (int i=0;i<rig.N;++i)
+                    {
+                        float w=Phoenix::ease((u-.05f)/.60f);
+                        if (rig.child(i,left)) w=Phoenix::ease(u/.54f);
+                        else if (rig.child(i,spine)) w=Phoenix::ease(u/.43f);
+                        else if (rig.child(i,legL)) w=Phoenix::ease((u-.12f)/.52f);
+                        else if (rig.child(i,legR)) w=Phoenix::ease((u-.22f)/.53f);
+                        rig.pose[i]=Rig::interpolate(down[i],rig.pose[i],w);
+                    }
+                }
+                else layer("rise",duration("rise")*u,Phoenix::ease(u/.69f));
+                rig.layer("guard", b.tick/60.f, Phoenix::ease((u-.78f)/.22f), true);
+            }
+        }
+        else if (b.phase == P::Orbit)
+        {
+            float source=b.attackTime(t);
+            if (move==Move::Wave && b.waveStyle()==2)
+                source=t<=Fight::WaveHit ? 124*t/Fight::WaveHit : 124+(t-Fight::WaveHit);
+            float enter=Phoenix::ease(t/(titan ? 14.f : 17.f));
+            float leave=Phoenix::ease((b.moveLength()-t)/(titan ? 20.f : 23.f));
+            layer(attack,source,enter*leave);
+            const float age=float(b.tick-b.waveAt);
+            if (age<21)
+            {
+                float kick=std::exp(-age*.13f)*(1-Phoenix::ease(age/21));
+                Vec offset=Vec{.34f*std::sin(2.4f*t),-.75f*std::cos(1.77f*t),0}*kick;
+                auto &c=s.camera;
+                c.aim(c.eye+offset,c.eye+c.forward*20-offset,c.fov);
+            }
+            if ((jump || (move==Move::Wave && b.waveStyle()==2)) && !b.view.manual)
+            {
+                float pan=Phoenix::ease((t-26)/36)*(1-Phoenix::ease((t-74)/36));
+                auto &c=s.camera;
+                c.aim(c.eye+unit(flat(b.sonic))*1.1f*pan,c.eye+c.forward*20+Y*(pan*1.65f),c.fov+pan*6);
+            }
+        }
+        else if (b.phase == P::Down || b.phase == P::Results)
+        {
+            rig.layer("dazed", b.tick / 60.f, 1, true);
+            layer("defeated", b.phase == P::Results ? duration("defeated") : t,
+                  b.phase == P::Results ? 1 : Phoenix::ease(t/10));
+        }
+        else if (b.vulnerable() || b.phase == P::Rush)
+        {
+            const int since = b.tick - b.tiredStart;
+            if (since < 12)
+            {
+                layer(attack,b.attackTime(float(b.trialContact()+since)),1);
+            }
+            rig.layer("dazed", since / 60.f, Phoenix::ease(since / 12.f), true);
+            float age = float(b.tick - std::max(b.staggerTick, b.tiredStart));
+            layer("flinch", age, Phoenix::ease(age/5)*(1-Phoenix::ease((age-8)/20))*.88f);
+        }
+    }
+    rig.finishSample();
+    rig.place("",v(),1,XMMatrixIdentity());
+    Vec facing=unit(flat(b.look), Z);
+    float offset = (titan ? .58f : .08f)*Fight::TrialScale;
+    auto body = Phoenix::Frame::face(Y*offset,facing,(titan ? 2.05f : 2.2f)*Fight::TrialScale);
+    if (titan)
+    {
+        // The simulation has already moved the stance. Remove just the
+        // animation's horizontal Reference track, retaining hip sway.
+        const auto ref=Animate::xyz(rig.pos("Reference"));
+        body.p+=b.court-body.x*ref.x-body.z*ref.z;
+        if (auto u=b.trialRise(); u>0)
+        {
+            // Pivot around the planted heels while the hips come over
+            // them. The authored upright revival cannot supply this shift.
+            Vec heels=(body(Animate::xyz(rig.pos("Foot_L")))+body(Animate::xyz(rig.pos("Foot_R"))))*.5f;
+            Vec feet=lerp(b.court-b.axis*11.28f,b.nextStance()-b.axis*2.45f,Phoenix::ease(u/.72f));
+            body.p+=flat(feet-heels)*((1-Phoenix::ease((u-.67f)/.33f))*Phoenix::ease(u/.09f));
+            body.p+=(b.nextStance()-b.court)*Phoenix::ease((u-.67f)/.33f);
+        }
+    }
+    if (titan && b.trialRise()>0)
+    {
+        float u=b.trialRise();
+        float roll=Phoenix::ease(u/.25f)*(1-Phoenix::ease((u-.34f)/.25f));
+        float press=Phoenix::ease((u-.10f)/.30f)*(1-Phoenix::ease((u-.48f)/.29f));
+        auto hip=rig.pos("Hips");
+        M tilt=tr(-hip)*rot(.39f*press,0,-.14f*roll)*tr(hip);
+        int spine=rig.id.at("Spine");
+        for (int i=0;i<rig.N;++i)
+            if (rig.child(i,spine)) rig.world[i]=rig.world[i]*tilt;
+        auto under=rig.pos("Hips");
+        nightLimb(rig,"UpperArm_L","ForeArm_L","Hand_L",
+                  under+v(2.56f,-.08f-1.11f*Phoenix::ease(u/.47f),-.28f),
+                  v(1,.48f,-1),roll);
+        for (int i=0;i<2;++i)
+        {
+            S side=i ? "_R" : "_L";
+            V leg=rig.pos("Thigh"+side);
+            float extend=Phoenix::ease((u-.11f)/.54f);
+            V foot=leg+v(i ? -.37f:.43f,-.4f-.84f*extend,i ? -.34f:.50f);
+            float tuck=Phoenix::ease((u-.04f-i*.032f)/.29f)*(1-Phoenix::ease((u-.49f)/.28f));
+            nightLimb(rig,"Thigh"+side,"Calf"+side,"Foot"+side,foot,v(i ? -.39f:.39f,1,1),tuck*.98f);
+        }
+    }
+    if (titan) reachClub(rig,b,body);
+    if (titan) sweepTitan(rig,b,body);
+    if (!titan) reachMother(rig,b,body,b.vulnerable() ? float(Fight::SweepHit+b.tick-b.tiredStart) : b.motionFrame(t));
+    for (int i = 0; i < rig.N; ++i)
+    {
+        auto m = XMMatrixTranspose(rig.inv[i] * rig.world[i]);
+        memcpy(&s.palette[i], &m, sizeof(SkinMatrix));
+    }
+    auto joint = [&](const char *name) {
+        XMFLOAT3 p;
+        XMStoreFloat3(&p, rig.pos(name));
+        return body({p.x,p.y,p.z});
+    };
+    if (titan && b.finisher() && rig.clips.contains("finish"))
+    {
+        float time = Fight::titanTime(b.phase == P::Rush ? t : Fight::GroundSlam + t);
+        float weight = b.phase == P::Results ? 0.f : Phoenix::ease((time-36)/8) *
+                       (1-Phoenix::ease((time-Fight::SlamKey)/32));
+        Vec hips = joint("Hips"), spine = joint("Head") - hips;
+        float pitch = weight*(b.titanTilt(time)-std::atan2(dot(spine,b.axis),spine.y));
+        Vec y = body.y, z = body.z;
+        body.y = y*std::cos(pitch) + z*std::sin(pitch);
+        body.z = z*std::cos(pitch) - y*std::sin(pitch);
+        body.p += lerp(hips,b.titanCenter(time),weight)-joint("Hips");
+    }
+    auto first = s.count;
+    s.model(titan ? "ap/boss" : "ho/boss", body, true);
+    body.p.y += seatNightBoss(s,b,rig,first);
+    s.bossFirst=first;
+    s.bossEnd=s.count;
+    if (titan) touchTitan(s,b,first,anim);
+    if (titan) trialClub(s,b,rig,body);
+    if (titan && b.finisher() && b.phase != P::Results)
+        s.playerRoot = lerp(anim.limb("Hips"),anim.limb("Spine1"),.73f);
+    s.shadow(joint("Hips"), 10*Fight::TrialScale);
+    if (b.phase==P::Results || (b.phase==P::Down && b.trialRise()<.48f))
+    {
+        float weight=(b.phase==P::Results ? 1.f : Phoenix::ease(t/11))*(1-Phoenix::ease(b.trialRise()/.48f));
+        for (const char *name : {"Foot_L","Foot_R","Hand_L","Hand_R","Spine1"})
+        {
+            Vec at=joint(name);
+            float radius=(name[0]=='S' ? 9.f : 4.3f)*weight*(1-Phoenix::ease((at.y-4)/6));
+            if (radius>.05f) s.shadow(flat(at),radius);
+        }
+    }
+    if (titan && (b.phase==P::Orbit || b.vulnerable() || (b.phase==P::Arrival && b.frame>=Fight::DropTime)))
+    {
+        for (const char *name : {"Foot_L","Foot_R"})
+            s.shadow(flat(joint(name))+facing*1.15f,5.3f);
+    }
+    nightScenery(s,b);
+    if (b.phase != P::Results && !b.inside() && !b.waterLanding) s.shadow(b.sonic,3);
+    if (b.phase != P::Results)
+    {
+        if (!titan && b.finisher())
+        {
+            s.fire = b.flareUp();
+            s.lightOrigin = lerp(joint("UpBelly"),joint("DownBelly"),.5f);
+            if (b.inside()) s.playerRoot = s.lightOrigin;
+        }
+        if (b.finisher()) nightEffects(s,b);
+        if (b.phase == P::Arrival && b.frame >= Fight::DropTime && b.frame < Fight::DropTime+48)
+        {
+            float u = (t-Fight::DropTime)/48;
+            auto &cloud = s.batch("eff_boss_chn_smoke1",Mode::Alpha,
+                titan ? Color{.77f,.70f,.60f,.59f*(1-u)} : Color{.81f,.93f,1,.82f*(1-u)});
+            for (int i=0; i<38; ++i)
+            {
+                Vec dir = radial(i*2.399963f);
+                float wave = Phoenix::sat(1.2f*u-(i%6)*.029f);
+                float drift = (14.f+i%7)*wave*(2-wave);
+                float size = .82f + (2.1f + (i%4)*.47f)*std::sqrt(wave);
+                Vec center = dir*(5.1f+drift) + Y*(.48f+wave*(4.f+i%4));
+                s.quad(cloud,center,s.camera.right*size*1.3f,s.camera.up*size);
+            }
+        }
+        if (titan) nightWarning(s,b,joint("Hand_R"),lerp(joint("Hips"),joint("Head"),.6f));
+        slamFront(s,b);
+        if (b.waterLanding && b.frame>=Fight::Land)
+            splash(s,flat(b.sonic)+Y*Fight::Sea,b.frame-Fight::Land,1.f);
+        s.effects(b);
+        if (b.phase == P::Arrival)
+            s.title(b.nameFrame(), g_viewport.width / g_viewport.height, b.trial);
+    }
+}
+
+#include "city_world.inl"
+
 static void drawWorld()
 {
     auto &r = *runtime;
@@ -1005,9 +2578,13 @@ static void drawWorld()
     auto &passes = bank.pipelines[{g_renderTarget->format, g_renderTarget->sampleCount, reverseDepth}];
     if (!passes.solid)
         passes.create(reverseDepth);
-    const auto fight = r.state();
-    bank.prepareCry(fight.phase == Phoenix::Phase::Arrival &&
-                    fight.roarAge() < Phoenix::Fight::Pulses.back() + Phoenix::Fight::PulseLife);
+    auto fight = r.state();
+    auto &terrain = fight.trial ? bank.trials[fight.trialSlot()] : bank.landscape;
+    const bool pressure=fight.trial && !fight.cityTrial && fight.phase==Phoenix::Phase::Orbit &&
+        (fight.nightMove()==Phoenix::Fight::NightMove::Wave ||
+         fight.nightMove()==Phoenix::Fight::NightMove::BodySlam);
+    bank.prepareCry(pressure || (!fight.trial && fight.phase == Phoenix::Phase::Arrival &&
+                    fight.roarAge() < Phoenix::Fight::Pulses.back() + Phoenix::Fight::PulseLife));
     auto &scene = r.scene;
     Battle motion;
     const bool results = fight.phase == Phoenix::Phase::Results;
@@ -1015,8 +2592,19 @@ static void drawWorld()
     const float stageTick = fight.tick + seconds * 60;
     M orientation = results ? XMMatrixIdentity() : poseSonic(current->sonic, fight, motion);
     Animate animator{r.phoenix, current->sonic};
+    if (!fight.trial)
+    {
+        using P = Phoenix::Phase;
+        // Preserve the actual wing stroke on banks, re-ignition and
+        // a charged attack that interrupts a flight instead of burnout.
+        int duration = fight.phase==P::Rush ? (fight.liveFinish ? 15 : 7) :
+                       fight.phase==P::Bank ? 6 : fight.phase==P::Ignite ? 10 :
+                       fight.phase==P::Recoil ? 5 : 0;
+        r.phoenix.beginSample(fight.tick,fight.frame,duration);
+    }
     r.strokeTick = -1;
     r.emitterSize = 0;
+    r.flightPass = false;
     // The director loads Results under solid white. Leave its CSD and
     // animation clock running, but do not rebuild the hidden courtyard.
     // Resume well before the first partially transparent reveal frame.
@@ -1025,14 +2613,53 @@ static void drawWorld()
         ++current->serial;
         return;
     }
-    scene.compose(fight, animator, g_viewport.width / g_viewport.height, seconds, true);
+    scene.floor = fight.trial ? r.floors[fight.trialSlot()].get() : nullptr;
+    if (fight.trial)
+    {
+        float lift = 0.f;
+
+        if (fight.cityTrial)
+            cityWorld(scene, fight, r.minions[fight.trialSlot()], seconds, animator);
+        else {
+            if (fight.trial == 2 && fight.phase == Phoenix::Phase::Down)
+                lift = nightContact(animator,fight,r.data,*scene.floor);
+            nightWorld(scene, fight, r.minions[fight.trialSlot()], seconds, animator);
+        }
+        motion.pos = vectorOf(fight.sonic);
+        scene.playerRoot.y += lift;
+        if (!fight.cityTrial && fight.trial == 1 && r.data.meshes.contains("ap/sail1"))
+        {
+            // Mykonos root_5per has four independent pivots. The animation
+            // repeats after fifty source ticks at five percent playback speed.
+            // Apply the court's nonuniform scale after the rotation.
+            using namespace Phoenix;
+            const Vec pivots[]={{180.1417f,51.6966f,110.4f},{189.1875f,48.6865f,-57.59f},
+                                 {47.8494f,53.5867f,-144.5197f},{-166.0204f,-14.7076f,-470.3749f}};
+            const Vec axes[]={{.92511f,0,-.37969f},{.96577f,0,-.25939f},
+                               {.83061f,0,-.55686f},{.99615f,0,.08763f}};
+            const char *keys[]={"ap/sail1","ap/sail2","ap/sail3","ap/sail4"};
+            float angle=stageTick*(Phoenix::Pi/1000.f);
+            for (int j=0;j<4;j++)
+            {
+                Vec axis=Phoenix::unit(axes[j]);
+                auto turn=[&](Vec point) {
+                    float c=std::cos(angle);
+                    Vec v=point*c+cross(axis,point)*std::sin(angle)+axis*(Phoenix::dot(axis,point)*(1-c));
+                    return Vec{v.x*3.3f,v.y*2.1f,v.z*3.3f};
+                };
+                Phoenix::Frame frame{turn({1,0,0}),turn(Y),turn(Z),pivots[j]};
+                scene.model(keys[j],frame,false,{},true);
+            }
+        }
+    }
+    else
+        scene.compose(fight, animator, g_viewport.width / g_viewport.height, seconds, true);
     if (!results)
         resultEntered = false;
     // The opening camera pulls back past Sonic before Arrival ends. Use
     // the same visibility for his body, light, shadow and aura throughout.
-    const bool actor = !results || poseResults(scene, seconds);
-    if (actor && results)
-        scene.forceMotes(fight, scene.playerRoot, seconds);
+    const bool submerged = fight.waterLanding && fight.sonic.y < Phoenix::Fight::Sea - 1.25f;
+    const bool actor = scene.playerRoot.y > -950.f && !submerged && !fight.inside() && (!results || poseResults(scene, seconds));
     auto &cam = scene.camera;
     V eye = vectorOf(cam.eye);
     r.camera = XMMatrixLookToRH(eye, vectorOf(cam.forward), vectorOf(cam.up));
@@ -1045,16 +2672,24 @@ static void drawWorld()
     auto &upload = g_uploadAllocators[g_frame];
     RenderInputSlot slot(0, sizeof(Vertex));
     StageFrame params{};
-    float charge = fight.vulnerable() ? fight.gold : (fight.charges == 3 ? 1.f : 0.f);
+    float charge = fight.gold;
     if (fight.phase == Phoenix::Phase::Down)
         charge *= 1 - Phoenix::ease(fight.frame / 24.f);
     // Soften the near-field reflection while hovering just over the
     // wet mosaic. The full light follows the entrance high above it.
     const float hover = 1.35f + 1.5f * Phoenix::ease((scene.playerRoot.y - 2.5f) / 4.f);
-    const float strength = !actor ? 0.f : results ? hover : 2.85f + .55f * fight.boostWeight + 3.6f * charge;
+    const bool landing = !fight.cityTrial && fight.trial == 2 && fight.phase == Phoenix::Phase::Down;
+    const float strength = landing ? .5f + 2.35f*Phoenix::ease((scene.playerRoot.y-.55f)/4) :
+                           fight.inside() ? 1.f + 4.f * scene.fire :
+                           !actor ? 0.f : results ? hover : 2.85f + .55f * fight.boostWeight + 3.6f * charge;
     const float radius = 21.f + (results ? 0.f : 7.f * charge);
-    params.heroLight = XMVectorSetW(r.player, strength);
-    params.lightParams = XMVectorSet(glarePulse(fight.tick), float(ShadowAtlas::tile), 1.f / (radius * radius), 0);
+    // Meter the two emitters together as the actors make contact.
+    float exposure = fight.trial == 1 && fight.finisher() ?
+        1.f - .8f * Phoenix::ease((fight.finishAge()+23.f)/7) *
+                      (1-Phoenix::ease((fight.finishAge()-2.f)/17)) : 1.f;
+    params.heroLight = XMVectorSetW(r.player, strength*exposure);
+    params.lightParams = XMVectorSet(glarePulse(fight.tick), float(ShadowAtlas::tile), 1.f / (radius * radius),
+        fight.trial ? float(fight.trialSlot()+1) : 0.f);
     // The translated player shader applies SPEC_CONSTANT_REVERSE_Z
     // itself. Only the native terrain, boss and effects need the matching
     // projection here. Leave the borrowed player projection unchanged.
@@ -1083,6 +2718,8 @@ static void drawWorld()
         if (surface == 0 && mode == Mode::Alpha && texture == "eff_com_flash00")
             surface = 6;
         surface = Phoenix::materialPass(surface, texture);
+        if (fight.trial && (surface == 2 || surface == 3))
+            surface += 19;
         params.shotCurve =
             XMVectorSetW(vectorOf(scene.lightOrigin),
                          surface >= 11 && surface <= 13 ? fight.eyeClosure() : fight.hitFlash * .037f);
@@ -1093,6 +2730,15 @@ static void drawWorld()
         params.shotTex = part ? XMVectorSet(bank.texture(part->lightmap), bank.texture(part->normal),
                                             bank.texture(part->emission), fire)
                               : v();
+        if (surface == 22 && fight.wizard())
+        {
+            // No new Metal resource slot. The wizard uses a noise sheet
+            // instead of a tangent normal and never uses the belly flare.
+            params.shotTex = XMVectorSetY(params.shotTex, bank.texture("ny/em_dark01_noise"));
+            params.shotTex = XMVectorSetW(params.shotTex, 0.f);
+            params.shotCurve = XMVectorSet(float(fight.city.form), texture.find("_stick") != S::npos ? 1.f : 0.f,
+                                          0.f, fight.hitFlash * .037f);
+        }
         if (surface == 20)
         {
             if (!bank.resolveCry())
@@ -1121,7 +2767,12 @@ static void drawWorld()
         {
             auto p = src.p, n = src.normal;
             auto c = src.color;
-            *dst++ = {{p.x, p.y, p.z}, {n.x, n.y, n.z}, {src.u, src.v}, {}, {c.r, c.g, c.b, c.a}};
+            // Unlike the static map, loose scenery has no baked atlas.
+            // Feed the night pass a small amount of bounced skylight.
+            if (b.terrain && fight.trial && b.source && b.texture!="ap/em_dark_titnb_hi")
+                *dst++ = {{p.x,p.y,p.z},{n.x,n.y,n.z},{src.u,src.v},{0,0,1,0},{.24f,.28f,.37f,0}};
+            else
+                *dst++ = {{p.x, p.y, p.z}, {n.x, n.y, n.z}, {src.u, src.v}, {}, {c.r, c.g, c.b, c.a}};
         }
         auto ix = upload.allocate<false>(b.indices.data(), indexBytes, 2);
         bank.batches[i] = {RenderVertexBufferView(a.buffer->at(a.offset), vertexBytes),
@@ -1185,7 +2836,7 @@ static void drawWorld()
         const int size = ShadowAtlas::tile;
         cmd->setViewports(RenderViewport(light * size, 0, size, size));
         cmd->setScissors(RenderRect(light * size, 0, (light + 1) * size, size));
-        for (auto &strip : bank.landscape.strips)
+        for (auto &strip : terrain.strips)
         {
             auto *part = strip.source;
             if (strip.sky || part->slot == 1 || !(light ? strip.inFlame(source) : strip.moonCaster))
@@ -1210,7 +2861,7 @@ static void drawWorld()
     params.eye = XMVectorSetW(eye, (reverseDepth ? 1.f : -1.f) * float(bank.shadows.index + 1));
     for (int phase = 0; phase < 2; phase++)
     {
-        for (auto &strip : bank.landscape.strips)
+        for (auto &strip : terrain.strips)
         {
             auto *part = strip.source;
             const auto mode = strip.sky || part->slot == 1 ? Mode::Alpha
@@ -1229,21 +2880,26 @@ static void drawWorld()
             current->f.eye = eye;
             current->stageEffect = passes.boost.get();
             current->stageAlpha = passes.echo.get();
-            if (results)
-            {
-                M plane = XMMatrixInverse(nullptr, r.camera);
-                plane.r[3] = XMVectorSet(0, 0, 0, 1);
-                drawAura(*current, 1.48f, stageTick, 0, eye, vectorOf(cam.forward), plane);
-            }
-            else
+            if (!results)
                 drawMoves(*current, motion, fight, orientation, eye, vectorOf(cam.forward), r.camera);
             current->stageEffect = current->stageAlpha = nullptr;
         }
+        bool clipTitle = false;
         for (size_t i = 0; i < scene.count; i++)
         {
             auto &b = scene.commands[i];
             if ((b.mode == Mode::Alpha || b.mode == Mode::Glow) != bool(phase) || b.indices.empty())
                 continue;
+            if (fight.trial && b.card && !clipTitle)
+            {
+                // As on Dragoon, keep the departing highlights inside
+                // the authored canvas on phone and ultrawide displays.
+                const int w = int(g_viewport.width), h = int(g_viewport.height);
+                const int dx = std::max(0, int(std::ceil((w-h*16.f/9)*.5f)));
+                const int dy = std::max(0, int(std::ceil((h-w*9.f/16)*.5f)));
+                cmd->setScissors(RenderRect(dx,dy,w-dx,h-dy));
+                clipTitle = true;
+            }
             const auto &mesh = bank.batches[i];
             draw(b.refract  ? 20
                  : b.terrain  ? 2
@@ -1252,9 +2908,11 @@ static void drawWorld()
                             : 0,
                  b.source, b.texture, b.mode, b.tint, mesh.vb, mesh.ib);
         }
+        if (clipTitle)
+            cmd->setScissors(RenderRect(0,0,int(g_viewport.width),int(g_viewport.height)));
         if (!phase && actor)
         {
-            drawPlayer();
+            drawPlayer(fight);
             beginScene();
         }
     }
@@ -1263,6 +2921,8 @@ static void drawWorld()
 
 void BeginArcadeStage()
 {
+    // No new visible skin this frame means there is no owner for a glow.
+    resultsAura.beginFrame();
 #if defined(_WIN32)
     if (PhoenixRoute::awaitingScene && !PhoenixArcade::active)
         PhoenixArcade::stageLoad();

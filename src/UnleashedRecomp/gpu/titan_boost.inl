@@ -1,18 +1,19 @@
 // sp_sonic_boost from the native SuperSonic archive. The head and travelling
 // cones are in Sonic's local metres. Their animation advances in simulation
 // ticks so opening the pause menu freezes this exact set of particles.
-static void drawPlayerBoost(View &g, const Battle &b, float perspective, V cam, V forward, const M &cameraPlane)
+static void drawPlayerBoost(View &g, const Battle &b, float perspective, V cam, V forward, const M &cameraPlane,
+                            float intensity = 1.f)
 {
     if (b.boostStart < 0 || b.dead || b.stun || b.special || b.win || b.arriving || b.parry)
         return;
     int ticks = b.t - b.boostStart;
-    float fade = b.boosting ? 1.f : 1.f - ease((b.t - b.boostEnd) / 7.f);
+    float fade = intensity * (b.boosting ? 1.f : 1.f - ease((b.t - b.boostEnd) / 7.f));
     if (fade <= .001f || ticks < 0 || g.boostLayers[0].empty())
         return;
-    const auto anchor = mix(g.sonic.pos("Hips"),g.sonic.pos("Spine1"),.73f);
     const float metre = .049f * perspective;
     const float speed = length3(b.velocity);
     const V dir = speed > .001f ? unit(b.velocity) : b.forward;
+    const V anchor = mix(g.sonic.pos("Hips"),g.sonic.pos("Spine1"),.73f);
     const V right = unit(XMVector3Cross(fabsf(XMVectorGetY(dir))>.97f ? v(0,0,1) : v(0,1,0),dir));
     const V up = XMVector3Cross(dir,right);
     const M basis(right,up,dir,XMVectorSet(0,0,0,1));

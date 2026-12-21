@@ -11,12 +11,18 @@ struct Runtime
     std::mutex lock;
     Phoenix::Session session, snapshot;
     std::chrono::steady_clock::time_point last;
-    Rig phoenix;
+    Rig phoenix, minions[4];
+    std::unique_ptr<Phoenix::NightFloor> floors[4];
+    unsigned loaded = 0;
+    std::streampos musicOffset[2]{};
+    unsigned songTrial = 0;
     M camera, projection;
     V player;
     // Render-thread state from the same pose that populated the world.
     V emitterChest;
-    float emitterTime = 0, emitterSize = 0;
+    float emitterSize = 0;
+    V flightDir = v(0,0,-1);
+    bool flightPass = false;
     M strokeOrientation;
     int strokeTick = -1;
     float strokeScale = 1;
@@ -30,6 +36,106 @@ struct Runtime
         if (phoenix.N != 218 || !phoenix.id.contains("Hip") || !phoenix.clips.contains("dead") ||
             !phoenix.clips.contains("landing_storm") || !phoenix.clips.contains("storm"))
             throw runtime_error("Incomplete Phoenix skeleton");
+    }
+    // Keep the additional terrain and animation banks off the standard
+    // Phoenix path. The simulation calls this only between live stages.
+    static const char *bankFor(unsigned route)
+    {
+        return route >= 4 ? "SoloGaia/Duel.bin" : "SoloGaia/Night.bin";
+    }
+    void loadTrials(unsigned route)
+    {
+        if (!route || (route & (route-1)) || route > 8)
+            throw runtime_error("Invalid trial route");
+        if (loaded & route) return;
+        const bool city = route >= 4;
+        const int pair = city ? 2 : 0;
+        const unsigned slot = route == 1 ? 0 : route == 2 ? 1 : route == 4 ? 2 : 3;
+        const auto path = bankFor(route);
+        Phoenix::Data::File f(GetGamePath() / path);
+        if (f.number(~0u) != 0x3154474eu)
+            throw runtime_error("Invalid night stage");
+        data.readGeometry(f,route);
+        const char *arenas[]={"ap/arena","ho/arena","ny/arena","dg/arena"};
+        floors[slot] = std::make_unique<Phoenix::NightFloor>(data.meshes.at(arenas[slot]));
+        if (!(loaded & (city ? 12u : 3u))) {
+            File clips(path);
+            clips.seekg(f.tellg());
+            for (int i=pair; i<pair+2; ++i) {
+                auto &rig=minions[i];
+                rig.read(clips);
+                rig.readClips(clips);
+                if (city ? !rig.clips.contains("enter") :
+                    (!rig.id.contains("Hips") || !rig.clips.contains("guard") || !rig.clips.contains("strike")))
+                    throw runtime_error("Incomplete trial motion");
+            }
+            if (!city) {
+                if (!minions[0].id.contains("Club") || !minions[0].clips.contains("spin") ||
+                    !minions[1].clips.contains("jump"))
+                    throw runtime_error("Incomplete night attack set");
+                // Mirror the punch in the original bind frames once. A reflected
+                // model swaps the idle foot, face and lighting on every other hit.
+                // Both takes now blend into the exact same unmirrored guard.
+                auto &mother=minions[1];
+                auto &right=mother.clips.at("strike");
+                auto &left=mother.clips["strikeLeft"];
+                left.resize(right.size());
+                std::array<int,256> paired{};
+                std::array<M,256> mirror{};
+                M flip=XMMatrixScaling(-1,1,1);
+                for (int i=0;i<mother.N;++i)
+                {
+                    S name=mother.name[i];
+                    if (name.ends_with("_L")) name.back()='R';
+                    else if (name.ends_with("_R")) name.back()='L';
+                    paired[i]=mother.id.at(name);
+                    // Bind translations cancel by symmetry. Extract the local
+                    // reflection at each end of the parent-child transform.
+                    M r=XMMatrixInverse(nullptr,mother.inv[paired[i]])*flip*mother.inv[i];
+                    r.r[3]=XMVectorSet(0,0,0,1);
+                    mirror[i]=r;
+                }
+                for (size_t j=0;j<right.size();++j)
+                {
+                    int i=int(j%mother.N), parent=mother.parent[i];
+                    auto &src=right[j-i+paired[i]];
+                    auto &dst=left[j];
+                    const auto &parentFlip=parent<0 ? flip : mirror[parent];
+                    M rotation=mirror[paired[i]]*XMMatrixRotationQuaternion(XMLoadFloat4(&src.q))*parentFlip;
+                    XMStoreFloat4(&dst.q,XMQuaternionNormalize(XMQuaternionRotationMatrix(rotation)));
+                    XMStoreFloat3(&dst.p,XMVector3TransformNormal(XMLoadFloat3(&src.p),parentFlip));
+                    dst.s=src.s;
+                }
+            }
+            f.seekg(clips.tellg());
+            if (f.number(~0u) != 0x31584653u)
+                throw runtime_error("Missing trial sounds");
+            for (unsigned i = f.number(96); i--;) {
+                auto name = f.name();
+                auto count = f.number(1600000);
+                if (!name.starts_with("trial/") || (count & 1))
+                    throw runtime_error("Invalid night stage sound");
+                if (data.audio.contains(name)) f.seekg(std::streamoff(count)*2,std::ios::cur);
+                else f.readArray(data.audio[name], count);
+            }
+            musicOffset[city] = f.tellg();
+        }
+        loaded |= route;
+    }
+    void selectMusic(unsigned route)
+    {
+        if (route == songTrial) {
+            audio.reset();
+            return;
+        }
+        Phoenix::TrialSong next;
+        if (route) {
+            Phoenix::Data::File f(GetGamePath() / bankFor(route));
+            f.seekg(musicOffset[route>=4]);
+            next = Phoenix::readTrialSong(f, route>=4 ? route/4 : route);
+        }
+        audio.setSong(std::move(next), route);
+        songTrial = route;
     }
     Phoenix::Fight state()
     {
@@ -57,6 +163,25 @@ static auto &stageLoad()
 {
     static auto bank = std::async([] { return std::make_unique<Runtime>(); });
     return bank;
+}
+
+using TrialClock = std::chrono::steady_clock;
+static std::atomic<TrialClock::rep> trialBoundary{0};
+static void trialDeadline(TrialClock::time_point &base, TrialClock::time_point now, bool paced)
+{
+    static Phoenix::TrialCadence cadence;
+    if (!paced || !PhoenixRoute::trial || Config::FPS != 60 || Config::VSync)
+    {
+        cadence = {};
+        trialBoundary.store(0, std::memory_order_relaxed);
+        return;
+    }
+    // Adjust only the next deadline. The director gets the actual clock.
+    using namespace std::chrono;
+    auto stamp = now.time_since_epoch();
+    auto offset = cadence.advance(duration_cast<nanoseconds>(stamp).count());
+    base = now - duration_cast<TrialClock::duration>(nanoseconds(offset));
+    trialBoundary.store(stamp.count(), std::memory_order_relaxed);
 }
 
 static bool paceFrames()
@@ -120,6 +245,12 @@ static bool step(bool start, unsigned (*poll)(float *, float *, float *, float *
 #else
                 runtime = new Runtime;
 #endif
+            if (PhoenixRoute::trial && !(runtime->loaded & PhoenixRoute::trial))
+            {
+                runtime->loadTrials(PhoenixRoute::trial);
+                ready = false;
+            }
+            runtime->selectMusic(PhoenixRoute::trial);
         }
         catch (const std::exception &e)
         {
@@ -133,8 +264,10 @@ static bool step(bool start, unsigned (*poll)(float *, float *, float *, float *
         PhoenixRoute::hud = PhoenixRoute::Hud::Intro;
         holdResults = pendingWorld = false;
         composited = false;
-        runtime->audio.reset();
+        nativeBoost=false;
         runtime->session = {};
+        runtime->session.fight.timing = TitanFlight::AttackTiming::fresh();
+        runtime->session.fight.startTrial(PhoenixRoute::trial);
         {
             lock_guard lock(runtime->lock);
             runtime->snapshot = runtime->session;
@@ -167,15 +300,32 @@ static bool step(bool start, unsigned (*poll)(float *, float *, float *, float *
     pad.held = poll(&pad.x, &pad.y, &pad.yaw, &pad.pitch);
     // The first visible scene starts at key zero. Loading time and the
     // initial device-local transfer must never advance the animation.
-    bool pause = menu || leaving || App::s_isLoading || (pad.held & Phoenix::Blur) || !ready || PhoenixRoute::awaitingScene;
+    const bool suspended = leaving || App::s_isLoading || (pad.held & Phoenix::Blur) || !ready || PhoenixRoute::awaitingScene;
+    const bool pause = menu || suspended;
     auto now = Clock::now();
+    bool pacedTrial = false;
+#if defined(_WIN32)
+    // The command-list fence separates the preceding present from this
+    // director call. Consume each timestamp once. Leave other frame caps,
+    // VSync, regular Phoenix play and the mobile clock alone.
+    if (s.fight.trial && Config::FPS == 60 && !Config::VSync)
+    {
+        const auto stamp = trialBoundary.exchange(0, std::memory_order_relaxed);
+        const auto boundary = Clock::time_point(Clock::duration(stamp));
+        if (stamp && boundary > r.last && boundary <= now)
+        {
+            now = boundary;
+            pacedTrial = true;
+        }
+    }
+#endif
     double dt = std::chrono::duration<double>(now - r.last).count();
     r.last = now;
     r.audio.effectsGain = effects;
     r.audio.musicGain = .64f * float(Config::MusicVolume);
     // Do not catch up the animation for time spent waiting on the first
     // scene or a paused frame. Keep the mouth, camera and audio in phase.
-    if (r.audio.suspended.exchange(pause))
+    if (r.audio.suspended.exchange(suspended))
         dt = std::min(dt, 1. / 60.);
     if (pause)
     {
@@ -185,18 +335,24 @@ static bool step(bool start, unsigned (*poll)(float *, float *, float *, float *
     if (retryRequested.exchange(false))
     {
         s = {};
+        s.fight.timing = TitanFlight::AttackTiming::fresh();
+        s.fight.startTrial(PhoenixRoute::trial);
         s.previous = pad.held;
         r.audio.reset();
         dt = 0;
     }
     s.japanese = Config::VoiceLanguage.Value == EVoiceLanguage::Japanese;
-    s.update(pad, dt, r.audio, &r.data.arena);
+    const auto *arena = (s.fight.cityTrial || s.fight.trial == 2) && r.floors[s.fight.trialSlot()] ?
+        &r.floors[s.fight.trialSlot()]->objects : &r.data.arena;
+    s.update(pad, dt, r.audio, arena, pacedTrial);
     r.audio.whiteout = s.fight.whiteout();
     // This also rearms the HUD after a fall or a checkpoint restart.
     if (s.fight.phase == Phoenix::Phase::Arrival)
         PhoenixRoute::hud = PhoenixRoute::Hud::Intro;
     else if (PhoenixRoute::hud == PhoenixRoute::Hud::Intro)
         PhoenixRoute::hud = PhoenixRoute::Hud::AwaitTimer;
+    nativeBoost=s.fight.boosted && !s.fight.finisher() && s.fight.health && !s.fight.hurt &&
+                !s.fight.parry && !s.fight.finishTime;
     gauge = float(s.fight.health);
     finishing = s.fight.finishTime != 0;
     blockPause = finishing || s.fight.phase == Phoenix::Phase::Fall;
@@ -244,7 +400,9 @@ static void paint()
     if (PhoenixRoute::hud == PhoenixRoute::Hud::Visible)
     {
         current->shieldGauge(true, float(b.health), 100, "mat_playscreen_en_005");
-        current->shieldGauge(false, b.bossHealth(), 100, "mat_phoenix_name");
+        const char *name = b.cityTrial ? (b.wizard() ? "mat_trial_master" : "mat_trial_guardian") :
+                           b.trial == 1 ? "mat_trial_titan" : b.trial == 2 ? "mat_trial_mother" : "mat_phoenix_name";
+        current->shieldGauge(false, b.bossHealth(), 100, name);
     }
     if (b.phase == P::Fall)
         current->box(0, 0, 1280, 720, 0, b.retryFade());

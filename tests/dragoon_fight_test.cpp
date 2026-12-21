@@ -119,10 +119,10 @@ static void combos(Fight &f)
         f.step({4,4});
         assert(f.open() && !f.ready());
         for (unsigned key : {1u,1u,2u}) f.step({key,key});
-        for (int j=0;j<100 && f.combos==i;++j) f.step({});
-        assert(f.combos==i+1);
+        for (int j=0;j<100 && f.charges==i;++j) f.step({});
+        assert(f.charges==i+1);
         for (int j=0;j<42;++j) f.step({});
-        assert(f.combos==i+1);
+        assert(f.charges==i+1);
     }
     assert(f.ready());
     f.step({4,4});
@@ -605,6 +605,9 @@ static void flightControls()
     f.step({8,8});
     assert(f.open());
     for (int i=0;i<Fight::ViewTicks;++i) f.step({0,0,0,0,1,1});
+    assert(f.manual && f.orbit);
+    f.step({0,TitanFlight::Recenter});
+    for (int i=1;i<Fight::ViewTicks;++i) f.step({});
     assert(!f.manual && !f.orbit);
 }
 
@@ -780,7 +783,7 @@ static void swipeRecovery()
         f.round=round;
         sequence(f,false,false);
         const float intact=f.bossHealth();
-        for (int t=-Fight::SwipeContact;t<=Fight::SwipeEnd;++t)
+        for (int t=-f.drillTicks();t<=Fight::SwipeEnd;++t)
         {
             assert(f.swipeAge()==t && !f.vulnerable() && f.bossHealth()==intact);
             assert(Fight::swingFrame(t)>=Fight::swingFrame(t-1));
@@ -793,7 +796,7 @@ static void swipeRecovery()
             }
             f.step({7,7});
         }
-        assert(!f.combos && !f.queued && !f.malfunction);
+        assert(!f.charges && !f.queued && !f.malfunction);
     }
 }
 static void guardedArmour()
@@ -813,24 +816,24 @@ static void guardedArmour()
             Fight denied=f;
             denied.phase=phase;
             denied.age=phase==Phase::Storm ? Fight::LastPunch-1 : 100;
-            denied.combos=3;
+            denied.charges=3;
             denied.record(1);
             denied.combo();
             assert(!denied.vulnerable() && !denied.queued && denied.bossHealth()==hp);
             denied.step({4,4});
             assert(denied.bossHealth()==hp && denied.round==round && !denied.malfunction);
         }
-        // Mash a correct combination and Triangle through a clean dodge,
+        // Swing at long range through a clean dodge,
         // then take the swipe. No buffered input can carry into a stall.
         for (int i=0;i<1200 && f.cue!=Cue::Crush;++i)
         {
             const unsigned keys[]={1,1,2,4};
-            const unsigned edge=keys[i%4];
+            const unsigned edge=f.phase==Phase::Cannons && f.age<120 ? keys[i%4] : 0;
             float x=f.leftSwipe() ? -1.f : 1.f;
             if (f.phase==Phase::IceFlight) x=-x;
             if (f.phase!=Phase::Cannons && f.phase!=Phase::IceFlight) x=0;
             f.step({edge|(x ? 16u : 0u),edge,x});
-            assert(!f.vulnerable() && !f.ready() && !f.queued && !f.combos);
+            assert(!f.vulnerable() && !f.ready() && !f.charges);
             assert(f.bossHealth()==hp && f.round==round);
         }
         assert(f.cue==Cue::Crush && f.phase==Phase::Cannons);
@@ -839,14 +842,14 @@ static void guardedArmour()
         sequence(f,false,false);
         parry(f,0);
         assert(f.open() && f.vulnerable() && f.malfunction && f.cue==Cue::Parry);
-        assert(f.bossHealth()==hp && !f.combos && !f.queued);
+        assert(f.bossHealth()==hp && !f.charges && !f.queued);
         f.enter(Phase::Storm);
         assert(f.open());
         Fight idle=f;
         static_assert(Fight::StalledTicks==600);
         for (int t=1;t<Fight::StalledTicks;t++)
         {
-            idle.step({2,2});
+            idle.step({});
             assert(idle.open());
         }
         idle.step({4,4});
@@ -854,16 +857,16 @@ static void guardedArmour()
         int frames=0;
         while (idle.phase==Phase::Recovering)
         {
-            if (idle.startMotionAge()>=0) assert(idle.startMotionAge()==frames++);
+            if (idle.startMotionAge()>=0) { assert(idle.startMotionAge()==frames*Fight::RestartRate); ++frames; }
             idle.step({7,7});
-            assert(!idle.queued && !idle.combos && !idle.vulnerable() && idle.bossHealth()==hp);
+            assert(!idle.queued && !idle.charges && !idle.vulnerable() && idle.bossHealth()==hp);
         }
-        assert(idle.phase==Phase::Cannons && frames==Fight::StartMotion+1);
+        assert(idle.phase==Phase::Cannons && frames==Fight::RestartTicks+1 && idle.age==Fight::CockStart);
         // Wait longer than the old idle deadline before beginning the
         // complete sequence. The granted finisher may run beyond the window.
         Fight delayed=f;
         for (int i=0;i<270;++i) delayed.step({});
-        assert(delayed.open() && !delayed.combos);
+        assert(delayed.open() && !delayed.charges);
         combos(delayed);
         assert(delayed.round==round+1 && delayed.tick-f.tick>Fight::StalledTicks);
         Fight late=f;
@@ -877,12 +880,12 @@ static void guardedArmour()
         assert(late.phase==Phase::Recovering && late.bossHealth()==hp);
         assert(late.tick-f.tick==Fight::StalledTicks);
         Fight last=f;
-        last.combos=3;
-        last.age=Fight::StalledTicks-2;
+        last.charges=3;
+        while (last.age<Fight::StalledTicks-2) last.step({});
         last.step({4,4});
         assert(last.phase==Phase::Storm && last.malfunction);
         // Even a completed set loses permission on the timeout tick.
-        f.combos=3;
+        f.charges=3;
         f.age=Fight::StalledTicks-1;
         f.step({4,4});
         assert(f.phase==Phase::Recovering && !f.vulnerable() && f.bossHealth()==hp);
@@ -917,9 +920,54 @@ static void boostBreak()
             assert(f.phase==Phase::Drill && !f.vulnerable());
         }
 }
+static void freeFlightAttacks()
+{
+    for (bool close : {false,true})
+        for (int route=0;route<4;++route)
+        {
+            Fight f;
+            f.enter(Phase::Cannons);
+            f.player={0,9,0};
+            f.boss={0,9,close ? 9.f : 44.f};
+            const int initial=f.bossPoints();
+            for (int t=0;t<Fight::Recovery;++t)
+            {
+                const unsigned edge=!t ? (route==0 ? 2u : 1u) :
+                    route>=2 && t==9 ? 1u : route==3 && t==22 ? 2u : 0u;
+                f.record(edge);
+                f.combo();
+                ++f.tick;
+                if (t==0) assert(f.pose==(route==0 ? Fight::KickStart : 0));
+                if (route>=2 && t==16) assert(f.pose==Fight::PunchFrames);
+                if (route==3 && t==32) assert(f.pose==Fight::KickStart);
+            }
+            const int hits[]={2,1,2,4};
+            assert(f.charges==(close && route==3 ? 1 : 0));
+            assert(f.bossPoints()==initial-(close ? hits[route]*Fight::StrikeDamage/3 : 0));
+        }
+    Fight f;
+    f.startBarrage();
+    const auto at=f.player;
+    for (int t=0;t<67;++t)
+    {
+        unsigned key=t==0 || t==9 ? 1 : t==19 ? 2 : 0;
+        f.step({16,key,1.f,0});
+        assert(f.pose<0 && !f.queued && !f.charges && !f.roundDamage && f.boost);
+    }
+    assert(length(f.player-at)>2.f);
+    f.charges=Fight::Required;
+    f.player=f.boss+Point{0,0,8};
+    f.step({16,4,1.f,0});
+    assert(!f.pendingFinish && f.charged() && f.phase==Phase::Cannons);
+    f.step({});
+    assert(f.phase==Phase::Cannons);
+    f.step({0,4});
+    assert(f.phase==Phase::Storm);
+}
+
 static void earlyTriangle()
 {
-    // Triangle on the first legal tick can cancel the second arc of
+    // An early Triangle must wait for both arcs and the last turn of
     // kick three. Also try extra punches from interrupted links.
     for (int broken=0; broken<=2; ++broken)
     {
@@ -931,18 +979,19 @@ static void earlyTriangle()
         for (int i=0; i<broken; ++i)
         {
             f.step({1,1});
-            f.step({2,2});
-            for (int t=0; t<40 && f.pose>=0; ++t) f.step({});
-            assert(!f.combos && f.bossPoints()==Fight::RoundHP-(i+1)*Fight::StrikeDamage);
+            for (int t=0; t<100 && f.pose>=0; ++t) f.step({});
+            assert(!f.charges && f.bossPoints()==Fight::RoundHP-(i+1)*Fight::StrikeDamage);
         }
         for (int i=0; i<3; ++i)
         {
             for (unsigned key : {1u,1u,2u}) f.step({key,key});
             for (int t=0; t<100 && !f.ready() && f.pose>=0; ++t) f.step({});
         }
-        assert(f.ready() && f.pose==Fight::KickHit);
+        assert(f.ready() && f.pose==Fight::Recovery);
         const int pool=f.bossPoints();
-        assert(pool==Fight::RoundHP-(11+broken)*Fight::StrikeDamage);
+        int expected=Fight::RoundHP;
+        for (int i=0;i<12+broken;++i) expected-=std::min(Fight::StrikeDamage,expected/10);
+        assert(pool==expected);
         f.step({4,4});
         assert(f.phase==Phase::Storm && f.bossPoints()==pool);
         int count=0;
@@ -976,7 +1025,7 @@ static void interruptedStrings()
         int before=f.bossPoints();
         f.step({1,1});
         if (!f.open()) break;
-        assert(!f.combos && !f.ready());
+        assert(!f.charges && !f.ready());
         if (f.cue==Cue::Punch)
         {
             assert(f.bossPoints()<before);
@@ -985,7 +1034,8 @@ static void interruptedStrings()
         else assert(f.bossPoints()==before);
         assert(f.bossPoints()>=int(Fight::Contacts.size()));
     }
-    assert(hits>30 && f.phase==Phase::Recovering);
+    // Two punches followed by the shared 26-tick link timeout.
+    assert(hits>=2*(Fight::StalledTicks/(Fight::KickStart+Fight::LinkLimit+1)) && f.phase==Phase::Recovering);
     assert(f.bossPoints()==Fight::RoundHP && f.round==2);
 }
 static void framePacing()
@@ -1026,9 +1076,66 @@ static void framePacing()
         assert(remainder >= -.35*tick && remainder <= 1.35*tick);
     }
 }
+// Chase as soon as movement returns. Keep attacking from either end
+// of the shaft, even after the machine goes back on offense.
+static void rebootPressure()
+{
+    for (auto phase : {Phase::Knockback,Phase::Recovering})
+    for (float radius : {0.f,10.f,20.f,24.8f})
+    for (int round : {1,2})
+    {
+        Fight f;
+        f.round=round;
+        f.boss={radius,7,0};
+        f.player=f.boss-Point{9,0,0};
+        f.enter(phase);
+        const int recovery=phase==Phase::Knockback ? Fight::KnockbackTicks : Fight::TimeoutTicks;
+        const int total=recovery+Fight::FirstFire-Fight::CockStart;
+        int reboots=0;
+        for (int tick=1;tick<=total;++tick)
+        {
+            Input pad{};
+            pad.y=1;
+            if (!f.withinReach()) pad.held=16;
+            else if (f.pose<0 || f.pose>=Fight::Recovery || f.pose==9) pad.pressed=1;
+            else if (f.pose==22) pad.pressed=2;
+            f.step(pad);
+            if (f.cue==Cue::Reboot) ++reboots;
+            assert(f.health && f.phase==(tick<recovery ? phase : Phase::Cannons));
+            if (tick<=recovery) assert(f.charges<=1);
+            assert(!f.charged() && f.fired==(tick==total ? 1 : 0));
+        }
+        assert(reboots==1 && total<=240);
+    }
+}
+
 int main()
 {
+    rebootPressure();
     framePacing();
+    freeFlightAttacks();
+    for (float angle : {0.f,1.f,2.f,3.f,4.f,5.f})
+    {
+        Fight f;
+        const Point direction{std::cos(angle),0,std::sin(angle)};
+        f.boss=direction*24.8f+Point{0,7,0};
+        f.player=f.boss-direction*6.f;
+        f.enter(Phase::Knockback);
+        f.cue=Cue::Punch;
+        assert(f.launchContact());
+        for(int i=0;i<Fight::KnockbackTicks+4;++i)
+        {
+            auto old=f.boss;
+            f.step({});
+            assert(std::hypot(f.boss.x,f.boss.z)<=Fight::ArenaRadius+.00001f);
+            assert(length(f.boss-old)<.79f);
+            f.cue=Cue::Punch;
+            assert(!f.launchContact());
+        }
+        f.charges=2;
+        f.damage(0); assert(f.charges==2);
+        f.damage(1); assert(!f.charges);
+    }
     earlyTriangle();
     interruptedStrings();
     boostBreak();
@@ -1060,7 +1167,7 @@ int main()
         int points=chain.bossPoints();
         chain.step({edge,edge});
         assert(chain.pose==frame);
-        assert(chain.combos==(frame>=Fight::KickHit ? 1 : 0));
+        assert(chain.charges==(frame>=Fight::KickFollow ? 1 : 0));
         Cue contact=frame==6 || frame==20 ? Cue::Punch :
                     frame==49 || frame==61 ? Cue::Kick : Cue::None;
         assert(chain.cue==contact);
@@ -1094,7 +1201,7 @@ int main()
         auto hp=fail.health;
         parry(fail,15);
         assert(!fail.frozen() && fail.health==hp-24 && fail.phase==Phase::Cannons);
-        assert(!fail.fired && !fail.combos && !fail.guard && !fail.parry);
+        assert(!fail.fired && !fail.charges && !fail.guard && !fail.parry);
         for (int i=0;i<Fight::FirstFire;++i) fail.step({});
         assert(fail.cue==Cue::Fire && fail.fired==1 && fail.barrel==0);
         // Holding both shoulders through the whole move gives no auto-parry.
@@ -1112,10 +1219,10 @@ int main()
         }
         for (unsigned key : {1u,2u,1u,4u}) fail.step({key,key});
         for (int i=0;i<130;++i) fail.step({1,0});
-        // The first X connected before the wrong link.
-        assert(!fail.combos && fail.bossPoints()==Fight::BossHP-Fight::StrikeDamage);
+        // X and both arcs of O can land without the second X. No charge.
+        assert(!fail.charges && fail.bossPoints()==Fight::BossHP-3*Fight::StrikeDamage);
         reach(fail,Phase::Cannons);
-        assert(!fail.ready() && fail.round==0 && fail.combos==0);
+        assert(!fail.ready() && fail.round==0 && fail.charges==0);
         assert(fail.bossPoints()==Fight::BossHP);
         for (int completed=1;completed<=2;++completed)
         {
@@ -1125,23 +1232,25 @@ int main()
             const float expected=100.f*(3-completed)/3;
             assert(std::abs(f.bossHealth()-expected)<.001f);
             const int launch=f.tick;
-            assert(f.hoverStart==launch+Fight::Recover+Fight::StartMotion);
+            assert(f.hoverStart==launch+Fight::Hover);
             Point settled{};
             for (int tick=0;tick<Fight::KnockbackTicks;++tick)
             {
                 assert(f.phase==Phase::Knockback && !f.whiteout() && !f.finishing());
                 const int elapsed=tick-Fight::Recover;
-                const int motion=elapsed>=0 && elapsed<=Fight::StartMotion ? elapsed : -1;
+                const int motion=elapsed>=0 && elapsed<=Fight::RestartTicks ? elapsed*Fight::RestartRate : -1;
                 assert(f.startMotionAge()==motion);
                 if (elapsed==0) settled=f.boss;
-                if (elapsed>=0) assert(length(f.boss-settled)<.00001f);
+                if (elapsed>=0 && tick<Fight::SpreadArms) assert(length(f.boss-settled)<.00001f);
+                const auto previous=f.boss;
                 f.step({});
+                if (tick>=Fight::SpreadArms) assert(length(f.boss-previous)<.65f);
                 assert(f.cue!=Cue::Explosion && f.bossHealth()==expected);
                 assert((f.cue==Cue::Reboot)==(tick+1==Fight::SpreadArms));
                 assert(f.cue!=Cue::Fire && !f.fire);
             }
-            assert(f.phase==Phase::Cannons && !f.combos && !f.fired);
-            assert(f.startMotionAge()==-1 && f.tick==f.hoverStart+32);
+            assert(f.phase==Phase::Cannons && !f.charges && !f.fired);
+            assert(f.startMotionAge()==-1 && f.tick==f.hoverStart+Fight::Settle && f.age==Fight::CockStart);
             Fight retry=f;
             sequence(retry,true,true);
             assert(retry.round==completed && retry.bossHealth()==expected && !retry.whiteout());

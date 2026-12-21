@@ -7,6 +7,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -39,6 +40,58 @@ struct Image
     uint32_t w, h;
     std::vector<uint32_t> pixels;
 };
+// The English boss sheet is already resident for the Chun-Nan card. A
+// vertical crop would cut through the italic edges. Follow their half-pixel
+// slope down the 40 rows and copy the original RGBA, including the bevel,
+// dark outline and translucent edge pixels. No font files or resampling.
+struct NightNames
+{
+    struct Glyph { int x, y, width; };
+    static constexpr int Width = 512, Height = 128, Rows = 40;
+    static constexpr Glyph T{253,400,42}, I{275,240,19}, A{90,160,41}, N{252,160,46};
+    static constexpr Glyph B{8,40,42}, G{90,0,42}, M{6,320,47}, O{211,160,41};
+    static constexpr Glyph H{50,280,41}, E{211,40,43}, R{50,160,40};
+    static constexpr std::array titan{T,I,T,A,N};
+    static constexpr std::array big{B,I,G};
+    static constexpr std::array mother{M,O,T,H,E,R};
+    static constexpr int row(unsigned line) { return 1 + int(line)*43; }
+    static constexpr int width(unsigned line)
+    {
+        int w = 22;
+        if (line == 0) for (auto g : titan) w += g.width;
+        if (line == 1) for (auto g : big) w += g.width;
+        if (line == 2) for (auto g : mother) w += g.width;
+        return w;
+    }
+    static Image compose(const Image &sheet)
+    {
+        if (sheet.w != 512 || sheet.h != 512)
+            throw std::runtime_error("Expected the 512 pixel English boss sheet");
+        Image result{Width,Height,std::vector<uint32_t>(Width*Height)};
+        auto write = [&](int line, const auto &letters) {
+            int pen = 11;
+            for (auto g : letters)
+            {
+                for (int y=0; y<Rows; ++y)
+                {
+                    int shear = 10-y/2;
+                    for (int x=0; x<g.width; ++x)
+                    {
+                        int sx = g.x + shear + x;
+                        if (sx < 0) continue;
+                        result.pixels[(row(line)+y)*Width + pen+shear+x] =
+                            sheet.pixels[(g.y+y)*sheet.w + sx];
+                    }
+                }
+                pen += g.width;
+            }
+        };
+        write(0,titan);
+        write(1,big);
+        write(2,mother);
+        return result;
+    }
+};
 struct Part
 {
     Key texture, normal, emission, lightmap;
@@ -65,6 +118,47 @@ struct SupportPoint
     uint8_t joints[4], weights[4];
 };
 static_assert(sizeof(SupportPoint) == 20);
+// Cache the actual walking surface before the terrain upload releases its
+// CPU mesh. A night court fits inside the existing grid at one metre per cell.
+struct NightFloor
+{
+    ArenaCollision collision, objects;
+    float center = 0;
+    static Vec cellSpace(Vec p) { return {p.x * 12.f, p.y, p.z * 12.f}; }
+    float height(Vec p) const
+    {
+        const Vec point = cellSpace(flat(p));
+        const float t = collision.contact(point + Y, point - Y);
+        return t <= 1.f ? 1.f - 2.f*t : center;
+    }
+    explicit NightFloor(const std::vector<Part> &terrain)
+    {
+        for (auto &part : terrain)
+        {
+            for (size_t i = 0; i < part.indices.size(); i += 3)
+            {
+                auto at = [&](int n) { return part.vertices[part.indices[i+n]].position; };
+                Vec a = at(0), b = at(1), c = at(2);
+                // Keep a world-space copy out to the flight boundary for landing
+                // and water tests. Exclude the sea plane and submerged faces.
+                constexpr float edge = Fight::NightRim + 8;
+                if (std::max({a.y,b.y,c.y}) > Fight::Sea + .08f && std::min({a.y,b.y,c.y}) < 42.f &&
+                    std::min({a.x,b.x,c.x}) <= edge && std::max({a.x,b.x,c.x}) >= -edge &&
+                    std::min({a.z,b.z,c.z}) <= edge && std::max({a.z,b.z,c.z}) >= -edge)
+                    objects.add(a,b,c);
+                // Keep the paving, mortar and top of the floe. Reject the
+                // sea, underside, cliff walls and distant scenery.
+                if (std::min({a.y,b.y,c.y}) < -1.f || std::max({a.y,b.y,c.y}) > .1f ||
+                    std::abs(unit(cross(b-a,c-a)).y) < .85f) continue;
+                if (std::min({a.x,b.x,c.x}) > 23 || std::max({a.x,b.x,c.x}) < -23 ||
+                    std::min({a.z,b.z,c.z}) > 23 || std::max({a.z,b.z,c.z}) < -23) continue;
+                collision.add(cellSpace(a),cellSpace(b),cellSpace(c));
+            }
+        }
+        center = height({});
+    }
+};
+
 struct Data
 {
     std::array<std::vector<CardQuad>, Fight::NameTime> nameCard;
@@ -120,20 +214,54 @@ struct Data
         if (f.number(~0u) != 0x38584850u)
             throw std::runtime_error("Expected PHX8");
         f.seekg(f.number(11347), std::ios::cur); // SceneEffect is loaded with the resident archive.
-        for (unsigned i = f.number(512); i--;)
+        readGeometry(f);
+        readStage(f);
+    }
+    void readGeometry(File &f, unsigned route = 0)
+    {
+        // Both trial files use the original two arena prefixes internally.
+        // Namespace the city pair before inserting anything into the live bank.
+        // Skip the other arena entirely, especially on memory-limited devices.
+        auto include = [&](const Key &name) {
+            if (!route) return true;
+            return !name.starts_with((route == 1 || route == 4) ? "ho/" : "ap/");
+        };
+        auto qualify = [&](Key key) {
+            if (route >= 4) {
+                if (key.starts_with("ap/")) key.replace(0, 3, "ny/");
+                else if (key.starts_with("ho/")) key.replace(0, 3, "dg/");
+                else if (key == "mat_trial_names") key = "mat_city_names";
+            }
+            return key;
+        };
+        for (unsigned i = f.number(760); i--;)
         {
-            auto &tex = textures[f.name()];
-            tex.w = f.number(4096);
-            tex.h = f.number(4096);
+            auto raw = f.name();
+            auto name = qualify(raw);
+            unsigned w=f.number(4096), h=f.number(4096);
+            if (!include(raw) || textures.contains(name)) {
+                f.seekg(std::streamoff(w)*h*4, std::ios::cur);
+                continue;
+            }
+            auto &tex = textures[name];
+            tex.w = w; tex.h = h;
             f.readArray(tex.pixels, tex.w * tex.h);
         }
         for (unsigned i = f.number(1024); i--;)
         {
-            auto &p = meshes[f.name()].emplace_back();
-            p.texture = f.name();
-            p.normal = f.name();
-            p.emission = f.name();
-            p.lightmap = f.name();
+            auto raw = f.name();
+            if (!include(raw)) {
+                for (int j=0; j<4; j++) f.name();
+                f.number(2);
+                unsigned vertices=f.number(65535), indices=f.number(2000000);
+                f.seekg(std::streamoff(vertices)*sizeof(SkinVertex)+indices*2, std::ios::cur);
+                continue;
+            }
+            auto &p = meshes[qualify(raw)].emplace_back();
+            p.texture = qualify(f.name());
+            p.normal = qualify(f.name());
+            p.emission = qualify(f.name());
+            p.lightmap = qualify(f.name());
             p.slot = f.number(2);
             for (auto key : {&p.texture, &p.normal, &p.emission, &p.lightmap})
                 if (!key->empty() && !textures.contains(*key))
@@ -144,6 +272,9 @@ struct Data
             if (n % 3 || *std::max_element(p.indices.begin(), p.indices.end()) >= v)
                 throw std::runtime_error("Invalid triangle range");
         }
+    }
+    void readStage(File &f)
+    {
         for (unsigned i = f.number(128); i--;)
         {
             auto key = f.name();
@@ -161,6 +292,7 @@ struct Data
         if (f.number(Fight::NameTime) != Fight::NameTime || !textures.contains("mat_boss_en_001") ||
             !textures.contains("mat_result_comon_001"))
             throw std::runtime_error("Missing Phoenix name scene");
+        textures.emplace("mat_trial_names", NightNames::compose(textures.at("mat_boss_en_001")));
         for (auto &frame : nameCard)
         {
             if (auto count = f.number(102))
@@ -212,13 +344,31 @@ struct Data
     }
 };
 
-// The intro plays once. The callback wraps only the authored ADX loop, even on a long pause.
+// Optional NGT1 footer after both rigs. Keep just the selected song in
+// memory. Older packs end at the last rig and retain the Phoenix score.
+using TrialSong = std::shared_ptr<const std::vector<short>>;
+inline TrialSong readTrialSong(Data::File &f, unsigned trial)
+{
+    if (!trial || trial > 2 || f.peek() == std::char_traits<char>::eof())
+        return {};
+    if (f.number(~0u) != 0x3153554du) // MUS1
+        throw std::runtime_error("Invalid night music");
+    for (unsigned i = 1; i < trial; ++i)
+        f.seekg(std::streamoff(f.number(20000000)) * 4, std::ios::cur);
+    auto song = std::make_shared<std::vector<short>>();
+    f.readArray(*song, size_t(f.number(20000000)) * 2);
+    return song;
+}
+
+// The Phoenix intro plays once. Trial remixes loop from their first downbeat.
 class Audio
 {
     const TitanMix::Bank &bank;
     TitanMix::Bus bus;
     const std::vector<short> &intro, &loop;
-    size_t cursor = 0;
+    std::mutex songLock;
+    TrialSong song;
+    size_t cursor = 0, beginAt = 0, repeatAt = 0, fadeIn = 0;
     std::atomic<bool> rewind{false};
     // Only the mixer thread advances these, including across the switch
     // from the Phoenix track to the game's Results bus.
@@ -266,6 +416,23 @@ class Audio
           roar(openingCall(bank))
     {
     }
+    void setSong(TrialSong next, unsigned route = 0)
+    {
+        // Stage load owns both allocation and retirement. Never release
+        // a full loop on the real-time mixer thread.
+        std::lock_guard guard(songLock);
+        song.swap(next);
+        beginAt = repeatAt = 0;
+        if (route == 4 && song && song->size() >= 8160085u*2)
+            repeatAt = song->size() - 8160085u*2;
+        if (route == 8 && song && song->size() == (306263u+5301239u)*2) {
+            // Arid Sands Night. Open on the accented phrase in bar 17.
+            // On every subsequent wrap use the original cue's full loop.
+            repeatAt = 306263u*2;
+            beginAt = repeatAt + 1630080u*2;
+        }
+        reset();
+    }
     void reset()
     {
         bus.clear();
@@ -286,30 +453,41 @@ class Audio
         if (cue.samples)
             bus.trigger(*cue.samples, s.level, 0.f, cue.voice);
     }
-    void mix(float *out, size_t frames, unsigned channels)
+    void mix(float *out, size_t frames, unsigned channels, bool menu = false)
     {
-        std::fill_n(out, frames * channels, 0.f);
+        // The host supplies the menu beeps. Continue the song from its live
+        // sample position, but leave combat voices and effects frozen.
+        if (!menu)
+            std::fill_n(out, frames * channels, 0.f);
         if (suspended || channels < 2)
             return;
-        if (rewind.exchange(false))
+        std::unique_lock guard(songLock, std::try_to_lock);
+        if (!guard) return;
+        const auto &track = song;
+        const size_t lead = track ? 0 : intro.size();
+        const auto &repeat = track ? *track : loop;
+        if (rewind.exchange(false) || cursor >= lead + repeat.size())
         {
-            cursor = 0;
+            cursor = beginAt;
+            fadeIn = beginAt ? 480 : 0;
             gainAtTail = 1.f;
             resultFrames = 0;
         }
         const float gain = musicGain.load() / 32768.f;
         for (size_t i = 0; i < frames; i++)
         {
-            const bool first = cursor < intro.size();
-            const auto &pcm = first ? intro : loop;
-            size_t n = first ? cursor : cursor - intro.size();
-            out[i * channels] = pcm[n] * gain;
-            out[i * channels + 1] = pcm[n + 1] * gain;
+            const bool first = cursor < lead;
+            const auto &pcm = first ? intro : repeat;
+            size_t n = first ? cursor : cursor - lead;
+            const float volume = fadeIn ? gain * (1.f - float(fadeIn--)/480.f) : gain;
+            out[i * channels] += pcm[n] * volume;
+            out[i * channels + 1] += pcm[n + 1] * volume;
             cursor += 2;
-            if (cursor == intro.size() + loop.size())
-                cursor = intro.size();
+            if (cursor == lead + repeat.size())
+                cursor = track ? repeatAt : lead;
         }
-        bus.mix(out, frames, channels, effectsGain.load());
+        guard.unlock();
+        bus.mix(out, frames, channels, effectsGain.load(), !menu);
         // Fade after the limiter so its release cannot lift the music back
         // up under the white screen. Interpolate at sample rate, including
         // the last block before silence. The slam and its tail play first.

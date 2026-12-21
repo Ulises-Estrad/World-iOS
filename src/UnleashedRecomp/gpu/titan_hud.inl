@@ -39,6 +39,14 @@ static vector<unsigned> bossName(int &w, int &h, const string &title = "PERFECT 
             };
             switch (c)
             {
+                case 'S':
+                    if(top||mid||base)bar(0,15);
+                    else if(y<6)bar(0,4);else bar(11,15);
+                    break;
+                case 'U':
+                    if(base)bar(y==11?2:0,y==11?13:15);
+                    else {bar(0,4);bar(11,15);}
+                    break;
                 case 'P':
                     bar(0, 4);
                     if (top || mid || y == 7)
@@ -106,6 +114,25 @@ static vector<unsigned> bossName(int &w, int &h, const string &title = "PERFECT 
                         bar(4, 8);
                     break;
                 }
+                case 'B':
+                    bar(0,4);
+                    if (top || base || mid) bar(4, y == 0 || y == 11 || mid ? 13 : 14);
+                    else bar(11,15);
+                    break;
+                case 'H':
+                    bar(0,4);
+                    bar(11,15);
+                    if (mid || y == 4) bar(4,11);
+                    break;
+                case 'M':
+                    bar(0,3);
+                    bar(12,15);
+                    if (y < 8)
+                    {
+                        bar(2+y/2,5+y/2);
+                        bar(10-y/2,13-y/2);
+                    }
+                    break;
                 case 'O':
                     if (top || base)
                         bar(y == 0 || y == 11 ? 2 : 0, y == 0 || y == 11 ? 13 : 15);

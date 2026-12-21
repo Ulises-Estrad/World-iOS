@@ -29,13 +29,13 @@ Both builds include eight Japanese voice clips. Before entering the stage, set *
 
 | In the Titan fight | PlayStation controls |
 | --- | --- |
-| Fly and aim manually | Left stick to move, right stick to turn the camera |
+| Fly and aim manually | Left stick to move, right stick for free aim, R3 to lock back onto the eye |
 | Boost | Square or R2 |
 | Attack | Release boost, then press Cross → Cross → Circle. You can buffer both follow-ups. |
 | Parry a claw | Press L1 and R1 together. The window lasts 15 frames at 60 fps. |
-| Use the finisher | Land three spin kicks without taking damage. When the gold aura flares, use Triangle at close range. |
+| Use the finisher | Land three full combos without taking damage. When the gold aura flares, use Triangle at close range. |
 
-Punches deal damage and link into the spin kick. Only a kick that connects earns a charge. Either slash can earn it, and hitting with both still counts once. Charge stops at three. Triangle spends all three charges and can deliver the final blow.
+Punches deal damage and link into the spin kick. Both punches and both kick arcs must connect to earn one charge. Taking damage clears all charges. Charge stops at three. Triangle spends all three charges and can deliver the final blow.
 
 ## Project layout
 

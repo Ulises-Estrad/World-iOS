@@ -63,7 +63,7 @@ void cacheScenery(initializer_list<Mesh *> meshes)
     copy(dragoonIndices.get(),indices,isize);
 }
 
-void beginDragoonPass()
+void beginWorldPass()
 {
     const bool reverse=g_viewport.minDepth>g_viewport.maxDepth;
     auto &passes = stageVariants[{g_renderTarget->format, g_renderTarget->sampleCount,reverse}];
@@ -106,7 +106,7 @@ void beginDragoonPass()
         desc.pixelShader = ps.get();
         passes.additive = g_device->createGraphicsPipeline(desc);
         if (!passes.solid || !passes.alpha || !passes.additive || !passes.metal || !passes.ice || !passes.energy)
-            throw runtime_error("Egg Dragoon stage pipeline unavailable");
+            throw runtime_error("World effect pipeline unavailable");
     }
     g_dirtyStates.viewport = g_dirtyStates.scissorRect = g_dirtyStates.renderTargetAndDepthStencil = true;
     FlushSceneFramebuffer(g_renderTarget,g_depthStencil);

@@ -34,7 +34,7 @@ static void drawPlayerMotion(View &g, int tick, V actorCenter, V cam, V forward,
 // clock and depth bias in the same units as the posed Super Sonic rig.
 static void drawReadyGold(View &g, const Battle &b, V cam, V forward, M cameraPlane, float perspective)
 {
-    if (b.gold <= .001f || b.arriving || b.dead || b.special || b.win)
+    if (b.charge < TitanFlight::Combat::Required || b.gold <= .001f || b.arriving || b.dead || b.special || b.win)
         return;
     const float studioUnit = .074f * perspective;
     V torso = mix(g.sonic.pos("Hips"), g.sonic.pos("Spine1"), .73f);

@@ -22,10 +22,10 @@ int main()
         }
     }
     assert(!unusedResultRow("ui_result/rank/result_rank_A"));
-    const int limits[]={90,105,125,150,180};
-    static_assert(DragoonRoute::score(83*60)==100777);
-    static_assert(DragoonRoute::score(90*60)==100000);
-    static_assert(DragoonRoute::score(90*60+1)<100000);
+    const int limits[]={120,150,180,210,270};
+    static_assert(DragoonRoute::score(83*60)==103083);
+    static_assert(DragoonRoute::score(120*60)==100000);
+    static_assert(DragoonRoute::score(120*60+1)<100000);
     unsigned threshold=100000;
     for (int seconds:limits)
     {
@@ -35,8 +35,8 @@ int main()
         assert(DragoonRoute::score(clearTicks+1)<threshold);
         threshold-=10000;
     }
-    for (int t=1;t<360*60;++t) assert(DragoonRoute::score(t)<=DragoonRoute::score(t-1));
-    assert(DragoonRoute::score(360*60)==0);
+    for (int t=1;t<390*60;++t) assert(DragoonRoute::score(t)<=DragoonRoute::score(t-1));
+    assert(DragoonRoute::score(390*60)==0);
     selected=false;
     assert(resultPoints(1729)==1729);
     clearTicks=-1;

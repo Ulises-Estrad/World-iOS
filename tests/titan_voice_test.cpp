@@ -7,7 +7,7 @@ int main()
     using namespace TitanMix;
     Bank bank;
     for (const std::string key : {"punch1", "punch2", "kick1", "kick2",
-                                  "hurt1", "hurt2", "triangle", "triangle_growl"})
+                                  "triangle", "triangle_growl"})
     {
         const short id = static_cast<short>(bank.size()+1);
         bank[key] = {id, id};
@@ -34,6 +34,15 @@ int main()
         bank["ja/"+key] = {2, 2};
         const auto cue = selectCue(bank, key, true);
         assert(!cue.voice && cue.samples == &bank.at(key));
+    }
+    for (const std::string key : {"hurt1","hurt2"}) {
+        bank[key]={5,5};
+        assert(!selectCue(bank,key,true).samples);
+        bank["ja/"+key]={8,8};
+        for (bool ja : {true,false}) {
+            assert(!selectCue(bank,key,ja).samples);
+            assert(!selectCue(bank,"ja/"+key,ja).samples);
+        }
     }
     assert(!selectCue(bank, "unknown", true).samples);
 }

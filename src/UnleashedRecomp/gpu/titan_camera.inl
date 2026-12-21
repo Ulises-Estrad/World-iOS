@@ -44,7 +44,7 @@ static DuelCamera duelView(const Battle &b)
         focus = mix(b.pos, b.eye, .72f * slide);
         distance = std::lerp(distance, std::lerp(max(30.f, b.z + 14.f), 29.f, orbit), slide);
     }
-    V cam = focus - forward * distance + right * (noise + .012f * b.pan) + up * (.046f + .384f * claw + noise);
+    V cam = focus - forward * distance + right * (noise + .012f * b.pan + .022f*(1-pull)) + up * (.043f + .314f * claw + noise);
     if (length3(b.lensOffset) > 0 && pull < 1.f)
     {
         V shift = b.lensOffset * (1.f - pull);
