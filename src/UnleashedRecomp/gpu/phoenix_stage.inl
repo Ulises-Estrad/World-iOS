@@ -2596,7 +2596,9 @@ static void nightWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float sec
             // Common night enemy aura, sampled at the current animated
             // torso. Keep the cold edge light behind the body and let
             // the player-owned finisher's gold take over on contact.
-            Vec center=lerp(joint("Hips"),joint("Head"),.55f);
+            // Big Mother has belly sockets in place of a head bone.
+            Vec center=titan ? lerp(joint("Hips"),joint("Head"),.55f)
+                             : lerp(joint("DownBelly"),joint("UpBelly"),.58f);
             if(!b.finisher() && b.phase!=P::Fall) {
                 for(int layer=0;layer<2;layer++) {
                     auto &mist=s.sprite(layer?"source/eff_common_darkfire_pa16_00":"source/eff_common_smoke_pa16_00",
