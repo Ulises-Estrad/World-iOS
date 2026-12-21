@@ -79,3 +79,14 @@ The four encounters share the same runtime. The World Map uses the existing GoTo
 * **Loading images** use the same native capture and BC1 encoder as the first two trials. Pass both city videos with `--master` and `--guardian` and choose their frames with `--master-frame` and `--guardian-frame`. The world map uses cell 8 in the country atlases 081 and 061.
 
 The device workflow compiles code only. The local packaging step checks the hashes of both arena banks, their loading textures, and the shared arcade files. Game data and captures stay outside the source repository.
+
+## Original effects
+
+Run `python tools/build_boss_effects.py <extracted> <game>/SoloGaia/BossEffects.bin` to assemble the small shared bank. The input subfolders in SHEETS refer to unpacked game archives. The loader checks each name and dimensions before upload. The GPU uses the existing texture heap and depth-aware additive passes. Missing banks on older installations leave the original routes usable.
+
+* Titan's mallet and left hand follow separate socket tracks. His warning and slam use the original shockwave rays.
+* Big Mother uses the night aura and breakout effects. Ice impacts and falls into water add liquid spray.
+* Master draws a form-dependent staff track and spell spiral. Dark Guardian uses the opening sphere, hammer energy and storm vortex.
+* Phoenix adds a second vortex and wind sheet to reignition. Egg Dragoon spins its drill trail along the actual spindle.
+* Perfect Dark Gaia samples the animated talon tips for both claw ribbons. The scratch burst follows contact.
+* The common Super Sonic route retains the native game aura, boost and flight draws. The charged state and custom finishers retain their encounter-specific animation.

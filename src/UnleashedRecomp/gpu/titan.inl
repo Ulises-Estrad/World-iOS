@@ -398,6 +398,15 @@ struct View
             LOGFN("SoloGaia/Finale.bin unavailable, using direct results: {}",e.what());
         }
     }
+    // Shared by the day and night battle renderers. The extra sheets
+    // use the ordinary texture heap and never borrow a display drawable.
+    Mesh clawBelt[2], scratchHit, drillLocus;
+    bool sourceEffects = false;
+    struct ClawSample {
+        int frame = -100;
+        V tips[5]{};
+    };
+    ClawSample swipe[5]{};
     Mesh orb, rock, laser, cone, ring, fragment, glove, shoe;
     Mesh boostLayers[4], boostRing, boostFlash;
     struct BoostCurve { float size,from,to,r0,r1,z0,z1,alpha; };
@@ -503,6 +512,55 @@ struct View
         if (!opaque || !alpha || !additive || !mask || !rockMask || !rockSolid)
             throw runtime_error("Titan pipeline creation failed");
     }
+    void loadBossEffects()
+    {
+        const char *path="SoloGaia/BossEffects.bin";
+        if (!std::filesystem::exists(GetGamePath()/path)) return;
+        static constexpr const char *sheets[]={
+            "source/eff_em_titn_shockwave_ray00",
+            "source/eff_com_blur_belt01",
+            "source/eff_com_blur_belt02",
+            "source/eff_com_blur_belt03",
+            "source/eff_com_shockwave03",
+            "source/eff_com_liquid00",
+            "source/eff_com_liquid01",
+            "source/eff_common_ray01",
+            "source/eff_com_ray_spiral00",
+            "source/eff_common_hitshock00",
+            "source/eff_common_darkfire_pa16_00",
+            "source/eff_common_smoke_pa16_00",
+            "source/eff_com_star00",
+            "source/em_dark01_noise",
+            "source/eff_common_enargy1",
+            "source/eff_boss_pet_start_sphere01",
+            "source/eff_boss_chn_wind1",
+            "source/eff_boss_chn_tornado2",
+            "source/eff_boss_egb_drill_locus00",
+            "source/eff_com_blur_belt05",
+            "source/eff_com_blur_belt06",
+            "source/eff_boss_dg_scratch_hit00"
+        };
+        File fx(path);
+        char id[4];
+        fx.read(id,4);
+        if (memcmp(id,"FXB1",4) || fx.n()!=int(std::size(sheets)))
+            throw runtime_error("Invalid boss material bank");
+        for (const char *key:sheets) {
+            int length=fx.n();
+            if (length!=int(strlen(key))) throw runtime_error("Invalid boss material name");
+            S actual(length,0);
+            fx.read(actual.data(),length);
+            int w=fx.n(),h=fx.n();
+            if (actual!=key || w<=0 || h<=0 || w>512 || h>512)
+                throw runtime_error("Invalid boss material");
+            uploadRGBA(actual,w,h,fx.many<unsigned>(w*h));
+        }
+        bill(clawBelt[0],"source/eff_com_blur_belt05");
+        bill(clawBelt[1],"source/eff_com_blur_belt06");
+        bill(scratchHit,"source/eff_boss_dg_scratch_hit00");
+        bill(drillLocus,"source/eff_boss_egb_drill_locus00");
+        sourceEffects=true;
+    }
     void init()
     {
         createPipelines();
@@ -510,6 +568,7 @@ struct View
         if (file.n() != 108)
             throw runtime_error("Asset version mismatch");
         loadTextures(file, "mat_titan_name", "PERFECT DARK GAIA");
+        loadBossEffects();
         for (auto p : {&boss, &sonic})
         {
             p->read(file);
@@ -1165,6 +1224,38 @@ void drawScene(View &g, Battle &b, bool prepare)
                 g.draw(g.fragment, scale(size) * rot(j + f*4, j - f*3, f*(j%3)) * tr(p));
             }
         }
+    }
+    // boss_dg2_claw_track00/01. Sample actual skinned talon tips. Lose
+    // history across camera handoffs, retries, jumps in time and wind-ups.
+    if (g.sourceEffects && b.kind==Claw && b.claw.count==ClawPose::Bones+5 &&
+        b.left<SwipeTicks && b.left>=-11 && !b.special && !b.win)
+    {
+        auto &stamp=g.swipe[b.t%5];
+        stamp.frame=b.t;
+        for(int i=0;i<5;++i)
+            stamp.tips[i]=b.claw.joints[ClawPose::Bones+i];
+        for(int i=0;i<5;++i)
+        {
+            const V tip=stamp.tips[i];
+            const float depth=dot3(tip-cam,forward);
+            if(depth<.6f) continue;
+            int lag=min(4,SwipeTicks-1-b.left);
+            if(lag<=0) continue;
+            const auto &old=g.swipe[(b.t+5-lag)%5];
+            if(old.frame!=b.t-lag)continue;
+            V dx=tip-old.tips[i];
+            float distance=length3(dx);
+            if(distance<.025f || distance>36.f) continue;
+            V dy=XMVector3Cross(forward,dx);
+            if(length3(dy)<.01f)continue;
+            float alpha=ease((depth-.6f)/1.9f)*ease((b.left+11.f)/9.f);
+            M belt(dx*.5f,unit(dy)*(.19f+i*.014f),forward,XMVectorSetW(tip-dx*.5f,1));
+            g.draw(g.clawBelt[i%2],belt,7,XMVectorSet(.76f,.43f,1.12f,.64f*alpha));
+        }
+        // The contact burst is a consequence of a real hit or block.
+        if(b.spent && b.left<=0 && b.left>-8 && dot3(b.target-cam,forward)>.84f)
+            g.draw(g.scratchHit,scale(.49f-.059f*b.left)*cameraPlane*tr(b.target),7,
+                   XMVectorSet(1,.64f,.94f,.76f*ease((b.left+8.f)/8.f)));
     }
     // The shield actor owns the free-flight boost particles.
     drawDamageEffects(g,b,orientation,cameraPlane,perspective);

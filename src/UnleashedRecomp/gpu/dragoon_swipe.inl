@@ -36,6 +36,16 @@
             g.draw(drillAura,barrel,7,rgba(.42f,.62f,1,power*.74f));
             g.draw(thunder,barrel,7,rgba(.71f,.43f,1,power));
             sprite(g,electric,root,1.7f,rgba(.58f,.36f,1,power),tick*.39f);
+            // boss_egb_drill_chage01. The spiral is fixed to the drill
+            // spindle and travels down it, separately from the swipe wake.
+            if (g.sourceEffects)
+                for (int j=0;j<3;++j) {
+                    float u=fmodf(tick*.056f+j/3.f,1.f);
+                    V point=mix(root,drillTip(),u);
+                    float radius=(.7f-.44f*u)*power;
+                    g.draw(g.drillLocus,scale(radius)*rot(0,0,tick*.29f+u*4)*rod*tr(point),
+                           7,rgba(.72f,.64f,1.31f,.72f*power*sinf(3.14159f*u)));
+                }
             const float width=.11f*power;
             if (width>.005f) arc(g,machine.pos("Elbow_L"),root,width,tick*.73f);
         }

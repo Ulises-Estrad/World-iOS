@@ -621,6 +621,11 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
         if((tile/4)%2)side=-side;
         cell(s.sprite(tex,color),foot+Y*(.5f*h),side*w,Y*(.515f*h),tile,2);
     };
+    if(s.sourceEffects && mage && (step==C::Power || step==C::Heal)) {
+        float u=Phoenix::sat(t/162.f);
+        s.glow(auraCenters[0],13.f+u*4.f,ink.alpha(.62f*std::sin(Pi*u)),
+               "source/eff_com_ray_spiral00",u*Pi*1.6f);
+    }
     if(mage && ((step==C::Power || step==C::Heal) || split || enter)){
         float pulse=enter?Phoenix::ease((t-33)/61.f)*(1-Phoenix::ease((t-203)/62.f)):
             split?(step==C::Merge?wide:wide*(.55f+.21f*std::sin(t*.12f))):
@@ -646,6 +651,8 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
         int a=int(t)-112;
         if(a>=-17&&a<18){
             float flash=1-Phoenix::ease(std::abs(a)/18.f);
+            if(s.sourceEffects)
+                s.glow(sockets[0],8.f,{.65f,.79f,1.f,.64f*flash},"source/eff_boss_pet_start_sphere01",a*.028f);
             arc("duel/eff_boss_pet_start_thunder02",sockets[0],9.f,(a+17)/3,white.alpha(.98f*flash));
             arc("duel/eff_common_thunder_pt04_00",sockets[0],4.5f,(a+17)/2,white.alpha(.80f*flash));
             if(a>=0)bolt("duel/eff_boss_pet_start_thunder01",flat(sockets[0]),24,6.f,a/3,white.alpha(.74f*flash));
@@ -669,6 +676,15 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
                 if(q.form==1)arc("duel/eff_com_thunder_04",sockets[0],4.8f,b.tick/3,ink.alpha(w));
             }else arc(step==C::Fist?"duel/eff_comon_thunder01":"duel/eff_boss_afr_thunder",
                        sockets[0],6.7f,b.tick/3,white.alpha(w));
+            if(s.sourceEffects && mage) {
+                const char *belt=q.form==1?"source/eff_com_blur_belt03":
+                                 q.form==0?"source/eff_com_blur_belt01":"source/eff_com_blur_belt02";
+                s.weaponTrack(b.tick,3,sockets[0],1.43f,ink.alpha(.8f*w),belt);
+                if(q.form==0)cell(s.sprite("duel/eff_common_fire_pa16_00",white.alpha(w)),sockets[0],
+                                 rightFX*2.55f,upFX*2.55f,2+(b.tick/4)%10,4);
+            }
+            if(s.sourceEffects && !mage && step!=C::Fist)
+                s.glow(sockets[0],4.f+3.f*w,{.59f,.74f,1.f,.72f*w},"source/eff_common_enargy1",dt*.19f);
             if(dt>=0)s.glow(pt,5*w,white.alpha(.97f*w),"duel/eff_common_hitshock00",.1f*dt);
         }
     }
@@ -684,6 +700,11 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
         for(int j=0;j<5;++j){
             Vec pt=b.bird+radial(1.257f*j-t*.046f)*5.3f;
             arc("duel/eff_comon_electric1",pt,5.1f,j+b.tick/2,{.47f,.74f,1,.63f*u});
+        }
+        if(s.sourceEffects) {
+            s.glow(b.bird,11.f+5.f*u,ink.alpha(.71f*u),"source/eff_common_enargy1",t*.058f);
+            Vec turn=radial(t*.09f)*14.f;
+            s.quad(s.sprite("source/eff_boss_chn_tornado2",ink.alpha(.55f*u)),flat(b.bird)+Y*.3f,turn,cross(Y,turn));
         }
         s.glow(b.bird,14.5f,ink.alpha(.57f*u),"duel/eff_comon_circle01");
     }

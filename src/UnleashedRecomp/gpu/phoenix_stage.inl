@@ -367,6 +367,9 @@ static void prepareAssets()
             return;
         }
         auto &data = runtime->data;
+        if (current->sourceEffects)
+            for (const auto &[key,index]:current->images)
+                if(key.starts_with("source/")) resources->textures[key]=index;
         for (auto &[name, image] : data.textures)
         {
             if (image.pixels.empty()) continue;
@@ -1913,6 +1916,19 @@ static void trialClub(Phoenix::Scene &s, const Phoenix::Fight &b, Rig &rig, Phoe
         return;
     }
     s.model("ap/weapon",club,false,{},true);
+    if(s.sourceEffects && attack && b.nightMove()==Move::Triple) {
+        // The edge is sampled after the club pivot and ground correction.
+        // A left-hand sweep never borrows the mallet trail.
+        Vec end=club(Y*4.1f);
+        for(int k:Fight::ClubHits) {
+            float u=t-k;
+            if(u< -12 || u>9) continue;
+            float fade=Phoenix::ease((u+12)/7.f)*(1-Phoenix::ease((u-1)/8.f));
+            s.weaponTrack(b.tick,1,end,2.18f,{.30f,.87f,1.12f,.74f*fade},"source/eff_com_blur_belt01");
+            if(u>=0)
+                s.glow(end,3.45f+u*.42f,{.59f,.94f,1,.72f*fade},"source/eff_common_hitshock00",k*.13f);
+        }
+    }
     if (rest>0) s.shadow(club(Y*4.1f),4.f*rest);
 }
 
@@ -2039,6 +2055,19 @@ static void splash(Phoenix::Scene &s, Phoenix::Vec at, int age, float size)
     float t=age/34.f;
     float fade=1-Phoenix::ease(t);
     float r=size*(1.2f+8*t);
+    if (s.sourceEffects) {
+        // The two native liquid sheets turn with the impact. Keep spray
+        // occluded by the surviving ice floes and the edge of the stage.
+        for (int j=0;j<2;++j) {
+            auto &spray=s.sprite(j?"source/eff_com_liquid01":"source/eff_com_liquid00",
+                                 Color{.58f,.81f,1,.72f*fade});
+            for(int k=0;k<6;k++) {
+                Vec dir=radial(k*Pi/3.f+j*.48f);
+                float h=(2.5f+k%3)*size*std::sin(t*Pi);
+                s.quad(spray,at+dir*(r*.66f)+Y*h,cross(Y,dir)*(r*.57f),Y*h+dir*(r*.32f));
+            }
+        }
+    }
     auto &foam=s.batch("eff_com_ray_ring05",Mode::Glow,{.54f,.83f,1,.8f*fade});
     for (int i=0;i<2;++i)
     {
@@ -2157,6 +2186,10 @@ static void nightWarning(Phoenix::Scene &s,const Phoenix::Fight &b,Phoenix::Vec 
     Color tint=style==0 ? Color{.17f,.69f,1.48f} : style==1 ? Color{.13f,1.13f,.82f} :
                                                       Color{.54f,.66f,1.49f};
     Vec core=lerp(chest,socket,.16f);
+    if (s.sourceEffects) {
+        s.glow(socket,(5.f+9.f*t),tint.alpha(.67f*power),"source/eff_em_titn_shockwave_ray00",t*1.3f);
+        s.glow(core,12.f+8.f*t,tint.alpha(.40f*power),"source/eff_com_blur_belt03",t*2.1f,.47f);
+    }
     s.glow(core,10+12*t,tint.alpha(.84f*power));
     for (int j=0;j<3;++j)
     {
@@ -2558,6 +2591,59 @@ static void nightWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float sec
                 s.quad(cloud,center,s.camera.right*size*1.3f,s.camera.up*size);
             }
         }
+        if (s.sourceEffects)
+        {
+            // Common night enemy aura, sampled at the current animated
+            // torso. Keep the cold edge light behind the body and let
+            // the player-owned finisher's gold take over on contact.
+            Vec center=lerp(joint("Hips"),joint("Head"),.55f);
+            if(!b.finisher() && b.phase!=P::Fall) {
+                for(int layer=0;layer<2;layer++) {
+                    auto &mist=s.sprite(layer?"source/eff_common_darkfire_pa16_00":"source/eff_common_smoke_pa16_00",
+                        layer?Color{.9f,.9f,1.f,.47f}:(titan?Color{.25f,.81f,1.f,.15f}:Color{.83f,.25f,1.f,.16f}));
+                    for(int j=0;j<8;j++){
+                        float u=std::fmod(.011f*b.tick+.384f*j+.43f*layer,1.f);
+                        Vec at=center+radial(j*2.4f+b.tick*.008f)*(titan?6.3f:7.f)+Y*(u*11.f-5.2f)+s.camera.forward*2.f;
+                        int cell=int(u*16);
+                        float w=(layer?4.45f:6.1f)*std::sin(Pi*u);
+                        s.quad(mist,at,s.camera.right*w,s.camera.up*(w*1.29f),
+                               .25f*(cell%4)+.002f,.25f*(cell/4)+.002f,.246f,.246f);
+                    }
+                }
+            }
+            if (b.phase==P::Orbit) {
+                int dt=b.frame-b.trialContact();
+                if (move==Move::Wave || move==Move::BodySlam) {
+                    if(dt>=0 && dt<24) {
+                        float u=dt/24.f, r=6.f+u*26.f;
+                        Vec at=flat(joint("Hips"))+Y*.22f;
+                        Color tint=titan?Color{.58f,.91f,1.f}:Color{.85f,.8f,1.f};
+                        s.quad(s.sprite("source/eff_com_shockwave03",tint.alpha(.78f*(1-u))),
+                               at,Vec{r,0,0},Z*r);
+                        s.glow(at+Y*1.5f,9.f+u*9.f,tint.alpha(.72f*(1-u)*(1-u)),
+                               titan?"source/eff_em_titn_shockwave_ray00":"source/eff_common_ray01");
+                    }
+                } else if (move!=Move::Triple && dt>=-11 && dt<=9) {
+                    Vec fist=joint(titan || b.leftPunch()?"Hand_L":"Hand_R");
+                    float w=Phoenix::ease((dt+11)/6.f)*(1-Phoenix::ease((dt-1)/8.f));
+                    if(titan) s.weaponTrack(b.tick,2,fist,2.04f,{.35f,.93f,1.12f,.61f*w},"source/eff_com_blur_belt02");
+                    if(dt>=0) s.glow(fist,3.7f+.22f*dt,{.86f,.81f,1,.64f*w},"source/eff_common_hitshock00");
+                }
+            }
+            if (!titan && b.phase==P::Rush) {
+                int dt=b.frame-Fight::Breakout;
+                if(dt>=0 && dt<21){
+                    // em_dark_recb_sp_damage, centered on the rupturing
+                    // belly. Multiple sheets share the same release tick.
+                    Vec at=s.lightOrigin-s.camera.forward*4.8f;
+                    float u=dt/21.f;
+                    s.glow(at,8+u*17,Color{1,.78f,.44f,.83f*(1-u)},"source/eff_com_shockwave03",u*.83f);
+                    s.glow(at,10+u*6,white.alpha(1-u),"source/eff_common_hitshock00");
+                    for(int j=0;j<8;++j)
+                        s.glow(at+radial(j*2.4f)*(6+u*16)+Y*(u*(j%5)*3),2.7f,white.alpha(1-u),"source/eff_com_star00",j+u);
+                }
+            }
+        }
         if (titan) nightWarning(s,b,joint("Hand_R"),lerp(joint("Hips"),joint("Head"),.6f));
         slamFront(s,b);
         if (b.waterLanding && b.frame>=Fight::Land)
@@ -2586,6 +2672,8 @@ static void drawWorld()
     bank.prepareCry(pressure || (!fight.trial && fight.phase == Phoenix::Phase::Arrival &&
                     fight.roarAge() < Phoenix::Fight::Pulses.back() + Phoenix::Fight::PulseLife));
     auto &scene = r.scene;
+    scene.sourceEffects = current->sourceEffects;
+    if (fight.tick<2)scene.track=Phoenix::Scene::Track{};
     Battle motion;
     const bool results = fight.phase == Phoenix::Phase::Results;
     const float seconds = results && rankStart ? float(titanMillis() - rankStart) * .001f : 0.f;
@@ -2739,6 +2827,12 @@ static void drawWorld()
             params.shotCurve = XMVectorSet(float(fight.city.form), texture.find("_stick") != S::npos ? 1.f : 0.f,
                                           0.f, fight.hitFlash * .037f);
         }
+        // Negative y designates a NightEnemyCommon noise map. The other
+        // surfaces retain their normal maps, including the hammer and armor.
+        if (surface==22 && scene.sourceEffects &&
+            (texture.starts_with("ap/em_titn_body") || texture.starts_with("ho/em_dark_recb_") ||
+             texture.starts_with("dg/em_ptra_body")))
+            params.shotTex=XMVectorSetY(params.shotTex,-bank.texture("source/em_dark01_noise"));
         if (surface == 20)
         {
             if (!bank.resolveCry())

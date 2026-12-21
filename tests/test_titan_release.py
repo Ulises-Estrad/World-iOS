@@ -89,7 +89,7 @@ class TitanRelease(unittest.TestCase):
         full = entries(dragoon=True, previews=True, trials=True)
         self.assertEqual(set(full) - set(base), {"SoloGaia/Night.bin", "SoloGaia/TitanLoading.dds",
                                                 "SoloGaia/MotherLoading.dds", "SoloGaia/Duel.bin",
-                                                "SoloGaia/MasterLoading.dds", "SoloGaia/GuardianLoading.dds"})
+                                                "SoloGaia/MasterLoading.dds", "SoloGaia/GuardianLoading.dds", "SoloGaia/BossEffects.bin"})
         self.assertEqual({path for path in base if base[path] != full[path]},
                          {"mods/DayStageArcade/+WorldMap.ar.00", "mods/DayStageArcade/+WorldMap.arl"})
         with self.assertRaises(ValueError):

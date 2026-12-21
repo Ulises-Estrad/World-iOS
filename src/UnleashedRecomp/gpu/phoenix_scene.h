@@ -593,6 +593,31 @@ struct Scene
     size_t count = 0, bossFirst = 0, bossEnd = 0;
     Frame brokenClub{};
     int brokenAt=-1;
+    bool sourceEffects = false;
+    // Trails are sampled in world space from a weapon or hand socket,
+    // never projected from the HUD or extrapolated from Sonic's position.
+    struct Track {
+        Vec position[5]{};
+        int stamp[5]{-100,-100,-100,-100,-100};
+        int id = -1;
+    } track;
+    void weaponTrack(int tick,int id,Vec tip,float width,Color color,const char *texture)
+    {
+        if (!sourceEffects || color.a<=0 || tick<0) return;
+        if (track.id!=id) { track=Track{};track.id=id; }
+        track.position[tick%5]=tip;
+        track.stamp[tick%5]=tick;
+        for(int j=1;j<=4 && tick>=j;++j) {
+            unsigned n=(tick-j)%5;
+            if(track.stamp[n]!=tick-j)break;
+            Vec to=track.position[(n+1)%5],from=track.position[n];
+            if(len(to-from)>13 || len(to-from)<.025f)continue;
+            if(dot(to-camera.eye,camera.forward)<1.8f)continue;
+            Vec y=unit(cross(to-from,camera.forward),camera.up);
+            quad(sprite(texture,color.alpha(1-j*.19f)),(from+to)*.5f,
+                 (to-from)*.58f,y*(width*(1-j*.15f)));
+        }
+    }
     explicit Scene(Data &d) : data(d)
     {
     }
@@ -995,6 +1020,14 @@ struct Scene
                     float yaw = time * 13.f + band * 1.57f;
                     Vec across = radial(yaw) * (7.5f - band);
                     Vec at = b.bird - Y * (1.5f + band * 2.7f);
+                    if (sourceEffects) {
+                        auto &wind=sprite("source/eff_boss_chn_wind1",plumeFire.alpha(.49f*strength));
+                        Vec edge=at+across;
+                        quad(wind,edge,cross(Y,across)*.51f,Y*4.7f);
+                        Vec turn=radial(yaw+time*6.f)*(9.f-band);
+                        quad(sprite("source/eff_boss_chn_tornado2",flameFront.alpha(.42f*strength)),
+                             at+Y*.45f,turn,cross(Y,turn));
+                    }
                     quad(batch("eff_boss_chn_tornado", Mode::Glow, white.alpha(strength * .62f)), at,
                          across, cross(Y, across));
                 }

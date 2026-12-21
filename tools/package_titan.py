@@ -60,7 +60,7 @@ def entries(path=MANIFEST, *, dragoon=False, previews=False, trials=False, title
             raise ValueError("Night stages use the combined world map preview atlas")
         names = {"mods/DayStageArcade/+WorldMap.ar.00", "mods/DayStageArcade/+WorldMap.arl",
                  "SoloGaia/Night.bin", "SoloGaia/TitanLoading.dds", "SoloGaia/MotherLoading.dds",
-                 "SoloGaia/Duel.bin", "SoloGaia/MasterLoading.dds", "SoloGaia/GuardianLoading.dds"}
+                 "SoloGaia/Duel.bin", "SoloGaia/MasterLoading.dds", "SoloGaia/GuardianLoading.dds", "SoloGaia/BossEffects.bin"}
         for line in path.with_name("night_trials.sha256").read_text(encoding="ascii").splitlines():
             digest, name = line.split("  ", 1)
             if name not in names or len(digest) != 64 or len(bytes.fromhex(digest)) != 32:
@@ -146,7 +146,7 @@ def check_boss_code(compiled_ipa, *, phoenix, dragoon, trials=False, swipes=Fals
     for required, name, markers in (
         (swipes, "Colossus swipes", (b"SoloGaia/GaiaSwipes.bin", b"las2_battle_b01", b"las2_battle_b02", b"las2_battle_a03")),
         (trials, "Night trials", (b"GoToMykonosETF", b"GoToSnowETF", b"SoloGaia/Night.bin",
-                                  b"GoToNYETF", b"GoToPetraBoss", b"SoloGaia/Duel.bin")),
+                                  b"GoToNYETF", b"GoToPetraBoss", b"SoloGaia/Duel.bin", b"SoloGaia/BossEffects.bin")),
         (phoenix, "Dark Gaia Phoenix", (b"GoToChinaBoss", b"Phoenix.bin")),
         (dragoon, "Egg Dragoon", (b"GoToEggManLandBoss", b"SoloGaia/Dragoon/Scene.bin", b"SoloGaia/Dragoon/Audio.bin")),
     ):

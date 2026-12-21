@@ -396,6 +396,26 @@ float4 ps(Out i) : SV_Target
             rim = env*fresnel*.57 + edge*(.044+.086*grain)*(.4+.6*mask.x);
             emission = base.rgb*(.81 + .24*direct + mask.y*(form==3 ? 1.0 : 3.0)*(.24+.44*grain));
         }
+        else if (shotTex.y < 0)
+        {
+            // g_FalloffColor0/1, g_FalloffParam, g_NoiseScrollScale,
+            // g_NoisePower and mrgEmissionPower from titn, recb and ptra.
+            bool club = lightParams.w==1;
+            bool snow = lightParams.w==2;
+            float3 lower = club ? float3(0,-1,0) : snow ? float3(.1,-.6,-.3) : float3(.5,-1,-2);
+            float3 upper = club ? float3(0,1.5,1.5) : snow ? float3(-.6,.7,.6) : float3(-1,1,2);
+            float2 curve = club ? float2(.5,1) : snow ? float2(2.5,.8) : float2(2,.5);
+            float2 power = club ? float2(1.5,4) : snow ? float2(5,.8) : float2(1,2);
+            float2 drift = (club ? float2(-.01,-.01) : float2(.1,-.1))*param.z;
+            uint sheet = (uint)(-shotTex.y);
+            float2 noise = float2(tex[sheet].Sample(samp[0],i.uv+drift).r,
+                                  tex[sheet].Sample(samp[0],i.uv-drift).g);
+            float grain = dot(power,noise)/(power.x+power.y);
+            float k = saturate(curve.x*pow(1-saturate(dot(n,view)),curve.y));
+            float3 edge = max(0.,lerp(lower,upper,k));
+            rim = fresnel*env*.65 + edge*(.065+.14*grain)*(.25+.75*mask.x);
+            emission = base.rgb*(.8+.26*direct+mask.y*(club?1.2:snow?3:3.5)*(.23+.38*grain));
+        }
         color = reflection + emission + rim + fill * .22;
         color += sonicLight(i.world,n,view) * (.17 + base.rgb * .28);
         color += float3(1,.65,.25) * shotCurve.w;
