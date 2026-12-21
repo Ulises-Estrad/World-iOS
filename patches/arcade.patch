@@ -3149,10 +3149,10 @@ index ec4e1a8..11b219b 100644
      __imp__sub_82586698(ctx, base);
  }
 diff --git a/UnleashedRecomp/patches/player_patches.cpp b/UnleashedRecomp/patches/player_patches.cpp
-index cce0a58..2919752 100644
+index cce0a58..d126722 100644
 --- a/UnleashedRecomp/patches/player_patches.cpp
 +++ b/UnleashedRecomp/patches/player_patches.cpp
-@@ -4,20 +4,181 @@
+@@ -4,20 +4,182 @@
  #include <os/logger.h>
  #include <app.h>
  #include <sdl_events.h>
@@ -3186,10 +3186,11 @@ index cce0a58..2919752 100644
 +    static_assert(offsetof(Leave, type) == 24 && offsetof(Leave, lock) == 36);
 +    guest_stack_var<Leave> leave;
 +    leave->type = 0;
-+    // Match the downhill entry instead of clearing the first line of rings.
-+    leave->angle = -9.f;
++    // Let the follow camera settle above the chute. Keep the exit centered
++    // through the ring line, then return steering before the first enemies.
++    leave->angle = -4.f;
 +    leave->speed = 67.f;
-+    leave->lock = 0.08f;
++    leave->lock = 1.15f;
 +    GuestToHostFunction<void>(__imp__sub_82669E20, car, leave.get());
 +}
 +#endif
@@ -3335,7 +3336,7 @@ index cce0a58..2919752 100644
          return;
  
      if (auto pGameDocument = SWA::CGameDocument::GetInstance())
-@@ -29,22 +190,44 @@ PPC_FUNC(sub_82624308)
+@@ -29,22 +191,44 @@ PPC_FUNC(sub_82624308)
      }
  }
  
@@ -3383,7 +3384,7 @@ index cce0a58..2919752 100644
      }
  }
  
-@@ -52,6 +235,16 @@ void ResetScoreOnRestartMidAsmHook()
+@@ -52,6 +236,16 @@ void ResetScoreOnRestartMidAsmHook()
  {
      g_lastEnemyScore = 0;
      g_lastTrickScore = 0;

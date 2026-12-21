@@ -2,13 +2,15 @@
 
 Eggmanland keeps its original rollercoaster and airborne car. The first ground
 contact after launch runs the native sled break and releases Sonic onto the
-green chute. This exit neither costs rings nor requires a damage event.
+green chute. The camera settles during a brief guided exit before the first
+enemies. This exit neither costs rings nor requires a damage event.
 
-In Cool Edge the launch boards keep steering locked through the first whale.
-A second impulse carries Sonic from its back to the far ice shelf and its
-2D camera switch. On Hard, two robots flank the landing instead of blocking
-the center of the shelf before Sonic can steer. Missing the boards and boosting along the water leads to
-an invisible stop and a fall before the whale.
+In Cool Edge, the ramp holds steering through the run along the whale.
+At the original tail flip, Sonic rises with the fluke and then arcs onto
+the first dash panel in the 2D ice section. The Hard layout needs a slightly
+different heading. Two robots flank its landing to leave room for Sonic.
+Missing the boards and boosting along the water leads to an invisible stop
+and a fall before the whale.
 
 The title starts its original music as soon as the scene clock starts.
 On iPhone, Circle at the root stays on the title. Back inside Options still

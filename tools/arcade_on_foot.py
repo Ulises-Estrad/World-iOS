@@ -5,6 +5,7 @@ Keep the coaster launch. Adapt the first whale's ramp and tail to a runner.
 """
 import argparse
 import hashlib
+import math
 from pathlib import Path
 import re
 import struct
@@ -49,11 +50,12 @@ def remove_sleds(data, expected):
     return result
 
 
-def whale_route(data):
+def whale_route(data, hard):
     """Use the stage's collision actions so the game owns physics and inputs."""
+    capacity = len(data)
     root = ET.fromstring(data)
     ids = {n.findtext("SetObjectID") for n in root}
-    if any(str(num) in ids for num in range(64332, 64337)):
+    if any(str(num) in ids for num in range(64332, 64338)):
         raise ValueError("Whale exit object ID already in use")
 
     def trigger(tag, number, xyz, rotation, **settings):
@@ -73,12 +75,17 @@ def whale_route(data):
                        IsStartVelocityConstant="true", OutOfControl=hold, Pitch=pitch,
                        SpeedMin=0, m_IsGroundOnly="false")
 
-    # Aim at the center of the far ice ledge and use its existing 2D switch.
-    # Keep the whale's spout, landing splash, animation and camera events.
+    # Whale 2670 calls tailup at x=-1216. The animated point_jump starts
+    # rising at x=-1218. Use its measured lift for the first 13 frames,
+    # then let gravity bring Sonic down at the start of the 2D shelf.
+    # The Hard board sends him along a line about four units to the side.
+    heading = math.radians(-96.0 if hard else -94.95) / 2
+    toward_ice = (math.cos(heading), 0, math.sin(heading), 0)
     across = (0.70710678, 0, -0.70710678, 0)
     exit_nodes = [
-        impulse(64332, (-1111.4, -337, -1690), (0.68961954, 0, -0.72417186, 0),
-                60, 25, 115, 36, 3.45),
+        impulse(64332, (-1217.7, -352, -1690), toward_ice, 60, 63, 258, 47, 1.2),
+        # Cross 3D-to-2D switch 2152 and roll over dash panel 2638.
+        impulse(64337, (-1248.4, -320, -1690), toward_ice, 60, 42, 96, 22.35, 1.86),
         # The missed-ramp line is underwater relative to the valid arc.
         # Scrub boost momentum first so the fall is vertical at the wall.
         impulse(64333, (-810, -361, -1701), across, 250, 34, 1, 7, 1),
@@ -89,18 +96,37 @@ def whale_route(data):
         trigger("FallDeadCollision", 64336, (-811, -366, -1701), (0.70710678, 0.70710678, 0, 0),
                 Collision_Height=36, Collision_Width=700),
     ]
+    # Keep the original 2D switch. Settle onto its path over the five frames
+    # before the first panel, and view the rising fluke from the side.
+    camera = {
+        "2152": {"m_PathEaseTime": 0.08},
+        "2675": {"Ease_Time_Enter": 0.88, "Ease_Time_Leave": 1.1, "Collision_Width": 172,
+                 "Position/x": -1207},
+        "2676": dict(Distance=28, Pitch=26, Yaw=-161, TargetOffset_Up=1),
+    }
+
+    def frame_tail(match):
+        node = ET.fromstring(match[0])
+        values = camera.get(node.findtext("SetObjectID"))
+        if values is None:
+            return match[0]
+        for attr, value in values.items():
+            node.find(attr).text = str(value)
+        return ET.tostring(node, encoding="utf-8")
+
+    data = re.sub(rb"<(ChangeVolumeCamera|ObjCameraParallel|ChangeMode_3Dto2D)>.*?</\1>", frame_tail, data, flags=re.S)
     output = data.replace(b"</SetObject>", b"\n".join(exit_nodes) + b"\n</SetObject>")
     # Only consume indentation. The AR directory and subsequent offsets stay intact.
     output = re.sub(rb"\n +<", b"\n<", output, count=2000)
-    if len(output) > len(data) or len(ET.fromstring(output)) != len(root) + len(exit_nodes):
+    if len(output) > capacity or len(ET.fromstring(output)) != len(root) + len(exit_nodes):
         raise ValueError("Whale launch does not fit in original layer")
-    return output.ljust(len(data), b" ")
+    return output.ljust(capacity, b" ")
 
 
 def convert(data, expected):
     layer = remove_sleds(data, expected)
     if 2175 in expected:
-        layer = whale_route(layer)
+        layer = whale_route(layer, hard=2140 in expected)
     if 2175 in expected and 2140 in expected:
         # The Hard route used the sled as a weapon on landing. Keep both
         # robots on the shelf but clear its center line until control returns.
@@ -113,13 +139,13 @@ def convert(data, expected):
                 return item.replace(b"<z>-1702.05</z>", b"<z>-1706.65</z>")
             return item
         layer = re.sub(rb"<eFighter>.*?</eFighter>", flank, layer, flags=re.S)
-    # The retail four-second steering lock ends just before Sonic reaches
-    # the launch. Keep it until the tail impulse takes over on all lanes.
+    # Cover the whole run along the back. The fin and landing impulses
+    # replace this lock, then the original dash panel returns control.
     def board(match):
         item = match[0]
         key = ET.fromstring(item).findtext("SetObjectID")
         if key in {"2672", "13072", "2847", "2848", "2849"}:
-            return item.replace(b"<OutOfControl>4</OutOfControl>", b"<OutOfControl>5</OutOfControl>")
+            return item.replace(b"<OutOfControl>4</OutOfControl>", b"<OutOfControl>8</OutOfControl>")
         return item
     result = re.sub(rb"<JumpBoard3D>.*?</JumpBoard3D>", board, layer, flags=re.S)
     if len(result) != len(data):
