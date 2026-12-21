@@ -280,7 +280,8 @@ PPC_FUNC(sub_82588E78)
     const auto* sequence = GuestString(base, ctx.r3.u32 + 0xA8);
     const auto* stage = sequence ? ArcadeNative::FindStage(sequence) : nullptr;
     const bool alternate = ArcadeMusic::BeginStage(stage);
-    DayCheckpoint::begin(stage && !ArcadeMusic::soloGaia.load(std::memory_order_relaxed));
+    DayCheckpoint::begin(stage && !ArcadeMusic::soloGaia.load(std::memory_order_relaxed),
+                         stage && stage->sequence == "GoToEggManLandAction");
     if (stage)
         LOGFN("Arcade music: {} uses {}", stage->sequence,
               PhoenixRoute::selected ? "Dark Gaia Phoenix" : DragoonRoute::selected ? "Egg Dragoon" : alternate ? "CrossWorlds" : "original");

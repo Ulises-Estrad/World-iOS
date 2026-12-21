@@ -15,7 +15,14 @@ int main()
 {
     using namespace DayCheckpoint;
     Member m{};
+    begin(true, true);
+    assert(active && eggmanland);
+    clear();
+    assert(eggmanland);
+    begin(false, true);
+    assert(!active && !eggmanland);
     begin(true);
+    assert(!eggmanland);
     m.clock = 300;
     m.m_ScoreInfo = {300, 400, 1, 2.f};
     restore(m);

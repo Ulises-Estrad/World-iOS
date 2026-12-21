@@ -1846,7 +1846,7 @@ index a765d12..f880b50 100644
  
  GUEST_FUNCTION_HOOK(sub_82BD4668, XCreateFileA);
 diff --git a/UnleashedRecomp/kernel/xam.cpp b/UnleashedRecomp/kernel/xam.cpp
-index 357b791..2345fab 100644
+index 357b791..31ea7e8 100644
 --- a/UnleashedRecomp/kernel/xam.cpp
 +++ b/UnleashedRecomp/kernel/xam.cpp
 @@ -401,10 +401,15 @@ uint32_t XamInputGetCapabilities(uint32_t unk, uint32_t userIndex, uint32_t flag
@@ -1902,7 +1902,7 @@ index 357b791..2345fab 100644
          if (keyboardState[Config::Key_LeftTrigger])
              state->Gamepad.bLeftTrigger = 0xFF;
          if (keyboardState[Config::Key_RightTrigger])
-@@ -478,6 +513,19 @@ uint32_t XamInputGetState(uint32_t userIndex, uint32_t flags, XAMINPUT_STATE* st
+@@ -478,6 +513,24 @@ uint32_t XamInputGetState(uint32_t userIndex, uint32_t flags, XAMINPUT_STATE* st
          state->Gamepad.sThumbRY = 0;
      }
  
@@ -1919,6 +1919,11 @@ index 357b791..2345fab 100644
 +        state->Gamepad={};
 +        state->Gamepad.wButtons=TitanFadeActive()?0:start;
 +    }
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE) && (defined(UNLEASHED_RECOMP_IOS) || TARGET_OS_IOS)
++    extern bool ArcadeMobileTitleBlocksBack();
++    if ((state->Gamepad.wButtons & XAMINPUT_GAMEPAD_B) && ArcadeMobileTitleBlocksBack())
++        state->Gamepad.wButtons &= ~XAMINPUT_GAMEPAD_B;
++#endif
      ByteSwapInplace(state->Gamepad.wButtons);
      ByteSwapInplace(state->Gamepad.sThumbLX);
      ByteSwapInplace(state->Gamepad.sThumbLY);
@@ -2290,14 +2295,25 @@ index 8a284b9..84292cf 100644
      #else
          if (func)
 diff --git a/UnleashedRecomp/patches/CGameModeStageTitle_patches.cpp b/UnleashedRecomp/patches/CGameModeStageTitle_patches.cpp
-index 1cf6725..e14f1ff 100644
+index 1cf6725..f3ce7c9 100644
 --- a/UnleashedRecomp/patches/CGameModeStageTitle_patches.cpp
 +++ b/UnleashedRecomp/patches/CGameModeStageTitle_patches.cpp
-@@ -7,8 +7,17 @@ PPC_FUNC(sub_825518B8)
+@@ -7,8 +7,28 @@ PPC_FUNC(sub_825518B8)
  {
      auto pGameModeStageTitle = (SWA::CGameModeStageTitle*)g_memory.Translate(ctx.r3.u32);
  
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    // The native sys_title cue waits 1.1 s for a slash we no longer play.
++    // Advance only that timer once the title scene itself starts ticking.
++    // The guest retains its bank readiness, one-shot flag and loop control.
++    const auto title = ctx.r3.u32;
++    if (!PPC_LOAD_U8(title + 0x22C) && !PPC_LOAD_U8(title + 0x238))
++    {
++        auto& cueTimer = *reinterpret_cast<be<float>*>(base + title + 0x234);
++        if (float(cueTimer) > 0.f && float(cueTimer) <= 1.1f)
++            cueTimer = 1.11f;
++    }
++
 +    // Keep idle title input/animation active without entering the attract movie.
 +    pGameModeStageTitle->m_AdvertiseMovieWaitTime = 0;
 +#endif
@@ -2512,10 +2528,19 @@ index 51990fa..7c3bc4e 100644
      }
  }
 diff --git a/UnleashedRecomp/patches/CTitleStateIntro_patches.cpp b/UnleashedRecomp/patches/CTitleStateIntro_patches.cpp
-index 4affb80..0b2401e 100644
+index 4affb80..79f1052 100644
 --- a/UnleashedRecomp/patches/CTitleStateIntro_patches.cpp
 +++ b/UnleashedRecomp/patches/CTitleStateIntro_patches.cpp
-@@ -17,14 +17,21 @@ static int g_quitMessageResult = -1;
+@@ -12,19 +12,28 @@
+ static std::atomic<bool> g_faderBegun = false;
+ 
+ bool g_quitMessageOpen = false;
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE) && (defined(UNLEASHED_RECOMP_IOS) || TARGET_OS_IOS)
++#define ARCADE_MOBILE_TITLE
++#else
+ static int g_quitMessageResult = -1;
++#endif
+ 
  static std::atomic<bool> g_corruptSaveMessageOpen = false;
  static int g_corruptSaveMessageResult = -1;
  
@@ -2529,15 +2554,21 @@ index 4affb80..0b2401e 100644
  
  static bool ProcessQuitMessage()
  {
-+#if defined(UNLEASHED_RECOMP_IOS) && defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
-+    g_quitMessageOpen = false;
-+    g_quitMessageResult = -1;
++#ifdef ARCADE_MOBILE_TITLE
 +    return false;
-+#endif
++#else
      if (!g_quitMessageOpen)
          return false;
  
-@@ -60,6 +67,7 @@ static bool ProcessCorruptSaveMessage()
+@@ -43,6 +52,7 @@ static bool ProcessQuitMessage()
+     }
+ 
+     return true;
++#endif
+ }
+ 
+ static bool ProcessCorruptSaveMessage()
+@@ -60,6 +70,7 @@ static bool ProcessCorruptSaveMessage()
      return true;
  }
  
@@ -2545,7 +2576,7 @@ index 4affb80..0b2401e 100644
  static bool ProcessCorruptAchievementsMessage()
  {
      if (!g_corruptAchievementsMessageOpen)
-@@ -84,6 +92,7 @@ static bool ProcessCorruptAchievementsMessage()
+@@ -84,6 +95,7 @@ static bool ProcessCorruptAchievementsMessage()
      return true;
  }
  
@@ -2553,7 +2584,7 @@ index 4affb80..0b2401e 100644
  static bool ProcessUpdateAvailableMessage()
  {
      if (!g_updateAvailableMessageOpen)
-@@ -136,6 +145,7 @@ void PressStartSaveLoadThreadMidAsmHook()
+@@ -136,6 +148,7 @@ void PressStartSaveLoadThreadMidAsmHook()
          g_faderBegun.wait(true);
      }
  
@@ -2561,7 +2592,7 @@ index 4affb80..0b2401e 100644
      if (!AchievementManager::LoadBinary())
          LOGFN_ERROR("Failed to load achievement data... (status code {})", (int)AchievementManager::BinStatus);
  
-@@ -144,6 +154,7 @@ void PressStartSaveLoadThreadMidAsmHook()
+@@ -144,6 +157,7 @@ void PressStartSaveLoadThreadMidAsmHook()
          g_corruptAchievementsMessageOpen = true;
          g_corruptAchievementsMessageOpen.wait(true);
      }
@@ -2569,7 +2600,7 @@ index 4affb80..0b2401e 100644
  }
  
  // SWA::CTitleStateIntro::Update
-@@ -157,13 +168,19 @@ PPC_FUNC(sub_82587E50)
+@@ -157,13 +171,19 @@ PPC_FUNC(sub_82587E50)
      {
          __imp__sub_82587E50(ctx, base);
      }
@@ -2580,7 +2611,7 @@ index 4affb80..0b2401e 100644
 +#endif
 +             !g_faderBegun)
      {
-+#if !defined(UNLEASHED_RECOMP_IOS) || !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++#ifndef ARCADE_MOBILE_TITLE
          if (auto pInputState = SWA::CInputState::GetInstance())
          {
              if (pInputState->GetPadState().IsTapped(SWA::eKeyState_B) && *pTime > 0.5f)
@@ -2591,7 +2622,7 @@ index 4affb80..0b2401e 100644
          if (!ProcessQuitMessage())
              __imp__sub_82587E50(ctx, base);
 diff --git a/UnleashedRecomp/patches/CTitleStateMenu_patches.cpp b/UnleashedRecomp/patches/CTitleStateMenu_patches.cpp
-index 61ac40d..4b45543 100644
+index 61ac40d..2c7690a 100644
 --- a/UnleashedRecomp/patches/CTitleStateMenu_patches.cpp
 +++ b/UnleashedRecomp/patches/CTitleStateMenu_patches.cpp
 @@ -15,6 +15,7 @@ static bool g_installMessageOpen = false;
@@ -2602,7 +2633,28 @@ index 61ac40d..4b45543 100644
  #if TARGET_OS_IOS
  #include <CoreFoundation/CoreFoundation.h>
  
-@@ -73,38 +74,49 @@ PPC_FUNC(sub_825882B8)
+@@ -65,46 +66,70 @@ static bool ProcessInstallMessage()
+     return true;
+ }
+ 
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE) && (defined(UNLEASHED_RECOMP_IOS) || TARGET_OS_IOS)
++// The PPC title menu caches cancel before the state update. Filter it
++// before the snapshot so Circle cannot take Start back to Press Start.
++std::atomic<bool> g_arcadeMobileTitle{false};
++bool ArcadeMobileTitleBlocksBack()
++{
++    return g_arcadeMobileTitle.load(std::memory_order_relaxed) && !OptionsMenu::s_isVisible;
++}
++#endif
++
+ // SWA::CTitleStateMenu::Update
+ PPC_FUNC_IMPL(__imp__sub_825882B8);
+ PPC_FUNC(sub_825882B8)
+ {
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE) && (defined(UNLEASHED_RECOMP_IOS) || TARGET_OS_IOS)
++    g_arcadeMobileTitle.store(true, std::memory_order_relaxed);
++#endif
+     auto pTitleStateMenu = (SWA::CTitleStateMenu*)g_memory.Translate(ctx.r3.u32);
      auto pGameDocument = SWA::CGameDocument::GetInstance();
  
      auto pInputState = SWA::CInputState::GetInstance();
@@ -2661,7 +2713,7 @@ index 61ac40d..4b45543 100644
          {
              Game_PlaySound("sys_worldmap_window");
              Game_PlaySound("sys_worldmap_decide");
-@@ -116,7 +128,7 @@ PPC_FUNC(sub_825882B8)
+@@ -116,7 +141,7 @@ PPC_FUNC(sub_825882B8)
          g_installMessageOpen = true;
      }
  
@@ -2670,7 +2722,7 @@ index 61ac40d..4b45543 100644
          __imp__sub_825882B8(ctx, base);
  
      if (isOptionsIndex)
-@@ -144,5 +156,23 @@ void TitleMenuRemoveStorageDeviceOptionMidAsmHook(PPCRegister& r11)
+@@ -144,5 +169,23 @@ void TitleMenuRemoveStorageDeviceOptionMidAsmHook(PPCRegister& r11)
  
  void TitleMenuAddInstallOptionMidAsmHook(PPCRegister& r3)
  {
@@ -2695,7 +2747,7 @@ index 61ac40d..4b45543 100644
 +#endif
  }
 diff --git a/UnleashedRecomp/patches/aspect_ratio_patches.cpp b/UnleashedRecomp/patches/aspect_ratio_patches.cpp
-index 02f49ee..97d69eb 100644
+index 02f49ee..c072123 100644
 --- a/UnleashedRecomp/patches/aspect_ratio_patches.cpp
 +++ b/UnleashedRecomp/patches/aspect_ratio_patches.cpp
 @@ -5,6 +5,11 @@
@@ -2856,16 +2908,20 @@ index 02f49ee..97d69eb 100644
  }
  
  static void TraverseCast(Chao::CSD::Scene* scene, uint32_t castNodeIndex, Chao::CSD::CastNode* castNode, uint32_t castIndex, const std::string& parentPath)
-@@ -257,7 +391,7 @@ PPC_FUNC_IMPL(__imp__sub_8258B558);
+@@ -257,7 +391,11 @@ PPC_FUNC_IMPL(__imp__sub_8258B558);
  PPC_FUNC(sub_8258B558)
  {
      auto r3 = ctx.r3;
 -    __imp__sub_8258B558(ctx, base);
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE) && (defined(UNLEASHED_RECOMP_IOS) || TARGET_OS_IOS)
++    extern std::atomic<bool> g_arcadeMobileTitle;
++    g_arcadeMobileTitle.store(false, std::memory_order_relaxed);
++#endif
 +    ArcadeWorldMapUpdate(ctx, base);
  
      uint32_t worldMapSimpleInfo = PPC_LOAD_U32(r3.u32 + 0x70);
      if (worldMapSimpleInfo != NULL)
-@@ -355,6 +489,11 @@ enum
+@@ -355,6 +493,11 @@ enum
      CONTROL_TUTORIAL = 1 << 22,
  
      LOADING_ARROW = 1 << 23,
@@ -2877,7 +2933,7 @@ index 02f49ee..97d69eb 100644
  };
  
  struct CsdModifier
-@@ -801,6 +940,54 @@ static std::optional<CsdModifier> FindModifier(uint32_t data)
+@@ -801,6 +944,54 @@ static std::optional<CsdModifier> FindModifier(uint32_t data)
              return {};
  
          path = findResult->second;
@@ -2932,7 +2988,7 @@ index 02f49ee..97d69eb 100644
      }
  
      auto findResult = g_modifiers.find(path);
-@@ -931,6 +1118,9 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
+@@ -931,6 +1122,9 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
          modifier = g_sceneModifier.value();
      }
  
@@ -2942,7 +2998,7 @@ index 02f49ee..97d69eb 100644
      if ((modifier.flags & SKIP) != 0)
      {
          return;
-@@ -972,6 +1162,8 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
+@@ -972,6 +1166,8 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
          {
              return reinterpret_cast<be<float>*>(stack + index * stride);
          };
@@ -2951,7 +3007,7 @@ index 02f49ee..97d69eb 100644
  
      // Subtract half a pixel from loading arrows to prevent transparent pixels surrounding them from leaking into the texture filtering.
      if (Video::s_viewportHeight > 720 && (modifier.flags & LOADING_ARROW) != 0 && stride == 0x14)
-@@ -1134,6 +1326,33 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
+@@ -1134,6 +1330,33 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
          BlackBar::g_loadingBlackBarMax = ImVec2{ position[0], position[1] };
      }
  
@@ -3093,16 +3149,49 @@ index ec4e1a8..11b219b 100644
      __imp__sub_82586698(ctx, base);
  }
 diff --git a/UnleashedRecomp/patches/player_patches.cpp b/UnleashedRecomp/patches/player_patches.cpp
-index cce0a58..966d4bb 100644
+index cce0a58..2919752 100644
 --- a/UnleashedRecomp/patches/player_patches.cpp
 +++ b/UnleashedRecomp/patches/player_patches.cpp
-@@ -4,20 +4,148 @@
+@@ -4,20 +4,181 @@
  #include <os/logger.h>
  #include <app.h>
  #include <sdl_events.h>
 +#include <cpu/guest_stack_var.h>
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
 +#include <patches/day_checkpoint.h>
++
++// The Eggmanland coaster spawns its car dynamically. It never reads the
++// three loose sled placements. Wait for its actual air-to-ground contact,
++// then take the native BobsleighEndCollision exit, not the damage path.
++PPC_FUNC_IMPL(__imp__sub_8266A9F8);
++PPC_FUNC_IMPL(__imp__sub_82669E20);
++PPC_FUNC(sub_8266A9F8)
++{
++    const uint32_t car = ctx.r3.u32;
++    const bool airborne = PPC_LOAD_U8(car + 0x220) == 0;
++    __imp__sub_8266A9F8(ctx, base);
++    if (!DayCheckpoint::eggmanland || !airborne || !PPC_LOAD_U8(car + 0x220) ||
++        !PPC_LOAD_U8(car + 0x198) || PPC_LOAD_U8(car + 0x1A4))
++        return;
++
++    // Same data consumed by the stock leave handler at 82669E20.
++    // Use the controlled exit. Carrying the falling car's full velocity
++    // here pushes the follow camera through the underside of the chute.
++    struct alignas(16) Leave
++    {
++        uint8_t message[24]{};
++        be<uint32_t> type{};
++        be<float> angle{}, speed{}, lock{};
++    };
++    static_assert(offsetof(Leave, type) == 24 && offsetof(Leave, lock) == 36);
++    guest_stack_var<Leave> leave;
++    leave->type = 0;
++    // Match the downhill entry instead of clearing the first line of rings.
++    leave->angle = -9.f;
++    leave->speed = 67.f;
++    leave->lock = 0.08f;
++    GuestToHostFunction<void>(__imp__sub_82669E20, car, leave.get());
++}
 +#endif
  
  static uint32_t g_lastEnemyScore;
@@ -3246,7 +3335,7 @@ index cce0a58..966d4bb 100644
          return;
  
      if (auto pGameDocument = SWA::CGameDocument::GetInstance())
-@@ -29,22 +157,44 @@ PPC_FUNC(sub_82624308)
+@@ -29,22 +190,44 @@ PPC_FUNC(sub_82624308)
      }
  }
  
@@ -3294,7 +3383,7 @@ index cce0a58..966d4bb 100644
      }
  }
  
-@@ -52,6 +202,16 @@ void ResetScoreOnRestartMidAsmHook()
+@@ -52,6 +235,16 @@ void ResetScoreOnRestartMidAsmHook()
  {
      g_lastEnemyScore = 0;
      g_lastTrickScore = 0;

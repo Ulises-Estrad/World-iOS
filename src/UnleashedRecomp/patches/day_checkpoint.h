@@ -16,12 +16,14 @@ struct Snapshot
     std::uint32_t clockBits{};
 };
 inline bool active{};
+inline bool eggmanland{};
 inline Snapshot saved{};
 inline bool pendingMarker{};
 
 inline void clear() { saved = {}; pendingMarker = false; }
-inline void begin(bool dayStage)
+inline void begin(bool dayStage, bool coaster = false)
 {
+    eggmanland = dayStage && coaster;
     active = dayStage;
     clear();
 }

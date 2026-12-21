@@ -4,7 +4,7 @@
 
 Run `python tools/build_world_adventure.py <extracted-Title> <game-root>` with ui_title.yncp and se_system_worldmap.csb from Title.ar.00. Keep the base game archive intact. The two outputs live under mods/DayStageArcade and are checked by arcade/world_adventure.sha256.
 
-The title lookup selects the animated World Adventure scene. Three hidden sprites contain the Japanese caption, the TM mark and a second image of the caption in the glow. The menu language, button prompts and entry and exit animations stay in the native scene. The title impact at cue 27 is silent. Cue 26 still plays when the player presses Start. The original title music bank is unchanged.
+The title lookup selects the animated World Adventure scene. Three hidden sprites contain the Japanese caption, the TM mark and a second image of the caption in the glow. The menu language, button prompts and entry and exit animations stay in the native scene. The title impact at cue 27 is silent. Cue 26 still plays when the player presses Start. The title uses the original music bank and skips the 1.1-second wait for the muted impact.
 
 The iOS template supplies Sonic World Adventure for both CFBundleDisplayName and CFBundleName. The executable, internal directory and bundle identifier keep their previous names. The local filename is Sonic World Adventure.ipa.
 

@@ -1,7 +1,7 @@
 """Build the on-foot day-stage overrides from the pinned Arcade data.
 
 Keep the original terrain, path, autorun, dash panels, cameras and goals.
-Blank complete sled objects in both set sources, preserving archive offsets.
+Keep the coaster launch. Adapt the first whale's ramp and tail to a runner.
 """
 import argparse
 import hashlib
@@ -14,6 +14,7 @@ import xml.etree.ElementTree as ET
 STAGES = {
     "game/#ActD_Snow.ar.00": {
         "Base.set.xml": (2175, 2312),
+        "Hard.set.xml": (),
         "Mission_Snow_S10_20.set.xml": (13024,),
         "Normal.set.xml": (2140,),
         "VeryHard.set.xml": (13036,),
@@ -27,7 +28,7 @@ STAGES = {
 LOOSE = {
     f"mods/DayStageArcade/work/{Path(name).stem.split('.')[0][1:]}/{entry}": (name, entry)
     for name, sets in STAGES.items() for entry in sets
-    if entry not in {"Base.set.xml", "VeryHard.set.xml", "Mission_Snow_S10_20.set.xml"}
+    if entry not in {"Base.set.xml", "VeryHard.set.xml", "Hard.set.xml", "Mission_Snow_S10_20.set.xml"}
 }
 OBJECT = re.compile(rb"<(Bobsleigh(?:EndCollision)?)>.*?</\1>", re.S)
 
@@ -48,6 +49,84 @@ def remove_sleds(data, expected):
     return result
 
 
+def whale_route(data):
+    """Use the stage's collision actions so the game owns physics and inputs."""
+    root = ET.fromstring(data)
+    ids = {n.findtext("SetObjectID") for n in root}
+    if any(str(num) in ids for num in range(64332, 64337)):
+        raise ValueError("Whale exit object ID already in use")
+
+    def trigger(tag, number, xyz, rotation, **settings):
+        node = ET.Element(tag)
+        for key, value in dict(GroundOffset=0, **settings).items():
+            ET.SubElement(node, key).text = str(value)
+        for name, values in (("Position", (1, *xyz)), ("Rotation", rotation)):
+            sub = ET.SubElement(node, name)
+            for key, val in zip("wxyz", values):
+                ET.SubElement(sub, key).text = str(val)
+        ET.SubElement(node, "SetObjectID").text = str(number)
+        return ET.tostring(node, encoding="utf-8")
+
+    def impulse(number, xyz, rotation, width, height, speed, pitch, hold):
+        return trigger("JumpCollision", number, xyz, rotation, Collision_Height=height,
+                       Collision_Width=width, ImpulseSpeedOnBoost=speed, ImpulseSpeedOnNormal=speed,
+                       IsStartVelocityConstant="true", OutOfControl=hold, Pitch=pitch,
+                       SpeedMin=0, m_IsGroundOnly="false")
+
+    # Aim at the center of the far ice ledge and use its existing 2D switch.
+    # Keep the whale's spout, landing splash, animation and camera events.
+    across = (0.70710678, 0, -0.70710678, 0)
+    exit_nodes = [
+        impulse(64332, (-1111.4, -337, -1690), (0.68961954, 0, -0.72417186, 0),
+                60, 25, 115, 36, 3.45),
+        # The missed-ramp line is underwater relative to the valid arc.
+        # Scrub boost momentum first so the fall is vertical at the wall.
+        impulse(64333, (-810, -361, -1701), across, 250, 34, 1, 7, 1),
+        trigger("SonicStopCollision", 64334, (-814, -361, -1701), (0.70710678, 0, 0.70710678, 0),
+                Height=35, Length=4, Width=270),
+        trigger("FallDeadCollision", 64335, (-920, -361, -1701), across,
+                Collision_Height=46, Collision_Width=700),
+        trigger("FallDeadCollision", 64336, (-811, -366, -1701), (0.70710678, 0.70710678, 0, 0),
+                Collision_Height=36, Collision_Width=700),
+    ]
+    output = data.replace(b"</SetObject>", b"\n".join(exit_nodes) + b"\n</SetObject>")
+    # Only consume indentation. The AR directory and subsequent offsets stay intact.
+    output = re.sub(rb"\n +<", b"\n<", output, count=2000)
+    if len(output) > len(data) or len(ET.fromstring(output)) != len(root) + len(exit_nodes):
+        raise ValueError("Whale launch does not fit in original layer")
+    return output.ljust(len(data), b" ")
+
+
+def convert(data, expected):
+    layer = remove_sleds(data, expected)
+    if 2175 in expected:
+        layer = whale_route(layer)
+    if 2175 in expected and 2140 in expected:
+        # The Hard route used the sled as a weapon on landing. Keep both
+        # robots on the shelf but clear its center line until control returns.
+        def flank(match):
+            item = match[0]
+            key = ET.fromstring(item).findtext("SetObjectID")
+            if key == "23237":
+                return item.replace(b"<z>-1702.11</z>", b"<z>-1697.45</z>")
+            if key == "23238":
+                return item.replace(b"<z>-1702.05</z>", b"<z>-1706.65</z>")
+            return item
+        layer = re.sub(rb"<eFighter>.*?</eFighter>", flank, layer, flags=re.S)
+    # The retail four-second steering lock ends just before Sonic reaches
+    # the launch. Keep it until the tail impulse takes over on all lanes.
+    def board(match):
+        item = match[0]
+        key = ET.fromstring(item).findtext("SetObjectID")
+        if key in {"2672", "13072", "2847", "2848", "2849"}:
+            return item.replace(b"<OutOfControl>4</OutOfControl>", b"<OutOfControl>5</OutOfControl>")
+        return item
+    result = re.sub(rb"<JumpBoard3D>.*?</JumpBoard3D>", board, layer, flags=re.S)
+    if len(result) != len(data):
+        raise ValueError("Stage offsets changed")
+    return result
+
+
 def patch_archive(data, expected):
     if data[:12] != struct.pack("<III", 0, 16, 20):
         raise ValueError("Expected an uncompressed Arcade set archive")
@@ -62,7 +141,7 @@ def patch_archive(data, expected):
         if name in expected:
             if name in edits:
                 raise ValueError("Duplicate set layer")
-            edits[name] = remove_sleds(data[start:start+size], expected[name])
+            edits[name] = convert(data[start:start+size], expected[name])
             out[start:start+size] = edits[name]
         elif name.endswith(".set.xml") and b"<Bobsleigh" in data[start:start+size]:
             raise ValueError(f"Unexpected sled layer {name}")
@@ -87,7 +166,7 @@ def build(source, destination):
     for name, sets in STAGES.items():
         changed[name], layers[name] = patch_archive(read(name), sets)
     for name, (archive, entry) in LOOSE.items():
-        changed[name] = remove_sleds(read(name), STAGES[archive][entry])
+        changed[name] = convert(read(name), STAGES[archive][entry])
         if changed[name] != layers[archive][entry]:
             raise ValueError(f"Mismatched loose and baked set {entry}")
     destination.mkdir(parents=True, exist_ok=False)

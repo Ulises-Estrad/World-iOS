@@ -1,6 +1,19 @@
 # Arcade routes and records
 
-The combined build uses the native day-stage controls in Holoska and Eggmanland.
+Eggmanland keeps its original rollercoaster and airborne car. The first ground
+contact after launch runs the native sled break and releases Sonic onto the
+green chute. This exit neither costs rings nor requires a damage event.
+
+In Cool Edge the launch boards keep steering locked through the first whale.
+A second impulse carries Sonic from its back to the far ice shelf and its
+2D camera switch. On Hard, two robots flank the landing instead of blocking
+the center of the shelf before Sonic can steer. Missing the boards and boosting along the water leads to
+an invisible stop and a fall before the whale.
+
+The title starts its original music as soon as the scene clock starts.
+On iPhone, Circle at the root stays on the title. Back inside Options still
+closes the menu. The Windows quit prompt stays available.
+
 Run `python tools/arcade_on_foot.py <clean-arcade-data> <new-directory>` to
 generate the changes for those stages. The tool validates the original hashes
 and object IDs, removes the sled and its end triggers, and checks that each
