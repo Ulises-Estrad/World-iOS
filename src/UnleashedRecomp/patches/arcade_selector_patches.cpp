@@ -424,6 +424,7 @@ void ArcadeWorldMapUpdate(PPCContext& ctx, uint8_t* base)
             const bool next = pad->IsTapped(SWA::eKeyState_RightBumper);
             if (previous || next)
             {
+                ArcadeCountryCaption::direction = previous ? -1 : 1;
                 countryIndex = (countryIndex + (previous ? 8 : 1)) % 9;
                 const unsigned country = ArcadeNative::countryOrder[countryIndex];
                 PPC_STORE_U32(owner + 0xBC, country);

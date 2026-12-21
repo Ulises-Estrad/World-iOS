@@ -1,9 +1,14 @@
 #pragma once
 #include <atomic>
+#include <cstddef>
+#include <cstdint>
+
 struct ArcadeCountryCaption
 {
     static inline std::atomic<unsigned> country{0};
+    static inline std::atomic<int> direction{1};
     static void SetVisible(bool visible);
-    static void Queue(float left, float top, float right, float bottom, unsigned alpha);
-    static void Draw();
+    static void Prepare(std::uint8_t *dds, std::size_t size);
+    struct Quad { float x,y,w,h,u,v,du,dv; };
+    static bool Layout(bool flag, Quad &quad);
 };
