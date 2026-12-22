@@ -2,6 +2,14 @@ name: Compile unsigned Sonic World Adventure iOS
 
 on:
   workflow_dispatch:
+    inputs:
+      build_host:
+        description: Mac build host for the arm64 iPhone app
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-15-intel
 
 permissions:
   contents: read
@@ -12,7 +20,7 @@ concurrency:
 
 jobs:
   compile:
-    runs-on: macos-15
+    runs-on: ${{ inputs.build_host == 'macos-15-intel' && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 180
     env:
       INPUT_TAG: private-build-inputs-v1
