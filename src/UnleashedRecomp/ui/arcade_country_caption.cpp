@@ -69,12 +69,17 @@ void ArcadeCountryCaption::Prepare(std::uint8_t *dds, std::size_t size)
 void ArcadeCountryCaption::SetVisible(bool value)
 {
     visible=value;
-    if(!value)header={};
+    if(!value){header={};marker.store({});}
+}
+
+bool ArcadeCountryCaption::Visible()
+{
+    return visible.load();
 }
 
 bool ArcadeCountryCaption::Layout(bool flag,Quad &q)
 {
-    if(!visible || !packed)return false;
+    if(!packed)return false;
     auto &h=header;
     // The globe has a separate flag draw with the same cast path. Only
     // consume the mission flag submitted immediately after the name.
@@ -84,6 +89,8 @@ bool ArcadeCountryCaption::Layout(bool flag,Quad &q)
         constexpr int grid[9]={2,0,4,7,3,1,5,6,8};
         int tile=grid[h.current];
         q={294+h.slide,136,62,40,float(1+142*(tile%3)),float(1+95*(tile/3)),140,93};
+        const auto pin=marker.load(std::memory_order_relaxed);
+        if(pin.country==h.current)q.pin=pin;
         return true;
     }
     auto index=country.load();

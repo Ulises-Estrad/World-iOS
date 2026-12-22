@@ -670,8 +670,35 @@ static void checkTimeoutAndContact()
     assert(sweep.health == 100 - Fight::BodyDamage);
 }
 
+static void checkGuardianRun()
+{
+    Fight b{};
+    b.startTrial(8);
+    b.axis = Z;
+    b.bird = {16, 2, -8};
+    b.heroStart = {15, 7, 4};
+    assert(len(b.impactPath(0) - b.heroStart) < .001f);
+    float previous = 100.f;
+    for (int t = 0; t < Fight::GuardianContact; ++t)
+    {
+        const auto m = b.guardianMark(float(t));
+        assert(m.distance > 0 && m.distance < previous);
+        assert(std::abs(m.high) <= .18f && std::abs(m.across) <= .48f);
+        previous = m.distance;
+        const auto shift = (b.impactPath(float(t)) - b.guardianCenter(float(t)));
+        assert(std::abs(shift.x - m.across * m.distance) < .001f);
+        assert(std::abs(shift.y - m.high * m.distance) < .001f);
+    }
+    for (int i = 2; i < Fight::GuardianChanges; ++i)
+        assert(Fight::GuardianRun[i - 1].across * Fight::GuardianRun[i].across < 0);
+    const auto last = b.guardianMark(Fight::GuardianContact - 1);
+    assert(last.across == 0 && last.high == 0 && last.roll == 0 && last.distance < 2);
+    assert(len(b.impactPath(Fight::GuardianContact) - b.guardianCenter(Fight::GuardianContact)) < .001f);
+}
+
 int main()
 {
+    checkGuardianRun();
     checkFeatherContact();
     checkWaves();
     checkTracking();
@@ -986,6 +1013,56 @@ int main()
         {
         }
     } audio;
+    // Render polls can outnumber simulation ticks. A short counter after
+    // a parry must reach the same combat queue on each shared route.
+    for (unsigned trial : {0u, 1u, 2u, 4u, 8u})
+    {
+        auto prepare = [trial](Session &s)
+        {
+            s.accumulator = 0;
+            auto &f = s.fight;
+            f.startTrial(trial);
+            f.enter(Phase::Collapse);
+            f.sonic = f.bird + Vec{0, 0, 8};
+            if (f.cityTrial) f.cityBegin(Fight::Move::Dizzy);
+        };
+        for (int rate : {60, 120, 240})
+        {
+            Session s;
+            prepare(s);
+            auto &f = s.fight;
+            if (rate == 60) f.contactStop = 3;
+            for (int i = 0; i < rate; ++i)
+            {
+                unsigned tap = i == 0 ? Cross : 0;
+                if (rate == 120 && i == 1) tap = Circle;
+                if (rate != 120 && i == 2) tap = Cross;
+                if (rate != 120 && i == 3) tap = Circle;
+                s.update(edge(tap), 1. / rate, audio);
+                if (rate == 60 && i < 3)
+                    assert(!f.tick && f.pose == -1 && !f.soundCount);
+            }
+            assert(f.trailStarts[0] == 1);
+            assert(f.trailStarts[1] == (rate == 120 ? -1 : 17));
+            assert(f.trailStarts[2] == (rate == 120 ? 17 : 33));
+        }
+        for (unsigned cancel : {unsigned(Blur), unsigned(Boost), 0u})
+        {
+            Session s;
+            prepare(s);
+            if (cancel)
+            {
+                s.update(edge(Cross), 1. / 240, audio);
+                s.update(edge(Circle), 1. / 240, audio);
+                s.update(edge(cancel), 1. / 240, audio);
+            }
+            else s.update(edge(Cross | Circle), 1. / 240, audio);
+            for (int i = 0; i < 60; ++i)
+                s.update({}, 1. / 60, audio);
+            assert(!s.fight.queued && s.fight.pose == -1);
+            for (int start : s.fight.trailStarts) assert(start == -1);
+        }
+    }
     for (int rate : {30, 60, 120, 144})
     {
         Session s;

@@ -129,22 +129,29 @@ void renderCrosswind(const Plan &plan, M orientation, M plane, V center, V cam, 
     // Rotations are evaluated from this frame's camera even when the pose
     // is historical. Each silhouette resolves its own overlapping limbs.
     constexpr float unit = .074f;
-    const M toPlane = scale(1.f/unit) * orientation * XMMatrixTranspose(plane);
     struct Palette { V rows[3*EchoBones]; V region; } cb;
-    for (int i = 0; i < plan.count; ++i)
+    // The Guardian's dashes reuse one skinning pass. All of the trailing
+    // poses bank around the same flight axis at different world positions.
+    const int tiles = plan.flight ? 1 : plan.count;
+    const float extent = plan.flight ? .040f * perspective : unit * perspective;
+    const M toPlane = plan.flight ? tr(-center) * XMMatrixTranspose(plane) * scale(1.f/extent)
+                                  : scale(1.f/unit) * orientation * XMMatrixTranspose(plane);
+    for (int i = 0; i < tiles; ++i)
     {
         const auto &copy = plan.copies[i];
         const int x = (i % EchoColumns) * EchoTile, y = (i / EchoColumns) * EchoTile;
         cmd->setViewports(RenderViewport(x,y,EchoTile,EchoTile));
         cmd->setScissors(RenderRect(x,y,x+EchoTile,y+EchoTile));
-        const M *a = &sonic.authored[int(copy.at) * EchoBones];
-        const M *b = a + EchoBones;
+        const M *a = plan.flight ? nullptr : &sonic.authored[int(copy.at) * EchoBones];
         const float blend = copy.at - int(copy.at);
         for (int j = 0; j < EchoBones; ++j)
         {
             M bone;
-            for (int k = 0; k < 4; ++k)
-                bone.r[k] = XMVectorLerp(a[j].r[k], b[j].r[k], blend);
+            if (plan.flight)
+                bone = sonic.world[j];
+            else
+                for (int k = 0; k < 4; ++k)
+                    bone.r[k] = XMVectorLerp(a[j].r[k], a[j+EchoBones].r[k], blend);
             const M local = XMMatrixTranspose(sonic.inv[j] * bone * toPlane);
             for (int k = 0; k < 3; ++k) cb.rows[j*3+k] = local.r[k];
         }
@@ -176,6 +183,12 @@ void renderCrosswind(const Plan &plan, M orientation, M plane, V center, V cam, 
     for (int i = 0; i < plan.count; ++i)
     {
         const auto &copy = plan.copies[i];
+        if (plan.flight)
+        {
+            f.shotCurve = v();
+            draw(echoPlane, scale(extent) * XMMatrixRotationZ(copy.at) * plane * tr(copy.offset), 18, copy.tint);
+            continue;
+        }
         V delta = XMVector3TransformNormal(copy.offset, orientation);
         delta -= forward * XMVectorGetX(XMVector3Dot(delta,forward));
         V back = cam + (center - cam + delta * size) * ratio;

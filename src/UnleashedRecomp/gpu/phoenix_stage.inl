@@ -1029,7 +1029,10 @@ static M poseSonic(Rig &rig, const Phoenix::Fight &f, Battle &motion)
     float cinematic =
         f.finisher() ? ease((age + Phoenix::Fight::Slam) / 15.f) * (1 - ease((age - 15.f) / 43.f)) : 0;
     if (f.trial && f.finisher()) cinematic = f.phase == P::Rush ? ease(f.frame/12.f) : 1-ease(f.trialRise());
-    M placement = scale((1.48f + .96f * cinematic) / .049f) * tr(vectorOf(f.sonic));
+    M placement = scale((1.48f + .96f * cinematic) / .049f);
+    if (f.cityTrial && !f.wizard() && f.phase == P::Rush && f.guardianAge() < 0)
+        placement = placement * XMMatrixRotationAxis(vectorOf(f.axis), Phoenix::Fight::guardianMark(float(f.effectFrame())).roll);
+    placement = placement * tr(vectorOf(f.sonic));
     for (auto &joint : rig.world)
         joint = joint * placement;
     if (!f.cityTrial && f.trial == 1 && (f.phase == P::Rush || f.phase == P::Down))
@@ -1109,6 +1112,20 @@ static void drawMoves(View &g, Battle &motion, const Phoenix::Fight &fight, M or
     }
     else if(fight.cityTrial && fight.trial==2 && fight.phase==P::Rush){
         motion.boosting=fight.guardianAge()<0;
+        if(motion.boosting){
+            CrosswindPlan trail{};
+            trail.flight=true;
+            const float t=float(fight.effectFrame());
+            for(int k=1;k<=Fight::GuardianChanges;++k){
+                const float leave=float(Fight::GuardianRun[k].tick-3);
+                const float elapsed=t-leave;
+                if(elapsed<=0 || elapsed>=9)continue;
+                const float fade=1-Phoenix::ease((elapsed-1.f)/8.f);
+                const float roll=Fight::guardianMark(leave).roll-Fight::guardianMark(t).roll;
+                trail.copies[trail.count++]={vectorOf(fight.impactPath(leave)), XMVectorSet(1.f,.72f,.16f,.98f*fade),roll,0};
+            }
+            g.renderCrosswind(trail, orientation, plane, motion.pos, eye, forward, perspective);
+        }
         if(motion.boosting)motion.boostStart=fight.tick-fight.frame;
         motion.velocity=vectorOf(fight.heading);
     }

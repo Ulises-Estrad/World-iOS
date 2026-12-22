@@ -35,6 +35,8 @@ enum class TitanPhase : unsigned
 static std::atomic<TitanPhase> titanPhase{TitanPhase::Idle};
 static std::atomic<unsigned> titanDirector{0};
 static std::atomic<bool> titanResults{false};
+static std::atomic<bool> titanImproved{false};
+bool TitanImprovedTime() { return titanImproved.load(); }
 extern bool TitanFinishing();
 static std::atomic<float> titanFinishTime{-1.f};
 static SuperRecords::Clock titanClock;
@@ -111,6 +113,7 @@ PPC_FUNC(sub_82E5B7C8)
 
 extern "C" void SoloTitanBegin(unsigned owner)
 {
+    titanImproved = false;
     titanFinishTime = -1.f;
     DragoonRoute::clearTicks = -1;
     titanResults = false;
@@ -252,8 +255,10 @@ static bool CheckTitan()
             const auto slot=DragoonRoute::selected ? Slot::Dragoon : PhoenixRoute::trial==1 ?
                 Slot::Titan : PhoenixRoute::trial==2 ? Slot::Mother : PhoenixRoute::trial==4 ?
                 Slot::Master : PhoenixRoute::trial==8 ? Slot::Guardian : Slot::Phoenix;
-            if (!SuperRecords::record(GetSaveFilePath(true),slot,DragoonRoute::clearTicks.load()))
+            bool improved=false;
+            if (!SuperRecords::record(GetSaveFilePath(true),slot,DragoonRoute::clearTicks.load(),&improved))
                 LOGN_WARNING("Could not save the Super Sonic boss record.");
+            titanImproved=improved;
         }
     }
     return false;

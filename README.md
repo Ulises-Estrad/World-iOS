@@ -1,12 +1,25 @@
-# Sonic Unleashed · Arcade
+# Sonic World Adventure
 
-**[Download for iOS and Windows](https://github.com/Ulises-Estrad/sonic-unleashed-recompiled-ios/releases/tag/v1.0.19-titan.4)** · [Build guide](docs/Build.md) · [What was tested](docs/Verification.md) · [Original files](https://github.com/Ulises-Estrad/sonic-unleashed-recompiled-ios/releases/tag/recovery-v1.0.3)
+[Stage and checkpoint changes](docs/ArcadeRoutes.md) · [Build guide](docs/Build.md) · [Earlier verification](docs/Verification.md) · [Earlier releases](https://github.com/Ulises-Estrad/World-iOS/releases)
 
-Play up to 55 stages and boss encounters across nine countries using a controller. **Continue** opens the world map. Switch countries with L1 and R1, then move up or down to choose an act.
+**Start** opens the world map. Switch between nine countries with L1 and R1, then move up or down to choose an act. The globe turns toward the last selected country, including when you change direction mid-turn. The flag tracks that country's location.
 
-The combined build adds [Dark Gaia Phoenix](docs/Phoenix.md) in Chun-Nan and [Egg Dragoon](docs/Dragoon.md) before Dark Gaia in Eggmanland. Each entry appears when its own pack is present. The linked Titan releases retain their original 53 entries.
+## Seven Super Sonic fights
 
-## Download
+| Country | Encounter |
+| --- | --- |
+| Apotos | Titan |
+| Chun-Nan | [Dark Gaia Phoenix](docs/Phoenix.md) |
+| Holoska | Big Mother |
+| Shamar | Dark Guardian |
+| Empire City | Master |
+| Eggmanland | [Egg Dragoon](docs/Dragoon.md), then Perfect Dark Gaia |
+
+The six three-round encounters give an S rank for a clear in two minutes or less. Perfect Dark Gaia uses its longer timer and a checkpoint at the Titan fight. A new best time replaces the previous record only when it is faster. In Options, choose English or Japanese for **Voice Language**. Menu text stays in English.
+
+The iOS workflow compiles a code-only artifact. The full installable package also needs the matching game data. Keep your save backed up when updating.
+
+## Earlier Titan downloads
 
 The [download helper](https://github.com/Ulises-Estrad/sonic-unleashed-recompiled-ios/releases/download/v1.0.19-titan.4/Get-Arcade.py) fetches **Titan.4 for iOS** or **Titan.3 for Windows**, checks each part and saves one complete file beside the script. It needs Python 3.9 or newer. In the folder where you saved the helper, run the command for your platform.
 
@@ -21,11 +34,9 @@ Keep your saves backed up. To update an iPhone install, use the same signing ide
 
 ## Perfect Dark Gaia
 
-Choose **Eggmanland → Dark Gaia** for all three boost sections, the seven shield heads and the free-flight fight. Windows also includes `Playtest.exe` for practice starts. The stage clock carries into Titan combat. Your final time determines the rank.
+Choose **Eggmanland → Dark Gaia** for all three boost sections, the seven shield heads and the free-flight fight. The stage clock carries into Titan combat. Your final time determines the rank.
 
-**Titan.4 for iOS** addresses a Metal crash when Sonic attacks during the Titan fight. The smear effect now samples a separate texture at default brightness. The Windows build remains at Titan.3.
-
-Both builds include eight Japanese voice clips. Before entering the stage, set **Options → System → Voice Language → Japanese**. Sonic has two takes each for punches, kicks, damage and Triangle. The text language stays independent. Choose **English** to hear the original Titan clips.
+The iOS build retains the Metal fix from Titan.4. At default brightness, the attack smear samples a separate texture.
 
 | In the Titan fight | PlayStation controls |
 | --- | --- |

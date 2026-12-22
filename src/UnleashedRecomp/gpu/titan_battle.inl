@@ -713,6 +713,7 @@ struct Battle
                 rock.broken = 1;
                 a.play("rock", .31f);
                 push(a, 14);
+                if (dead) return; // Lethal damage clears stones and invalidates this iterator.
             }
         }
         erase_if(stones, [](auto &r) { return r.broken > 21 || r.age > 268; });

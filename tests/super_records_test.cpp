@@ -1,8 +1,13 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "super_records.h"
 #include "phoenix_scene.h"
 #include <cassert>
 #include <chrono>
 #include <vector>
+#include <thread>
+#include <atomic>
 using namespace SuperRecords;
 int main()
 {
@@ -17,6 +22,16 @@ int main()
     }
     static_assert(limits.front()==7200 && grade(120.f)==0 && grade(120.01f)==1);
     static_assert(Best{}.ticks==-1);
+    // Both Results and the map truncate the displayed hundredths.
+    for (int ticks=0;ticks<100*60*60;++ticks)
+    {
+        const float shown = Best{ticks}.time();
+        const int whole = int(shown);
+        assert(whole * 100 + int((shown - whole) * 100) == ticks * 100 / 60);
+        assert(int(double(shown) * 100) == ticks * 100 / 60);
+        Clock display;
+        assert(display.sample(0,ticks,false,false,true) == shown);
+    }
     assert(points(limits.back()+7200)==0);
     auto save=tmp/"SYS-DATA";
     std::ofstream(save)<<"legacy";
@@ -35,6 +50,74 @@ int main()
         assert(read(save,s).ticks==7200+int(s));
         std::filesystem::remove(recordPath(save,s));
     }
+    // The selector can refresh the best time while Results replaces it.
+    // A reader must never see a missing score or prevent an improved save.
+    constexpr auto slot = Slot::Guardian;
+    bool improved=false;
+    assert(record(save,slot,7510,&improved) && improved);
+    assert(record(save,slot,7510,&improved) && !improved);
+    assert(record(save,slot,7511,&improved) && !improved);
+    assert(record(save,slot,7500,&improved) && improved);
+    assert(!record(save,Slot::None,1,&improved) && !improved);
+    const auto bestFile=recordPath(save,slot);
+    auto staging=bestFile;
+    staging+=".tmp";
+    // Failing to open the temporary file must leave the blocking object alone.
+    assert(std::filesystem::create_directory(staging));
+    improved=true;
+    assert(!record(save,slot,7300,&improved) && !improved);
+    assert(read(save,slot).ticks==7500 && std::filesystem::is_directory(staging));
+    assert(std::filesystem::remove(staging));
+#ifdef _WIN32
+    // A read-only destination allows a temporary write but rejects replacement.
+    using P=std::filesystem::perms;
+    using O=std::filesystem::perm_options;
+    std::filesystem::permissions(bestFile,P::owner_write|P::group_write|P::others_write,O::remove);
+    improved=true;
+    assert(!record(save,slot,7300,&improved) && !improved);
+    assert(read(save,slot).ticks==7500 && !std::filesystem::exists(staging));
+    std::filesystem::permissions(bestFile,P::owner_write,O::add);
+    // Simulate another game retaining the transaction across a stale write.
+    // An equivalent Windows path must contend. Other records remain writable.
+    const auto alternate = tmp / "sys-data";
+    const auto other = tmp / "SYS-DATA-2";
+    std::atomic<bool> held{}, release{};
+    std::thread owner([&] {
+        SuperRecords::detail::RecordGuard guard(recordPath(alternate,slot));
+        assert(guard.acquired);
+        held = true;
+        while (!release) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    });
+    while (!held) std::this_thread::yield();
+    assert(record(other,slot,7290,&improved) && improved);
+    assert(record(save,Slot::Master,7400,&improved) && improved);
+    assert(!record(save,slot,7330,&improved) && !improved);
+    release = true;
+    owner.join();
+    assert(read(save,slot).ticks == 7500);
+    assert(read(other,slot).ticks == 7290 && read(save,Slot::Master).ticks == 7400);
+    std::filesystem::remove(recordPath(other,slot));
+    std::filesystem::remove(recordPath(save,Slot::Master));
+#endif
+    std::atomic<bool> start{false};
+    std::vector<std::thread> readers;
+    for (int i=0;i<3;++i)
+        readers.emplace_back([&] {
+            while (!start.load()) std::this_thread::yield();
+            int last = 7500;
+            for (int j=0;j<300;++j)
+            {
+                const int current = read(save,slot).ticks;
+                assert(current>=7199 && current<=last);
+                last=current;
+            }
+        });
+    start=true;
+    for (int ticks=7270;ticks>=7199;--ticks)
+        assert(record(save,slot,ticks));
+    for (auto& reader:readers) reader.join();
+    assert(read(save,slot).ticks==7199);
+    std::filesystem::remove(recordPath(save,slot));
     assert(!record(save,Slot::None,2240));
     std::string word;
     std::ifstream(save)>>word;

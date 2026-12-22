@@ -84,13 +84,10 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
             fov=std::lerp(std::lerp(aperture,49.f,relax),fov,handoff);
         }else{
             if(b.phase==P::Rush && b.guardianAge()<0){
-                // Hold the field of view steady as Sonic rushes straight at it. The
-                // final flight frame fills the shot just before the streaks.
-                const float u=Phoenix::sat(t/float(Fight::GuardianContact-1));
-                const float push=u*(.90f+.10f*u);
-                const float gap=std::lerp(18.2f,2.65f,push);
-                target=b.sonic+Y*std::lerp(.45f,.53f,push);
-                eye=target-front*gap;
+                // Look down the attack axis rather than chasing every feint.
+                const auto mark=Fight::guardianMark(t);
+                target=b.guardianCenter(t)+Y*.50f;
+                eye=target-front*mark.distance;
                 fov=55.f;
             }else{
                 // One continuous two-shot. A low three-quarter angle keeps
@@ -1151,7 +1148,46 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
         }
         if(!mage){
             const int age=b.guardianAge();
-            if(age<0)closeAura(.72f,1.08f);
+            if(age<0){
+                closeAura(.72f,1.08f);
+                // Each departing silhouette tears into a few parallel lines.
+                // The live model owns the depth in front of every ribbon.
+                for(int k=1;k<=Fight::GuardianChanges;++k){
+                    const int leave=Fight::GuardianRun[k].tick-3;
+                    const float elapsed=t-leave;
+                    if(elapsed<=0 || elapsed>=10)continue;
+                    const float fade=1-Phoenix::ease((elapsed-1)/9.f);
+                    const Vec start=b.impactPath(float(leave))+Y*.45f;
+                    const Vec end=b.impactPath(std::min(t,float(leave+3)))+Y*.45f;
+                    const Vec screenDir=unit((end-start)-s.camera.forward*dot(end-start,s.camera.forward),rightFX);
+                    const Vec across=unit(cross(screenDir,s.camera.forward),upFX);
+                    const Vec travel=end-start;
+                    s.streak(start,end,.32f,{1.34f,.70f,.09f,.53f*fade});
+                    auto &rays=s.sprite("eff_com_flash00",{1.64f,1.23f,.47f,.78f*fade});
+                    for(int n=0;n<19;++n){
+                        const float r=std::fmod((k*7+n*13)*.7548777f,1.f);
+                        const float offset=(n-9)*.079f;
+                        const float from=std::fmod((k*9+n*17)*.618034f,1.f)*.34f;
+                        const float reach=std::fmod((n*n+11*k)*.41421356f,1.f);
+                        const float tip=std::min(1.f,from+.19f+.39f*r+.31f*reach);
+                        Vec line=start+across*offset;
+                        edge(rays,line+travel*from,line+travel*tip,(.006f+.021f*r)*fade,.001f);
+                    }
+                }
+                // Short converging glints in the last push leave the face clear.
+                float drive=Phoenix::ease((t-26.f)/11.f);
+                if(drive>0){
+                    auto &speed=s.sprite("eff_com_flash00",{1.42f,.95f,.32f,.61f*drive});
+                    for(int j=0;j<54;++j){
+                        const float angle=j*2.39996f;
+                        const float u=std::fmod(j*.618034f+t*.154f,1.f);
+                        Vec dir=rightFX*std::cos(angle)+upFX*std::sin(angle);
+                        Vec middle=s.camera.eye+s.camera.forward*3.f;
+                        float dist=1.03f+1.78f*u;
+                        edge(speed,middle+dir*dist,middle+dir*(dist+.34f+.24f*(j%4)),.0007f,.004f+.003f*(j%3));
+                    }
+                }
+            }
             if(age>=0 && age<Fight::GuardianReveal){
                 Vec mid=s.camera.eye+s.camera.forward;
                 float size=std::tan(s.camera.fov*Pi/360);

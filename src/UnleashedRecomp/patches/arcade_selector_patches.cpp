@@ -6,6 +6,8 @@
 #include <user/paths.h>
 #include <ui/arcade_country_caption.h>
 #include "arcade_selector.h"
+#include "arcade_globe.h"
+#include <bit>
 #include "arcade_music.h"
 #include "day_checkpoint.h"
 #include "arcade_native_catalog.h"
@@ -53,6 +55,131 @@ PPC_FUNC(sub_82573798)
 #endif
 }
 
+#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+namespace
+{
+    std::atomic<ArcadeGlobe::Angles> orbitTarget{ArcadeGlobe::Angles{}};
+    std::atomic<ArcadeGlobe::Angles> displayedOrbit{ArcadeGlobe::Angles{}};
+
+    // Read the live marker list used by the native 82573F88 picker. The
+    // drawing thread receives only an angle pair, never a guest pointer.
+    ArcadeGlobe::Angles countryOrbit(uint8_t* base, uint32_t core, unsigned id)
+    {
+        if (!core) return {};
+        const auto begin = PPC_LOAD_U32(core + 0x14), end = PPC_LOAD_U32(core + 0x18);
+        if (!begin || end < begin || (end - begin) % 8 || end - begin > 64 * 8) return {};
+        for (auto row = begin; row < end; row += 8)
+        {
+            const auto marker = PPC_LOAD_U32(row);
+            if (!marker || PPC_LOAD_U32(marker + 0x24) != id) continue;
+            auto coord = [&](unsigned offset) { return std::bit_cast<float>(uint32_t(PPC_LOAD_U32(marker + offset))); };
+            return ArcadeGlobe::direction(coord(0x10), coord(0x14), coord(0x18));
+        }
+        return {};
+    }
+
+    // The solar particle is separate from the planet lighting. Submit its
+    // translation through the native matrix node used in 82573958. Keep it
+    // behind the upper limb, away from both lists, including while turning.
+    void positionSun(PPCContext& ctx, uint8_t* base, uint32_t sun)
+    {
+        const auto angles = displayedOrbit.load(std::memory_order_relaxed);
+        if (!angles.valid() || !orbitTarget.load(std::memory_order_relaxed).valid()) return;
+        if (!sun || PPC_LOAD_U32(sun) != 0x82038804) return;
+        const auto effect = PPC_LOAD_U32(sun + 0xD0);
+        if (!effect) return;
+        const auto node = effect + 0x1C;
+        const auto table = PPC_LOAD_U32(node);
+        if (!table) return;
+        const auto setMatrix = PPC_LOAD_U32(table + 4);
+        if (!setMatrix) return;
+        const auto radius = std::bit_cast<float>(uint32_t(PPC_LOAD_U32(sun + 0xB0)));
+        if (!std::isfinite(radius) || radius <= 0.f) return;
+
+        const auto light = ArcadeGlobe::sunPosition(angles, radius);
+        struct alignas(16) Transform { float position[4], matrix[16]; };
+        guest_stack_var<Transform> data;
+        const uint32_t source = g_memory.MapVirtual(data.get());
+        for (unsigned i = 0; i < 4; ++i)
+            PPC_STORE_U32(source + i * 4, std::bit_cast<uint32_t>(light[i]));
+        ctx.r3.u32 = source + 16;
+        ctx.r4.u32 = source;
+        sub_82E84D20(ctx, base);
+        ctx.r3.u32 = node;
+        ctx.r4.u32 = source + 16;
+        PPC_CALL_INDIRECT_FUNC(setMatrix);
+    }
+
+    // FCO labels have separate text boxes, outside the CSD panel transforms.
+    // Only touch the live mission's typed boxes.
+    uint32_t textBox(uint8_t* base, uint32_t slot)
+    {
+        const auto owner = PPC_LOAD_U32(slot);
+        if (!owner || PPC_LOAD_U32(owner) != 0x820C5684) return 0;
+        const auto text = PPC_LOAD_U32(owner + 4);
+        return text && PPC_LOAD_U32(text) == 0x8211D880 ? text : 0;
+    }
+
+    void placeList(uint8_t* base, uint32_t list)
+    {
+        if (!list || PPC_LOAD_U32(list) != 0x820377E4) return;
+        // 8256D5B8 starts a second marquee copy after one second.
+        // All arcade names fit, so keep its delay timer at zero.
+        PPC_STORE_U32(list + 0xC4, 0);
+        for (unsigned i = 0; i < 8; ++i)
+            if (const auto text = textBox(base, list + 0x80 + i * 8))
+                PPC_STORE_U32(text + 0x38, std::bit_cast<uint32_t>(294.f + ArcadeCountryCaption::StageOffset));
+    }
+
+    void placeText(uint8_t* base, uint32_t mission)
+    {
+        placeList(base, PPC_LOAD_U32(mission + 0x38));
+        if (const auto guide = textBox(base, mission + 0x48))
+        {
+            PPC_STORE_U32(guide + 0x38, std::bit_cast<uint32_t>(721.f + ArcadeCountryCaption::GuideOffset));
+            PPC_STORE_U32(guide + 0x40, std::bit_cast<uint32_t>(276.f));
+        }
+    }
+
+    void updateOrbit(uint8_t* base, uint32_t camera)
+    {
+        static thread_local ArcadeGlobe::Orbit orbit;
+        static thread_local uint32_t active = 0;
+        const auto target = orbitTarget.load(std::memory_order_relaxed);
+        if (!target.valid() || active != camera)
+        {
+            orbit = {};
+            active = target.valid() ? camera : 0;
+            if (!active) return;
+        }
+        const auto clock = PPC_LOAD_U32(camera + 12);
+        if (!clock) return;
+        auto read = [&](uint32_t address) { return std::bit_cast<float>(uint32_t(PPC_LOAD_U32(address))); };
+        // Same delta as the native joystick path (82E627D0). Preserve the
+        // original view distance, entry/exit animation and matrix update.
+        const auto next = orbit.advance({read(camera + 0xD0), read(camera + 0xD4)}, target, read(clock + 36));
+        displayedOrbit.store(next, std::memory_order_relaxed);
+        PPC_STORE_U32(camera + 0xD0, std::bit_cast<uint32_t>(next.pitch));
+        PPC_STORE_U32(camera + 0xD4, std::bit_cast<uint32_t>(next.yaw));
+    }
+}
+#endif
+
+// The sky controller recomputes the sun's transform every frame.
+// Position just its particle after that write. Keep the original sun matrix,
+// so the planet, surface highlights and day/night boundary still rotate.
+PPC_FUNC_IMPL(__imp__sub_82574710);
+PPC_FUNC(sub_82574710)
+{
+    const auto sun = ctx.r3.u32;
+    __imp__sub_82574710(ctx, base);
+#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+    const auto saved = ctx;
+    positionSun(ctx, base, sun);
+    ctx = saved;
+#endif
+}
+
 // CWorldMapCamera reads the separate raw pad (83361F5C), outside the stage
 // list's cached-input scope. Its +E8 flag skips only joystick rotation
 // (824862BC..82486350), preserving camera transitions, flags and starfield.
@@ -62,6 +189,7 @@ PPC_FUNC(sub_82486258)
     const uint32_t camera = ctx.r3.u32;
     const uint8_t saved = base[camera + 0xE8];
     base[camera + 0xE8] = 1;
+    updateOrbit(base, camera);
     __imp__sub_82486258(ctx, base);
     base[camera + 0xE8] = saved;
 #else
@@ -125,14 +253,21 @@ PPC_FUNC(sub_8256F1A8)
 #if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
     // The retail refresh appends integer metadata without clearing it. It was
     // only expected to run once per open; country switching reuses this widget.
-    PPC_STORE_U32(ctx.r3.u32 + 0xF4, PPC_LOAD_U32(ctx.r3.u32 + 0xF0));
+    const auto list = ctx.r3.u32;
+    PPC_STORE_U32(list + 0xF4, PPC_LOAD_U32(list + 0xF0));
 #endif
     __imp__sub_8256F1A8(ctx, base);
+#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+    // Open() writes retail coordinates for each new country. Move them
+    // before the game caches its first frame of glyphs for the new list.
+    placeList(base, list);
+#endif
 }
 
 PPC_FUNC(sub_8258AA08)
 {
 #if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+    orbitTarget.store({}, std::memory_order_relaxed);
     ArcadeCountryCaption::SetVisible(false);
 #endif
     __imp__sub_8258AA08(ctx, base);
@@ -141,6 +276,7 @@ PPC_FUNC(sub_8258AA08)
 PPC_FUNC(sub_82588948)
 {
 #if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+    orbitTarget.store({}, std::memory_order_relaxed);
     ArcadeCountryCaption::SetVisible(false);
 #endif
     __imp__sub_82588948(ctx, base);
@@ -153,6 +289,7 @@ namespace
     uint32_t currentCore = 0;
     bool isolateWorldMapInput = false;
     bool insideNativeStageList = false;
+    uint32_t pendingListPress = 0;
     struct CachedInputSnapshot { uint32_t address; std::array<uint8_t, 0x30> bytes; };
     std::vector<CachedInputSnapshot> cachedInputs;
     SWA::SPadState nativeListPad{};
@@ -285,6 +422,7 @@ PPC_FUNC(sub_82588E78)
     if (stage)
         LOGFN("Arcade music: {} uses {}", stage->sequence,
               PhoenixRoute::selected ? "Dark Gaia Phoenix" : DragoonRoute::selected ? "Egg Dragoon" : alternate ? "CrossWorlds" : "original");
+    orbitTarget.store({}, std::memory_order_relaxed);
     ArcadeCountryCaption::SetVisible(false);
 #endif
     __imp__sub_82588E78(ctx, base);
@@ -348,8 +486,25 @@ PPC_FUNC(sub_82B4E608)
     if (isolateWorldMapInput && (!insideNativeStageList || OptionsMenu::s_isVisible))
         memset(base + address, 0, entry->bytes.size());
     else
+    {
+        if (insideNativeStageList && pendingListPress)
+        {
+            // 8256D634 checks the previous scroll delay before reading
+            // the repeat pulse. Clear it once for a new vertical press.
+            // The cached menu pad includes both D-pad and stick edges.
+            constexpr uint32_t up = SWA::eKeyState_DpadUp | SWA::eKeyState_LeftStickUp;
+            constexpr uint32_t down = SWA::eKeyState_DpadDown | SWA::eKeyState_LeftStickDown;
+            const uint32_t held = PPC_LOAD_U32(address);
+            const uint32_t fresh = PPC_LOAD_U32(address + 8) & held & (up | down);
+            if (fresh && bool(held & up) != bool(held & down))
+            {
+                PPC_STORE_U32(pendingListPress + 0xFC, 0);
+                pendingListPress = 0;
+            }
+        }
         for (unsigned offset = 0; offset < 0x14; offset += 4)
             PPC_STORE_U32(address + offset, PPC_LOAD_U32(address + offset) & ~(isolateWorldMapInput ? 0xAu : 0x8u));
+    }
 #endif
 }
 
@@ -441,9 +596,12 @@ void ArcadeWorldMapUpdate(PPCContext& ctx, uint8_t* base)
                 ctx.r4.u32 = country;
                 ctx.r5.u32 = 1;
                 sub_82570610(ctx, base);
+                placeText(base, mission);
                 ctx = saved;
                 *pad = {};
             }
+            else if (!OptionsMenu::s_isVisible)
+                pendingListPress = PPC_LOAD_U32(mission + 0x38);
             pad->TappedState = uint32_t(pad->TappedState) & ~uint32_t(SWA::eKeyState_B);
             pad->DownState = uint32_t(pad->DownState) & ~uint32_t(SWA::eKeyState_B);
             pad->ReleasedState = uint32_t(pad->ReleasedState) & ~uint32_t(SWA::eKeyState_B);
@@ -457,6 +615,7 @@ void ArcadeWorldMapUpdate(PPCContext& ctx, uint8_t* base)
     if (pad && isolateWorldMapInput) *pad = {};
     insideWorldMap = true;
     __imp__sub_8258B558(ctx, base);
+    pendingListPress = 0;
     for (const auto& entry : cachedInputs)
         memcpy(base + entry.address, entry.bytes.data(), entry.bytes.size());
     cachedInputs.clear();
@@ -484,6 +643,20 @@ void ArcadeWorldMapUpdate(PPCContext& ctx, uint8_t* base)
         sub_82589670(ctx, base);
         LOGFN("Arcade native: opened country {} directly", country);
     }
+    const bool browsing = PPC_LOAD_U32(owner + 0x94) == 3;
+    if (browsing && mission)
+    {
+        placeText(base, mission);
+        // The transition tick submits the name a frame before the stage
+        // panels and their flag. Reveal them together on the first list tick.
+        ArcadeCountryCaption::SetVisible(state == 3);
+    }
+    else displayedOrbit.store({}, std::memory_order_relaxed);
+    const auto selected = ArcadeNative::countryOrder[countryIndex];
+    const auto destination = browsing ? countryOrbit(base, currentCore, selected) : ArcadeGlobe::Angles{};
+    orbitTarget.store(destination, std::memory_order_relaxed);
+    ArcadeCountryCaption::marker.store(ArcadeGlobe::project(displayedOrbit.load(std::memory_order_relaxed),
+        destination, selected, 23.f), std::memory_order_relaxed);
     ctx = saved;
 #else
     __imp__sub_8258B558(ctx, base);
@@ -522,6 +695,6 @@ PPC_FUNC(sub_82589670)
 #endif
     __imp__sub_82589670(ctx, base);
 #if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
-    ArcadeCountryCaption::SetVisible(PPC_LOAD_U32(owner + 0x94) == 3);
+    if (PPC_LOAD_U32(owner + 0x94) != 3) ArcadeCountryCaption::SetVisible(false);
 #endif
 }

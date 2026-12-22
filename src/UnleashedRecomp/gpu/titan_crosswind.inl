@@ -10,6 +10,7 @@ struct CrosswindPlan
 {
     CrosswindCopy copies[12];
     int count = 0;
+    bool flight = false;
 };
 
 static CrosswindPlan planCrosswind(const Battle &b)

@@ -186,7 +186,13 @@ static void trialDeadline(TrialClock::time_point &base, TrialClock::time_point n
 
 static bool paceFrames()
 {
-    return (active || holdResults) && ready && !PhoenixRoute::awaitingScene && !App::s_isLoading;
+    if (App::s_isLoading) return false;
+    // Perfect Dark Gaia shares this 60 Hz Windows presentation path across
+    // the shield and the final battle. The custom routes share its archive
+    // name, but have their own readiness checks and Results timing.
+    if (!PhoenixRoute::selected && !DragoonRoute::selected && ArcadeMusic::superGaia.load())
+        return true;
+    return (active || holdResults) && ready && !PhoenixRoute::awaitingScene;
 }
 
 // Only for the 60 Hz, unsynced presentation path. Avoid yielding the

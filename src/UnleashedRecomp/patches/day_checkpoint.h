@@ -19,8 +19,14 @@ inline bool active{};
 inline bool eggmanland{};
 inline Snapshot saved{};
 inline bool pendingMarker{};
+inline bool waitingForPlay{};
+inline bool hasPlayed{};
 
-inline void clear() { saved = {}; pendingMarker = false; }
+inline void clear()
+{
+    saved = {};
+    pendingMarker = waitingForPlay = hasPlayed = false;
+}
 inline void begin(bool dayStage, bool coaster = false)
 {
     eggmanland = dayStage && coaster;
@@ -31,6 +37,8 @@ inline void begin(bool dayStage, bool coaster = false)
 template<class Member> void capture(const Member& member)
 {
     const auto& score = member.m_ScoreInfo;
+    waitingForPlay = false;
+    hasPlayed = true;
     pendingMarker = true;
     saved.enemy = score.EnemyScore;
     saved.tricks = score.TrickScore;
@@ -52,11 +60,28 @@ template<class Member> void settleMarker(const Member& member)
 template<class Member> void restore(Member& member)
 {
     pendingMarker = false;
+    waitingForPlay = active;
     auto& score = member.m_ScoreInfo;
     score.EnemyScore = saved.enemy;
     score.TrickScore = saved.tricks;
     score.PointMarkerCount = saved.markers;
     score.PointMarkerRecordSpeed = saved.speed;
     std::memcpy(reinterpret_cast<unsigned char*>(&member) + 0x5c, &saved.clockBits, 4);
+}
+
+// A respawn resumes the guest stage clock while Now Loading still covers
+// the screen. Hold only that clock through the first uncovered update.
+// The initial load and an explicit Restart retain the native Ready timing.
+template<class Member> void update(Member& member, bool loading)
+{
+    settleMarker(member);
+    if (!waitingForPlay) return;
+    if (hasPlayed)
+        std::memcpy(reinterpret_cast<unsigned char*>(&member) + 0x5c, &saved.clockBits, 4);
+    if (!loading)
+    {
+        waitingForPlay = false;
+        hasPlayed = true;
+    }
 }
 }

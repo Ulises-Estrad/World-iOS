@@ -279,6 +279,7 @@ struct Pad
 {
     float x = 0, y = 0, yaw = 0, pitch = 0;
     unsigned held = 0, tap = 0;
+    std::array<unsigned, 2> followUps{};
 };
 // Follow the Phoenix until the player steers. Once engaged the camera
 // holds a world-space heading, independent of the next dive or flyby.
@@ -1233,6 +1234,12 @@ struct Fight : TitanFlight::Combat
             cue("swipe", .26f);
         }
     }
+    void bufferAttacks(const Pad &p)
+    {
+        record(p.tap, p.held);
+        for (unsigned next : p.followUps)
+            if (next) record(next, p.held);
+    }
     void combo(Pad p)
     {
         if (hurt || parry || !canFight(phase))
@@ -1240,7 +1247,7 @@ struct Fight : TitanFlight::Combat
             clearCombo(false);
             return;
         }
-        record(p.tap,p.held);
+        bufferAttacks(p);
         const bool flame = !trial && flaming();
         const bool inReach = close() && !(cityTrial && city.move==Move::Guarded);
         const Action action = advanceCombat(tick,inReach && !flame,parryAnim);
@@ -2537,9 +2544,39 @@ struct Fight : TitanFlight::Combat
             else cityBegin(Move::Storm);
         }
     }
-    // Guardian's Triangle is one straight pass. The streaks and the
-    // damage, audio and reveal all use the same clock, including hit stop.
-    static constexpr int GuardianContact=16, GuardianFlurry=49;
+    // Distances are measured along the lens axis, offsets as a fraction
+    // of that distance. The camera, pose, echo and sounds use one clock.
+    struct RushMark { int tick; float across, high, distance, roll; };
+    static constexpr RushMark GuardianRun[] = {
+        { 0,  .00f,  .00f, 22.0f,  .00f},
+        { 7,  .43f,  .17f, 17.7f,  .37f},
+        {14, -.47f, -.12f, 13.6f, -.39f},
+        {21,  .36f, -.17f, 10.4f,  .29f},
+        {27, -.34f,  .16f,  7.6f, -.34f},
+        {33,  .00f,  .00f,  5.1f,  .00f},
+        {39,  .00f,  .00f,  1.9f,  .00f},
+    };
+    static constexpr int GuardianContact=GuardianRun[std::size(GuardianRun)-1].tick+1, GuardianFlurry=49;
+    static constexpr int GuardianChanges=std::size(GuardianRun)-2;
+    static RushMark guardianMark(float t) {
+        // Two or three frames to cross the lens, then let the silhouette
+        // register while Sonic keeps gaining depth. Never hold a still pose.
+        t=std::clamp(t,0.f,float(GuardianContact-1));
+        int k=1;
+        while(t>GuardianRun[k].tick)++k;
+        const auto &a=GuardianRun[k-1], &b=GuardianRun[k];
+        const float u=(t-a.tick)/(b.tick-a.tick);
+        const float change=ease((t-b.tick+2.7f)/2.7f);
+        const float bank=ease((t-b.tick+4.f)/4.f);
+        return {int(t),std::lerp(a.across,b.across,change),std::lerp(a.high,b.high,change),
+                std::lerp(a.distance,b.distance,u),std::lerp(a.roll,b.roll,bank)};
+    }
+    Vec guardianCenter(float t) const {
+        // Start exactly at the position of the last kick, including at
+        // the arena rim, and strike at the original chest socket.
+        const float u=sat(t/GuardianContact);
+        return lerp(heroStart,flat(bird)+Y*7.92f+axis*2.1f,u*(.85f+.15f*u));
+    }
     static constexpr int GuardianReveal=GuardianFlurry+10;
     static constexpr int GuardianRelease=126, GuardianReturn=194;
     // Both circles, their trails and the lance contacts use this clock.
@@ -2639,12 +2676,11 @@ struct Fight : TitanFlight::Combat
             return lerp(lerp(lerp(a,c,u),lerp(c,d,u),u),lerp(lerp(c,d,u),lerp(d,b,u),u),u);
         };
         if(wizard())return loopFlight(t);
-        // Keep accelerating until contact. The leading quills enter the
-        // chest just as the first streak starts. Carry the follow-through
-        // past the far shoulder under the same burst of light.
+        if(t<GuardianContact){
+            const auto mark=guardianMark(t);
+            return guardianCenter(t)+(wing*mark.across+Y*mark.high)*mark.distance;
+        }
         Vec contact=place(0,7.92f,2.1f);
-        float u=sat(t/GuardianContact);
-        if(t<GuardianContact)return lerp(heroStart,contact,u*(.7f+.3f*u))+Y*(.36f*std::sin(Pi*u));
         return curve(contact,place(0,7.28f,-4.2f),lerp(ground+Y*9.5f,city.returnPoint,.76f),
                      city.returnPoint,sat((t-GuardianContact)/16.f));
     }
@@ -2678,7 +2714,8 @@ struct Fight : TitanFlight::Combat
                 if(beat==LiftHit)raiseDust(bird,.64f);
             }else{
                 int elapsed=guardianAge();
-                if(frame==1)cue("swipe",.47f);
+                for(int i=1;i<=GuardianChanges;i++)
+                    if(beat==GuardianRun[i].tick-2 && (i&1))cue("swipe",i==GuardianChanges?.48f:.28f);
                 if(elapsed>=0 && elapsed<GuardianFlurry-3 && elapsed%6==0)cue("impactL",.29f);
             }
             const bool contact=wizard()?beat==LiftHit:(beat==GuardianContact||beat==GuardianContact+25);
@@ -2856,6 +2893,10 @@ struct Fight : TitanFlight::Combat
         if (canFight(phase)) suppress(p.held);
         if (contactStop)
         {
+            // A successful parry freezes time for three ticks. The first
+            // counter can be tapped here, but cannot start until release.
+            if (canFight(phase) && !hurt && !parry)
+                bufferAttacks(p);
             --contactStop;
             return;
         }
@@ -3079,6 +3120,7 @@ struct Session
 {
     Fight fight{};
     unsigned previous = 0, edges = 0;
+    std::array<unsigned, 2> followUps{};
     static constexpr double HalfTick = .5 * TitanFlight::StepWindow::Tick;
     double accumulator = HalfTick;
     bool japanese = false;
@@ -3086,6 +3128,7 @@ struct Session
     {
         previous = buttons;
         edges = 0;
+        followUps = {};
         accumulator = HalfTick;
     }
     template <class Audio>
@@ -3096,7 +3139,19 @@ struct Session
             suspend(pad.held);
             return;
         }
-        edges = TitanFlight::Combat::filter(edges | (pad.held & ~previous),pad.held);
+        // Two polls before one tick are distinct presses. Keep XXO in
+        // order, ignoring only a true simultaneous X + O on one poll.
+        const unsigned pressed = pad.held & ~previous;
+        constexpr unsigned melee = TitanFlight::MeleeButtons;
+        edges = TitanFlight::Combat::filter(edges | (pressed & ~melee), pad.held);
+        if (pad.held & Boost)
+            followUps = {};
+        else if (const unsigned button = pressed & melee; button && button != melee)
+        {
+            if (!(edges & melee)) edges |= button;
+            else if (!followUps[0]) followUps[0] = button;
+            else if (!followUps[1]) followUps[1] = button;
+        }
         previous = pad.held;
         const double elapsed = std::clamp(dt, 0., .1);
         accumulator += elapsed;
@@ -3110,7 +3165,9 @@ struct Session
         {
             due = window.next();
             pad.tap = edges;
+            pad.followUps = followUps;
             edges = 0;
+            followUps = {};
             fight.advance(pad, arena);
             if (!fight.tick)
                 audio.reset();

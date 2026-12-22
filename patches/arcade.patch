@@ -115,7 +115,7 @@ index 6f3a2e7..ff7ea1c 100644
 +    target_include_directories(UnleashedRecomp PRIVATE "${CMAKE_SOURCE_DIR}/thirdparty/DirectXMath/Inc")
 +endif()
 diff --git a/UnleashedRecomp/app.cpp b/UnleashedRecomp/app.cpp
-index b298ebc..5b38f60 100644
+index b298ebc..30a95c3 100644
 --- a/UnleashedRecomp/app.cpp
 +++ b/UnleashedRecomp/app.cpp
 @@ -7,10 +7,108 @@
@@ -227,14 +227,15 @@ index b298ebc..5b38f60 100644
  void App::Restart(std::vector<std::string> restartArgs)
  {
      os::process::StartProcess(os::process::GetExecutablePath(), restartArgs, os::process::GetWorkingDirectory());
-@@ -28,10 +126,15 @@ void App::Exit()
+@@ -27,11 +125,16 @@
+ 
      std::_Exit(0);
  }
- 
++
 +// The game owns this thread for its update loop. On iOS it differs from
 +// the UIKit event thread, and loading updates can run on another worker.
 +static thread_local bool g_isGameThread = false;
-+
+ 
  // SWA::CApplication::CApplication
  PPC_FUNC_IMPL(__imp__sub_824EB490);
  PPC_FUNC(sub_824EB490)
@@ -243,7 +244,7 @@ index b298ebc..5b38f60 100644
      App::s_isInit = true;
      App::s_isMissingDLC = !Installer::checkAllDLC(GetGamePath());
      App::s_language = Config::Language;
-@@ -44,11 +147,58 @@ PPC_FUNC(sub_824EB490)
+@@ -44,11 +147,58 @@
  
  static std::thread::id g_mainThreadId = std::this_thread::get_id();
  
@@ -302,16 +303,16 @@ index b298ebc..5b38f60 100644
  
      // Correct small delta time errors.
      if (Config::FPS >= FPS_MIN && Config::FPS < FPS_MAX)
-@@ -73,6 +223,16 @@ PPC_FUNC(sub_822C1130)
+@@ -73,6 +223,16 @@
          GameWindow::Update();
      }
  
 +    if (g_isGameThread)
 +    {
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
-+        if (DayCheckpoint::pendingMarker)
++        if (DayCheckpoint::pendingMarker || DayCheckpoint::waitingForPlay)
 +            if (auto doc = SWA::CGameDocument::GetInstance(); doc && doc->m_pMember)
-+                DayCheckpoint::settleMarker(*doc->m_pMember.operator->());
++                DayCheckpoint::update(*doc->m_pMember.operator->(), App::s_isLoading);
 +#endif
 +        CheckTitan();
 +    }
@@ -319,7 +320,7 @@ index b298ebc..5b38f60 100644
      AudioPatches::Update(App::s_deltaTime);
      InspirePatches::Update();
  
-@@ -92,6 +252,43 @@ PPC_FUNC(sub_822C1130)
+@@ -92,6 +252,43 @@
      if (Config::EnableStageCollisionDebugView)
          *SWA::SGlobals::ms_IsCollisionRender = true;
  
@@ -453,7 +454,7 @@ index d104e81..5807ffa 100644
  }
 +
 diff --git a/UnleashedRecomp/gpu/video.cpp b/UnleashedRecomp/gpu/video.cpp
-index 0205276..53bc2b6 100644
+index 0205276..8dcf2da 100644
 --- a/UnleashedRecomp/gpu/video.cpp
 +++ b/UnleashedRecomp/gpu/video.cpp
 @@ -33,6 +33,17 @@
@@ -794,8 +795,8 @@ index 0205276..53bc2b6 100644
 +            const auto sleepEnded = std::chrono::steady_clock::now();
 +#else
 +#if defined(_WIN32)
-+            // Both bosses pace before the swap. Only Phoenix also opts
-+            // into nonblocking presentation, which is a separate decision.
++            // The swap deadline and the choice of nonblocking
++            // presentation are independent.
 +            const bool preciseWait = beforeSwap && !Config::VSync;
 +            if (!preciseWait || !TitanNative::PhoenixArcade::waitForFrame(waitUntil))
 +#endif
@@ -861,7 +862,7 @@ index 0205276..53bc2b6 100644
 +        LOGN("iOS lifecycle: rebuilding drawable at safe frame boundary");
 +    }
 +
-+    // Only the two boss routes move the 60 Hz cap ahead of presentation.
++    // Move the 60 Hz cap ahead of presentation for the Super Sonic fights.
 +    // Dragoon uses its own short head start on the white Results frame.
 +    bool pacePresentation = false, paceDragoon = false;
 +#if defined(_WIN32)
@@ -2328,7 +2329,7 @@ index 1cf6725..f3ce7c9 100644
          pGameModeStageTitle->m_AdvertiseMovieWaitTime = 0;
  }
 diff --git a/UnleashedRecomp/patches/CHudPause_patches.cpp b/UnleashedRecomp/patches/CHudPause_patches.cpp
-index 51990fa..7c3bc4e 100644
+index 51990fa..2ebce4f 100644
 --- a/UnleashedRecomp/patches/CHudPause_patches.cpp
 +++ b/UnleashedRecomp/patches/CHudPause_patches.cpp
 @@ -5,18 +5,70 @@
@@ -2340,12 +2341,13 @@ index 51990fa..7c3bc4e 100644
 +#endif
  
  bool g_isClosed;
+-
 +extern void TitanMenuVisibility(bool);
 +extern bool TitanLiveActive();
 +extern void TitanAbandonStage();
 +extern bool TitanRestartCheckpoint();
 +extern bool TitanRestartFading();
- 
++
 +#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
  float g_achievementMenuIntroTime = 0.0f;
  constexpr float g_achievementMenuIntroThreshold = 3.0f;
@@ -2402,7 +2404,7 @@ index 51990fa..7c3bc4e 100644
      guest_stack_var<Hedgehog::Base::CSharedString> name("option");
  
      GuestToHostFunction<int>(sub_824AE690, pThis.u32, menu.get(), name.get());
-@@ -49,6 +101,7 @@ bool InjectMenuBehaviour(uint32_t pThis, uint32_t count)
+@@ -49,6 +101,7 @@
              break;
      }
  
@@ -2410,7 +2412,7 @@ index 51990fa..7c3bc4e 100644
      if (auto pInputState = SWA::CInputState::GetInstance())
      {
          if (pInputState->GetPadState().IsTapped(SWA::eKeyState_Select))
-@@ -62,9 +115,27 @@ bool InjectMenuBehaviour(uint32_t pThis, uint32_t count)
+@@ -62,9 +115,27 @@
          }
      }
  
@@ -2439,7 +2441,7 @@ index 51990fa..7c3bc4e 100644
          {
              OptionsMenu::Open(true, pHudPause->m_Menu);
  
-@@ -78,6 +149,7 @@ bool InjectMenuBehaviour(uint32_t pThis, uint32_t count)
+@@ -78,6 +149,7 @@
          }
          else if (cursorIndex == count - 1)
          {
@@ -2447,7 +2449,7 @@ index 51990fa..7c3bc4e 100644
              pHudPause->m_Action = actionType;
              pHudPause->m_Transition = transitionType;
  
-@@ -90,7 +162,13 @@ bool InjectMenuBehaviour(uint32_t pThis, uint32_t count)
+@@ -90,7 +162,13 @@
  
  bool CHudPauseItemCountMidAsmHook(PPCRegister& pThis, PPCRegister& count)
  {
@@ -2461,7 +2463,7 @@ index 51990fa..7c3bc4e 100644
  
      return InjectMenuBehaviour(pThis.u32, count.u32);
  }
-@@ -126,8 +204,20 @@ PPC_FUNC(sub_824B0930)
+@@ -126,8 +204,39 @@
      }
  
      auto pHudPause = (SWA::CHudPause*)g_memory.Translate(ctx.r3.u32);
@@ -2478,11 +2480,30 @@ index 51990fa..7c3bc4e 100644
 +#endif
      auto pInputState = SWA::CInputState::GetInstance();
  
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    // The stage warning waits for Confirm before showing Yes/No. Let Back
++    // take the same path as declining on the following page (824AA240).
++    constexpr auto warningPage = static_cast<SWA::ETransitionType>(1);
++    constexpr auto returnToList = static_cast<SWA::ETransitionType>(3);
++    if (pInputState && pHudPause->m_IsVisible && pHudPause->m_Menu == SWA::eMenuType_Stage &&
++        pHudPause->m_Submenu == 1 && pHudPause->m_Transition == warningPage &&
++        (pHudPause->m_Action == SWA::eActionType_Restart || pHudPause->m_Action == SWA::eActionType_Return) &&
++        pInputState->GetPadState().IsTapped(SWA::eKeyState_B))
++    {
++        // Restore the regular footer motion, as the Confirm handler at
++        // 824B1534 does before opening the Yes/No choices.
++        constexpr uint32_t usualAnim = 0x8201C798u; // "Usual_Anim" in the guest UI data
++        if (pHudPause->m_rcFooterA)
++            GuestToHostFunction<bool>(sub_830BAC08, pHudPause->m_rcFooterA.operator->(), usualAnim);
++        pHudPause->m_Transition = returnToList;
++    }
++#endif
++
 +#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
      g_achievementMenuIntroTime += App::s_deltaTime;
  
      if (g_isAchievementMenuOutro)
-@@ -157,7 +247,9 @@ PPC_FUNC(sub_824B0930)
+@@ -157,7 +266,9 @@
              g_isAchievementMenuOutro = true;
          }
      }
@@ -2493,7 +2514,7 @@ index 51990fa..7c3bc4e 100644
      {
          if (OptionsMenu::CanClose() && pInputState->GetPadState().IsTapped(SWA::eKeyState_B))
          {
-@@ -168,8 +260,8 @@ PPC_FUNC(sub_824B0930)
+@@ -168,8 +279,8 @@
      }
      else
      {
@@ -2503,13 +2524,15 @@ index 51990fa..7c3bc4e 100644
          if (*SWA::SGlobals::ms_IsRenderHud && pHudPause->m_IsShown && !pHudPause->m_Submenu && pHudPause->m_Transition == SWA::eTransitionType_Undefined)
          {
              ButtonGuide::Open(Button("Achievements_Name", FLT_MAX, EButtonIcon::Back, EButtonAlignment::Left, EFontQuality::Low));
-@@ -180,7 +272,23 @@ PPC_FUNC(sub_824B0930)
+@@ -180,7 +291,23 @@
              ButtonGuide::Close();
              g_isClosed = true;
          }
 +#endif
  
          __imp__sub_824B0930(ctx, base);
+-    }
+-}
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
 +        // sub_824AA240 sets Hide on Yes, and returns to the list on No/Back.
 +        // Consume only the confirmed action before the next guest update.
@@ -2525,8 +2548,8 @@ index 51990fa..7c3bc4e 100644
 +                TitanAbandonStage();
 +        }
 +#endif
-     }
- }
++    }
++}
 diff --git a/UnleashedRecomp/patches/CTitleStateIntro_patches.cpp b/UnleashedRecomp/patches/CTitleStateIntro_patches.cpp
 index 4affb80..79f1052 100644
 --- a/UnleashedRecomp/patches/CTitleStateIntro_patches.cpp
@@ -2747,7 +2770,7 @@ index 61ac40d..2c7690a 100644
 +#endif
  }
 diff --git a/UnleashedRecomp/patches/aspect_ratio_patches.cpp b/UnleashedRecomp/patches/aspect_ratio_patches.cpp
-index 02f49ee..c072123 100644
+index 02f49ee..eec0598 100644
 --- a/UnleashedRecomp/patches/aspect_ratio_patches.cpp
 +++ b/UnleashedRecomp/patches/aspect_ratio_patches.cpp
 @@ -5,6 +5,11 @@
@@ -2762,7 +2785,7 @@ index 02f49ee..c072123 100644
  
  #include "aspect_ratio_patches.h"
  #include "camera_patches.h"
-@@ -78,16 +83,145 @@ namespace Chao::CSD
+@@ -78,16 +83,153 @@
  
  static Mutex g_pathMutex;
  static std::map<const void*, XXH64_hash_t> g_paths;
@@ -2772,6 +2795,7 @@ index 02f49ee..c072123 100644
 +static std::set<XXH64_hash_t> g_dayGaugePaths, g_gaiaScorePaths, g_gaiaTotalPaths, g_gaiaNewRecords;
 +static std::set<XXH64_hash_t> g_titanRecordArrows;
 +extern bool TitanOnResults();
++extern bool TitanImprovedTime();
 +extern bool TitanMenuActive();
 +extern bool TitanFinishing();
 +extern bool TitanSharedGauge();
@@ -2783,13 +2807,14 @@ index 02f49ee..c072123 100644
 +static std::set<XXH64_hash_t> g_phoenixHostLogo;
 +static std::set<XXH64_hash_t> g_arcadeHiddenTitlePaths;
 +static std::set<XXH64_hash_t> g_arcadeCountryCaptionPaths, g_arcadeCountryFlagPaths, g_arcadeHighScorePaths;
++static std::set<XXH64_hash_t> g_arcadeStagePanel, g_arcadeGuidePanel;
 +#endif
  
  static XXH64_hash_t HashStr(const std::string_view& value)
  {
      return XXH3_64bits(value.data(), value.size());
  }
- 
++
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
 +static bool IsArcadeRedundantDecoration(const std::string_view& value)
 +{
@@ -2810,7 +2835,7 @@ index 02f49ee..c072123 100644
 +         value.ends_with("/cts_cursor_effect") || value.find("/cts_cursor_effect/") != std::string_view::npos);
 +}
 +#endif
-+
+ 
  static void EmplacePath(const void* key, const std::string_view& value)
  {
      std::lock_guard lock(g_pathMutex);
@@ -2862,6 +2887,12 @@ index 02f49ee..c072123 100644
 +        g_arcadeCountryCaptionPaths.insert(HashStr(value));
 +    if (value == "ui_worldmap/contents/active_parts/cts_parts_flag/position/img")
 +        g_arcadeCountryFlagPaths.insert(HashStr(value));
++    else if (value.starts_with("ui_worldmap/contents/active_parts/cts_parts_flag/position/"))
++        g_arcadeHiddenTitlePaths.insert(HashStr(value));
++    if (value.starts_with("ui_worldmap/contents/stage/"))
++        g_arcadeStagePanel.insert(HashStr(value));
++    if (value.starts_with("ui_worldmap/contents/guide/"))
++        g_arcadeGuidePanel.insert(HashStr(value));
 +    // Include descendants so child draw modifiers cannot restore a hidden row.
 +    if (value.starts_with("ui_title/") &&
 +        (value.ends_with("/new_game") || value.find("/new_game/") != std::string_view::npos ||
@@ -2908,7 +2939,7 @@ index 02f49ee..c072123 100644
  }
  
  static void TraverseCast(Chao::CSD::Scene* scene, uint32_t castNodeIndex, Chao::CSD::CastNode* castNode, uint32_t castIndex, const std::string& parentPath)
-@@ -257,7 +391,11 @@ PPC_FUNC_IMPL(__imp__sub_8258B558);
+@@ -257,7 +399,11 @@
  PPC_FUNC(sub_8258B558)
  {
      auto r3 = ctx.r3;
@@ -2921,7 +2952,7 @@ index 02f49ee..c072123 100644
  
      uint32_t worldMapSimpleInfo = PPC_LOAD_U32(r3.u32 + 0x70);
      if (worldMapSimpleInfo != NULL)
-@@ -355,6 +493,11 @@ enum
+@@ -355,6 +501,13 @@
      CONTROL_TUTORIAL = 1 << 22,
  
      LOADING_ARROW = 1 << 23,
@@ -2930,10 +2961,12 @@ index 02f49ee..c072123 100644
 +    PHOENIX_TIME = 1 << 26,
 +    ARCADE_COUNTRY_FLAG = 1 << 27,
 +    ARCADE_START = 1 << 28,
++    ARCADE_STAGE_PANEL = 1 << 29,
++    ARCADE_GUIDE_PANEL = 1 << 30,
  };
  
  struct CsdModifier
-@@ -801,6 +944,54 @@ static std::optional<CsdModifier> FindModifier(uint32_t data)
+@@ -801,6 +954,62 @@
              return {};
  
          path = findResult->second;
@@ -2949,6 +2982,10 @@ index 02f49ee..c072123 100644
 +            return CsdModifier{ SKIP };
 +        if (TitanOnResults() && g_gaiaNewRecords.contains(path))
 +        {
++            // The guest compares the host stage's record. Each custom boss
++            // uses its own saved time and must beat it to earn this badge.
++            if ((PhoenixRoute::selected || DragoonRoute::selected) && !TitanImprovedTime())
++                return CsdModifier{ SKIP };
 +            if (g_titanRecordArrows.contains(path)) return CsdModifier{ SKIP };
 +            return CsdModifier{ GAIA_RECORD };
 +        }
@@ -2984,11 +3021,15 @@ index 02f49ee..c072123 100644
 +            return CsdModifier{ ARCADE_COUNTRY_CAPTION };
 +        if (g_arcadeCountryFlagPaths.contains(path))
 +            return CsdModifier{ ARCADE_COUNTRY_FLAG };
++        if (g_arcadeStagePanel.contains(path))
++            return CsdModifier{ ARCADE_STAGE_PANEL };
++        if (g_arcadeGuidePanel.contains(path))
++            return CsdModifier{ ARCADE_GUIDE_PANEL };
 +#endif
      }
  
      auto findResult = g_modifiers.find(path);
-@@ -931,6 +1122,9 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
+@@ -931,6 +1140,9 @@
          modifier = g_sceneModifier.value();
      }
  
@@ -2998,7 +3039,26 @@ index 02f49ee..c072123 100644
      if ((modifier.flags & SKIP) != 0)
      {
          return;
-@@ -972,6 +1166,8 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
+@@ -962,6 +1174,18 @@
+     // Tornado Defense UI is squashed at 4:3, presumably to work around an explicit translation issue.
+     bool squash = Config::AspectRatio == EAspectRatio::OriginalNarrow && (modifier.flags & TORNADO_DEFENSE) != 0;
+ 
++    ArcadeCountryCaption::Quad countryQuad{};
++    bool header = false;
++    if ((modifier.flags & (ARCADE_COUNTRY_CAPTION | ARCADE_COUNTRY_FLAG)) && ctx.r5.u32 == 4 && stride == 0x14)
++    {
++        // The retail globe also submits campaign flags. Keep only the one
++        // paired with the stage heading. Reject before allocating draw data.
++        const bool flag = (modifier.flags & ARCADE_COUNTRY_FLAG) != 0;
++        if (!ArcadeCountryCaption::Visible()) return;
++        header = ArcadeCountryCaption::Layout(flag, countryQuad);
++        if (flag && !header) return;
++    }
++
+     uint32_t size = ctx.r5.u32 * stride;
+     ctx.r1.u32 -= size;
+ 
+@@ -972,6 +1196,8 @@
          {
              return reinterpret_cast<be<float>*>(stack + index * stride);
          };
@@ -3007,7 +3067,7 @@ index 02f49ee..c072123 100644
  
      // Subtract half a pixel from loading arrows to prevent transparent pixels surrounding them from leaking into the texture filtering.
      if (Video::s_viewportHeight > 720 && (modifier.flags & LOADING_ARROW) != 0 && stride == 0x14)
-@@ -1134,6 +1330,33 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
+@@ -1134,6 +1360,65 @@
          BlackBar::g_loadingBlackBarMax = ImVec2{ position[0], position[1] };
      }
  
@@ -3018,25 +3078,57 @@ index 02f49ee..c072123 100644
 +        for (unsigned i = 0; i < 4; ++i)
 +            getPosition(i)[4] = float(getPosition(i)[4]) + 130.f / 512.f;
 +    }
-+    if ((modifier.flags & (ARCADE_COUNTRY_CAPTION | ARCADE_COUNTRY_FLAG)) && ctx.r5.u32 == 4 && stride == 0x14)
++    if (header)
 +    {
-+        // Keep the same CSD draw and material for each half. The game's
-+        // Open motion collapses the flag and fades its caption on each
-+        // re-entry, so only these two casts use the shared slide instead.
-+        ArcadeCountryCaption::Quad q{};
-+        if (ArcadeCountryCaption::Layout((modifier.flags & ARCADE_COUNTRY_FLAG) != 0, q))
++        const auto& q = countryQuad;
++        if (q.pin.alpha)
 +        {
-+            for (unsigned i = 0; i < 4; ++i)
++            // Reuse the retail flag atlas and material in the same CSD
++            // submission as the caption. The pin tip tracks the marker.
++            const auto saved = ctx;
++            uint8_t vertices[4 * 0x14];
++            memcpy(vertices, stack, sizeof(vertices));
++            auto drawPin = [&](int top, int bottom, int topWidth, int bottomWidth, bool flag)
 +            {
-+                auto xy = getPosition(i);
-+                bool right = i >= 2, bottom = (i & 1) != 0;
-+                xy[0] = round(offsetX + (q.x + (right ? q.w : 0)) * scaleX);
-+                xy[1] = round(offsetY + (q.y + (bottom ? q.h : 0)) * scaleY);
-+                stack[i * stride + 0xB] = 255;
-+                xy[3] = (q.u + (right ? q.du : 0)) / 512.f;
-+                xy[4] = (q.v + (bottom ? q.dv : 0)) / 512.f;
-+            }
++                for (unsigned i = 0; i < 4; ++i)
++                {
++                    auto xy = getPosition(i);
++                    const bool right = i >= 2, lower = i & 1;
++                    const int width = lower ? bottomWidth : topWidth;
++                    xy[0] = round(offsetX + (q.pin.x + (right ? width : -width)) * scaleX);
++                    xy[1] = round(offsetY + (q.pin.y + (lower ? bottom : top)) * scaleY);
++                    auto tint = stack + i * stride + 8;
++                    tint[0] = tint[1] = tint[2] = flag ? 255 : 12;
++                    tint[3] = q.pin.alpha;
++                    xy[3] = (flag ? q.u + (right ? q.du : 0) : 73.f) / 512.f;
++                    xy[4] = (flag ? q.v + (lower ? q.dv : 0) : 15.f) / 512.f;
++                }
++                ctx.r4.u32 = ctx.r1.u32;
++                original(ctx, base);
++                ctx = saved;
++            };
++            drawPin(-42, -8, 25, 25, false);
++            drawPin(-8, 0, 7, 0, false);
++            drawPin(-40, -10, 23, 23, true);
++            memcpy(stack, vertices, sizeof(vertices));
 +        }
++        for (unsigned i = 0; i < 4; ++i)
++        {
++            auto xy = getPosition(i);
++            bool right = i >= 2, bottom = (i & 1) != 0;
++            xy[0] = round(offsetX + (q.x + (right ? q.w : 0)) * scaleX);
++            xy[1] = round(offsetY + (q.y + (bottom ? q.h : 0)) * scaleY);
++            stack[i * stride + 0xB] = 255;
++            xy[3] = (q.u + (right ? q.du : 0)) / 512.f;
++            xy[4] = (q.v + (bottom ? q.dv : 0)) / 512.f;
++        }
++    }
++    if (header || (modifier.flags & (ARCADE_STAGE_PANEL | ARCADE_GUIDE_PANEL)))
++    {
++        const float shift = (modifier.flags & ARCADE_GUIDE_PANEL) ?
++            ArcadeCountryCaption::GuideOffset : ArcadeCountryCaption::StageOffset;
++        for (unsigned i = 0; i < ctx.r5.u32; ++i)
++            getPosition(i)[0] = float(getPosition(i)[0]) + round(shift * scaleX);
 +    }
      if ((modifier.flags & REPEAT_LEFT) != 0)
      {
@@ -3649,7 +3741,7 @@ index 5f1259a..fc2d1f1 100644
  #ifdef SDL_VULKAN_ENABLED
      flags |= SDL_WINDOW_VULKAN;
 diff --git a/UnleashedRecomp/ui/options_menu.cpp b/UnleashedRecomp/ui/options_menu.cpp
-index 33ac5c6..32a091d 100644
+index 33ac5c6..f73e44f 100644
 --- a/UnleashedRecomp/ui/options_menu.cpp
 +++ b/UnleashedRecomp/ui/options_menu.cpp
 @@ -1,4 +1,5 @@
@@ -3658,7 +3750,7 @@ index 33ac5c6..32a091d 100644
  #include "options_menu_thumbnails.h"
  #include "tv_static.h"
  
-@@ -44,8 +45,6 @@ static constexpr double CONTAINER_BACKGROUND_DURATION = 12.0;
+@@ -44,8 +45,6 @@
  
  static constexpr double CONTAINER_FULL_DURATION = CONTAINER_BACKGROUND_TIME + CONTAINER_BACKGROUND_DURATION;
  
@@ -3667,7 +3759,7 @@ index 33ac5c6..32a091d 100644
  
  static constexpr float CONTAINER_POS_Y = 117.0f;
  
-@@ -59,10 +58,6 @@ static constexpr float PADDING_NARROW_GRID_COUNT = 1.0f;
+@@ -59,10 +58,6 @@
  
  static constexpr float INFO_TEXT_MARQUEE_DELAY = 1.2f;
  
@@ -3678,7 +3770,7 @@ index 33ac5c6..32a091d 100644
  
  static int32_t g_firstVisibleRowIndex;
  static int32_t g_prevSelectedRowIndex;
-@@ -97,9 +92,8 @@ static bool g_isClosing = false;
+@@ -97,9 +92,8 @@
  static bool g_isControlsVisible = false;
  static bool g_isEnterKeyBuffered = false;
  static bool g_canReset = false;
@@ -3689,7 +3781,7 @@ index 33ac5c6..32a091d 100644
  
  static double g_appearTime = 0.0;
  
-@@ -414,20 +408,6 @@ static void DrawContainer(ImVec2 min, ImVec2 max, bool drawRightOutline)
+@@ -414,20 +408,6 @@
      drawList->PushClipRect({ min.x + gridSize * 2.0f, min.y + gridSize * 2.0f }, { max.x - gridSize * 2.0f + 1.0f, max.y - gridSize * 2.0f + 1.0f });
  }
  
@@ -3710,7 +3802,7 @@ index 33ac5c6..32a091d 100644
  static void ResetSelection()
  {
      g_firstVisibleRowIndex = 0;
-@@ -442,188 +422,6 @@ static void ResetSelection()
+@@ -442,188 +422,6 @@
      g_canReset = false;
  }
  
@@ -3899,7 +3991,28 @@ index 33ac5c6..32a091d 100644
  static void DrawSelectionArrows(ImVec2 min, ImVec2 max, bool isLeftTapped, bool isRightTapped, bool isSlider)
  {
      static constexpr double sizeMotionDuration = 16.0;
-@@ -1204,88 +1002,48 @@ static void DrawConfigOption(int32_t rowIndex, float yOffset, ConfigDef<T>* conf
+@@ -901,14 +699,18 @@
+ 
+         drawList->AddRectFilledMultiColor({ min.x, min.y + prevItemOffset }, { max.x, max.y + prevItemOffset }, c0, c0, c1, c1);
+ 
+-        DrawTextWithMarquee(g_seuratFont, size, textPos, min, max, textColour, configName.c_str(), g_rowSelectionTime, 0.9, Scale(250.0));
+-
+         // large
+         g_canReset = g_isControlsVisible &&
+             !g_lockedOnOption &&
+             g_selectedItem->GetName().find("Language") == std::string::npos &&
+             g_selectedItem != &Config::WindowSize &&
+             isAccessible;
++    }
++
++    // Keep a selected label readable while its value is being edited.
++    if (g_selectedItem == config && textPos.x + textSize.x > max.x)
++    {
++        DrawTextWithMarquee(g_seuratFont, size, textPos, min, max, textColour, configName.c_str(), g_rowSelectionTime, 0.9, Scale(250.0));
+     }
+     else
+     {
+@@ -1204,88 +1006,48 @@
      ResetGradient();
  }
  
@@ -3948,8 +4061,7 @@ index 33ac5c6..32a091d 100644
 -
 -    // TODO: Don't use raw numbers here!
 -    switch (g_categoryIndex)
-+    VisitConfigOptions([&](auto* config, auto... args)
-     {
+-    {
 -        case 0: // SYSTEM
 -            DrawConfigOption(rowCount++, yOffset, &Config::Language, !OptionsMenu::s_isPause, cmnReason);
 -            DrawConfigOption(rowCount++, yOffset, &Config::VoiceLanguage, OptionsMenu::s_pauseMenuType == SWA::eMenuType_WorldMap, cmnReason);
@@ -4010,12 +4122,14 @@ index 33ac5c6..32a091d 100644
 -            break;
 -        }
 -    }
++    VisitConfigOptions([&](auto* config, auto... args)
++    {
 +        DrawConfigOption(rowCount++, yOffset, config, args...);
 +    });
  
      auto inputState = SWA::CInputState::GetInstance();
  
-@@ -1363,7 +1121,11 @@ static void DrawConfigOptions()
+@@ -1363,7 +1125,11 @@
      g_upWasHeld = upIsHeld;
      g_downWasHeld = downIsHeld;
  
@@ -4028,7 +4142,7 @@ index 33ac5c6..32a091d 100644
  
      bool disableMoveAnimation = false;
  
-@@ -1390,7 +1152,7 @@ static void DrawConfigOptions()
+@@ -1390,7 +1156,7 @@
  
      drawList->PopClipRect();
  
@@ -4037,13 +4151,14 @@ index 33ac5c6..32a091d 100644
      drawList->PopClipRect();
  
      // Draw scroll bar
-@@ -1421,10 +1183,15 @@ static void DrawSettingsPanel(ImVec2 settingsMin, ImVec2 settingsMax)
+@@ -1421,10 +1187,15 @@
      SetProceduralOrigin(settingsMin);
      DrawContainer(settingsMin, settingsMax, true);
  
 -    if (DrawCategories())
+-    {
 +    if (g_isStage || (ImGui::GetTime() - g_appearTime) >= (CONTAINER_FULL_DURATION / 60.0))
-     {
++    {
 +        // Fit whole rows between the borders, keeping one grid cell
 +        // available for the original scrollbar at every aspect ratio.
 +        const float grid = Scale(GRID_SIZE);
@@ -4055,7 +4170,7 @@ index 33ac5c6..32a091d 100644
          g_isControlsVisible = true;
      }
      else
-@@ -1744,8 +1511,17 @@ void OptionsMenu::Draw()
+@@ -1744,8 +1515,17 @@
      if (!s_isVisible)
          return;
  
@@ -4074,7 +4189,7 @@ index 33ac5c6..32a091d 100644
      if (pInputState->GetPadState().IsReleased(SWA::eKeyState_A))
          g_isEnterKeyBuffered = false;
  
-@@ -1789,7 +1565,14 @@ void OptionsMenu::Draw()
+@@ -1789,7 +1569,14 @@
              DrawFadeTransition();
      }
  
@@ -4090,7 +4205,7 @@ index 33ac5c6..32a091d 100644
  }
  
  void OptionsMenu::Open(bool isPause, SWA::EMenuType pauseMenuType)
-@@ -1800,12 +1583,9 @@ void OptionsMenu::Open(bool isPause, SWA::EMenuType pauseMenuType)
+@@ -1800,12 +1587,9 @@
      g_isStage = isPause && pauseMenuType != SWA::eMenuType_WorldMap;
      
      g_appearTime = ImGui::GetTime();
@@ -4104,14 +4219,15 @@ index 33ac5c6..32a091d 100644
  
      /* Store button state so we can track it later
         and prevent the first item being selected. */
-@@ -1815,16 +1595,15 @@ void OptionsMenu::Open(bool isPause, SWA::EMenuType pauseMenuType)
+@@ -1815,16 +1599,15 @@
      ResetSelection();
      SetOptionsMenuVisible(true);
  
 -    std::array<Button, 4> buttons =
-+    std::array<Button, 3> buttons =
-     {
+-    {
 -        Button("Common_Switch", 115.0f, EButtonIcon::LBRB, EButtonAlignment::Left, &g_isControlsVisible),
++    std::array<Button, 3> buttons =
++    {
          Button("Common_Reset", 110.0f, EButtonIcon::X, &g_canReset),
          Button("Common_Select", 115.0f, EButtonIcon::A, &g_isControlsVisible),
          Button("Common_Back", 65.0f, EButtonIcon::B, &g_isControlsVisible)
@@ -4123,13 +4239,14 @@ index 33ac5c6..32a091d 100644
  
      hid::SetProhibitedInputs(XAMINPUT_GAMEPAD_START, false, true);
  }
-@@ -1850,5 +1629,5 @@ void OptionsMenu::Close()
+@@ -1850,5 +1633,5 @@
  
  bool OptionsMenu::CanClose()
  {
 -    return !g_lockedOnOption && g_isControlsVisible;
+-}
 +    return !g_lockedOnOption && g_isControlsVisible && !ArcadeOptions::applyingVoice;
- }
++}
 diff --git a/UnleashedRecomp/user/config.cpp b/UnleashedRecomp/user/config.cpp
 index a5824b6..aac1fc0 100644
 --- a/UnleashedRecomp/user/config.cpp
