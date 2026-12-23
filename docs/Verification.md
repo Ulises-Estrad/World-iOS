@@ -2,6 +2,8 @@
 
 The Windows route tests used a separate profile and scripted controller input in the game engine. The packaged executable also passed a fresh extraction and launch check. The test controls and capture hooks are absent from the release builds.
 
+For the seven-fight builds, see [current checks](WorldChecks.md) and [the implementation notes](WorldUpdate.md). The results below describe earlier packages.
+
 ## Titan.4 iOS attack fix
 
 The crash report matched the Titan.3 iPhone executable. It traced a Metal texture copy to the attack smear in `TitanNative::drawScene`. At default brightness, the effect could receive a display drawable. The copy routine treated that drawable as a regular texture and read from the wrong field.
@@ -14,7 +16,7 @@ Titan combat now uses a separate texture on iOS. The smear checks the active tar
 | English, 100% scale, 50% brightness | Took damage and finished Titan. All 1,454 samples stayed in bounds. |
 | Japanese, 75% scale, 51% brightness | Confirmed Restart during combat, resumed attacks at the Titan checkpoint, finished and returned to Arcade. |
 
-The copy test used a simulated encoder at three viewport sizes including 2796 × 1290. It covered unavailable targets, display-only resources and offscreen attacks. The [arm64 build](https://github.com/Ulises-Estrad/sonic-unleashed-recompiled-ios/actions/runs/49669951473) passed the native tests. The packaged executable contains the new texture lookup and drawable check. The full IPA matched all 1,573 game files and reassembled from six verified pieces. A playthrough on physical iPhone hardware remains pending.
+The copy test used a simulated encoder at three viewport sizes including 2796 × 1290. It covered unavailable targets, display-only resources and offscreen attacks. The [arm64 build](https://github.com/Ulises-Estrad/World-iOS/actions/runs/49669951473) passed the native tests. The packaged executable contains the new texture lookup and drawable check. The full IPA matched all 1,573 game files and reassembled from six verified pieces. A playthrough on physical iPhone hardware remains pending.
 
 | Full download | SHA-256 |
 | --- | --- |
@@ -31,7 +33,7 @@ The Windows tests used separate profiles with the text and voice languages set i
 
 The tests logged each voice cue and recorded the game mix before the master volume control. For each of the eight cues, the waveform in the recording matched the selected language more closely than the other language. The original 40 entries in `Audio.bin` remain byte-identical. The eight additional 48 kHz stereo clips match the approved cuts. The native test also covers switching languages without reloading, missing or empty Japanese clips and shared effects.
 
-The [arm64 iOS build](https://github.com/Ulises-Estrad/sonic-unleashed-recompiled-ios/actions/runs/49599167159) passed its native checks. All 1,573 shared files in the full IPA match the [content manifest](../arcade/content.sha256). The Windows archive passed 7-Zip verification and a clean extraction and launch check. The helper reconstructed both files from six parts apiece. Installation and audio on physical iPhone hardware still need confirmation.
+The [arm64 iOS build](https://github.com/Ulises-Estrad/World-iOS/actions/runs/49599167159) passed its native checks. All 1,573 shared files in the full IPA match the [content manifest](../arcade/content.sha256). The Windows archive passed 7-Zip verification and a clean extraction and launch check. The helper reconstructed both files from six parts apiece. Installation and audio on physical iPhone hardware still need confirmation.
 
 | Full download | SHA-256 |
 | --- | --- |
@@ -44,7 +46,7 @@ iOS runs the game on a worker thread. The previous build checked for the shield-
 
 A Windows test used the same split between the main event loop and the guest game. With the previous check, the normal seven-head clear left the request pending. With the fix, the controller defeated all seven heads, started Titan on the next frame, reached **04:21.65, S** and returned to the Arcade selector. The original ending played once, and the Results time matched the time at the final strike.
 
-The corrected [arm64 build](https://github.com/Ulises-Estrad/sonic-unleashed-recompiled-ios/actions/runs/49583679014) passed packaging and integrity checks. The 2.28 GB IPA contains the same 1,573 verified game data files. Its SHA-256 is `ca526a0e51e7c162a3f5412c17e05f960afba0bdbeb2d1af97e0dd3974f01d90`. A physical iPhone playthrough is still pending.
+The corrected [arm64 build](https://github.com/Ulises-Estrad/World-iOS/actions/runs/49583679014) passed packaging and integrity checks. The 2.28 GB IPA contains the same 1,573 verified game data files. Its SHA-256 is `ca526a0e51e7c162a3f5412c17e05f960afba0bdbeb2d1af97e0dd3974f01d90`. A physical iPhone playthrough is still pending.
 
 ## Arcade and Dark Gaia
 
@@ -72,7 +74,7 @@ The mixed Windows output was captured at 48 kHz stereo before master volume. Bot
 
 ## Original release package checks
 
-- The [arm64 iOS build](https://github.com/Ulises-Estrad/sonic-unleashed-recompiled-ios/actions/runs/49472301981) compiled on macOS. The full unsigned IPA passed the app metadata, executable permission and bundled data checks. The 1,573 shared files matched the Windows data manifest. Signing, installation, frame rate, audio and controller behavior still need a physical iPhone check.
+- The [arm64 iOS build](https://github.com/Ulises-Estrad/World-iOS/actions/runs/49472301981) compiled on macOS. The full unsigned IPA passed the app metadata, executable permission and bundled data checks. The 1,573 shared files matched the Windows data manifest. Signing, installation, frame rate, audio and controller behavior still need a physical iPhone check.
 - 7-Zip tested the Windows archive. A fresh extraction started with the included starter profile. Local playtest saves and settings were excluded.
 - The download helper reconstructed both full files from their six parts. Each result matched the original SHA-256. All 11 automated tests passed, including rejection of a damaged part and protection of a previously downloaded file.
 

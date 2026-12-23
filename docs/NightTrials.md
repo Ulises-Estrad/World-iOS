@@ -7,7 +7,7 @@ Open the regular World Map and scroll to the last row in Apotos, Holoska, Empire
 | Apotos → Titan | The last Mykonos night platform, widened around the windmills | Parry four consecutive contacts from the left hand or mallet |
 | Holoska → Big Mother | The opening ice floe facing the natural arch on the Holoska coast | Parry all three stretch punches and the spinning sweep |
 
-Both fights last **three rounds**. Tap **L1 + R1** just before each contact. Use [Super Sonic’s shared moves](SuperCombat.md) while flying or boosting. You can swing at any distance. Only a connected **× × ○** with both punches and both kick arcs earns a charge. Land three full strings and press **△** in reach to finish the round.
+Both fights last **three rounds**. Tap **L1 + R1** just before each contact. Use [Super Sonic’s shared moves](SuperCombat.md) while steering. Release boost before striking. You can swing at any distance. Only a connected **× × ○** with both punches and both kick arcs earns a charge. Land three full strings and press **△** in reach to finish the round.
 
 Four consecutive parries stagger the boss for ten seconds. During that opening the boss stops attacking and a full combo does 14% of the round’s health instead of 6%. You keep charges you earned before the stagger. If the boss gets up before you start Triangle, it keeps the damage and your charges reset. The right stick controls the camera.
 
@@ -41,7 +41,7 @@ Titan falls 56 world units and Big Mother falls 50. Both hit the floor on tick 4
 
 The game assembles TITAN and BIG MOTHER pixel by pixel from the English boss texture. Each letter follows the original italic slope across 40 rows, preserving the metallic surface, dark outline and antialiased edges. The names play on the game's 180-frame Phoenix title animation, with a blue flame, moving highlights and a slide off screen. The wide-screen texture clipping follows Egg Dragoon.
 
-## What the preview exercises
+## Terrain, rigging and previews
 
 Both trials use the original night terrain and their own character models, skeletons and animation clips. Titan is scaled to 4.10 times its original height and Big Mother to 4.40 times. The Holoska court centers on the first DrifticeG floe, widened for the flight camera. All five pieces of the spire on its left edge are excluded, including its separate snow cap. The world map and loading picture come from the new in-game camera. Super Sonic uses the existing combat and effect pipeline. Titan’s club follows the original weapon tracks relative to the right hand.
 
@@ -52,7 +52,7 @@ Both trials use the original night terrain and their own character models, skele
 
 The skinning matrices compensate for the half turn between Titan’s right-leg bind frames and the animation rig. Both knockouts fit the torso and supporting limbs to the floor. The game samples the terrain beneath the animated mesh. Grounded poses follow the stone or ice, while jumps and launches retain their height. The landing uses the existing Super Sonic skeleton. In Holoska, a separate collision index includes the sides and tops of raised objects. The finisher checks the landing footprint and camera path once at breakout, then bends the dive inward only as far as needed. The contact solver checks the raised surfaces again as the hand and boots touch down.
 
-The common hit effects and time thresholds still use the Phoenix setup. The fast S ranks are provisional. The trials use the existing Mykonos and Snow night Act 1 record slots. Existing night records can show up on the map and a trial clear can update those records. Daytime act records are separate. The new English names and objectives use the game's existing message fields.
+Titan and Big Mother use the same two-minute S limit as the other three-round fights. Best times have [dedicated record files](WorldUpdate.md#retries-and-records). Existing night-stage grades do not seed them. The new English names and objectives use the game's existing message fields.
 
 ## Asset preparation
 
@@ -60,7 +60,7 @@ The common hit effects and time thresholds still use the Phoenix setup. The fast
 2. Include the original woodfenceA and barrelA objects and their fracture meshes in EvilActionCommon_Mykonos. Include the iceberg fracture set and se_object_snw_evil.csb in EvilActionCommon_Snow. Extract the water landing bank into game/SuperSonic/se_player_sonic.csb under the same extraction root. Include the left and jumping shockwave variants with the matching three jump weapon tracks.
 3. Run `python tools/build_night_trials.py <extracted-root> <game>/SoloGaia/Night.bin --windmill "Sonic Unleashed - Windmill Isle Night (Battle Remix).mp3" --cool-edge "Sonic Unleashed - Cool Edge Night.mp3"`. The music conversion uses `imageio-ffmpeg`. The pack contains both arenas, both skeletons, fourteen Titan clips, twelve Big Mother clips, the club and its light texture, the destructible scenery, 23 sound effects and both stereo tracks. The base Super Sonic, Phoenix and Dragoon data remain installed.
 4. Use `python tools/night_previews.py --help` to rebuild map and loading textures from captured frames. Supply the combined Phoenix and Dragoon Windows data as the source, before the night overrides are applied. The writer preserves the Apotos Act 5 atlas and all following records. The preexisting Phoenix and Dragoon atlases must remain byte-identical.
-5. Verify the hashes in `arcade/night_trials.sha256` for the two packs, four loading textures and two World Map files. The game reads these files locally.
+5. Verify the hashes in `arcade/night_trials.sha256` for the two arena packs, shared effects, four loading textures and two World Map files. The game reads these files locally.
 
 ## Regression checks
 
@@ -71,6 +71,8 @@ The common hit effects and time thresholds still use the Phoenix setup. The fast
 * On a wide display, watch the entire Egg Dragoon introduction and its replay after Restart. The title should clear the right edge without white fragments.
 
 ## Empire City and Shamar
+
+[Master’s spell order and two staff counters](WorldUpdate.md#master-in-empire-city) · [Guardian’s tackle, counters and Triangle](WorldUpdate.md#dark-guardian-in-shamar)
 
 The four encounters share the same runtime. The World Map uses the existing GoToNYETF and GoToPetraBoss entries for Master and Dark Guardian. The two arenas in SoloGaia/Duel.bin use separate model, texture, floor, and Results slots from the pair in SoloGaia/Night.bin. Only the requested terrain is read at first entry. The selected song is replaced on route changes and rewound on restart.
 

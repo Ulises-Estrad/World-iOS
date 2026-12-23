@@ -1,12 +1,12 @@
 # Dark Gaia Phoenix
 
-This is a native Arcade encounter for the Chun-Nan stage list. The working branch is based on `e5728b7`. Egg Dragoon lives in a separate checkout.
+This is a native Arcade encounter for the Chun-Nan stage list. Phoenix, Egg Dragoon and the five other Super Sonic encounters ship in the [same build](WorldUpdate.md).
 
 ## Run a development build
 
 Use the Windows or iOS build instructions in [Build.md](Build.md). Assemble from this checkout before compiling. A prebuilt Titan executable will ignore the new content.
 
-For Windows, put the reviewed `Phoenix.bin` alongside `Titan.bin`, `Studio.bin`, `Audio.bin` and `Finale.bin` in the development game's `SoloGaia` directory. The local copy is under `Play/SoloGaia`. Keep the clean source data for packaging separate. For iPhone packaging, use the newly compiled code-only IPA.
+For Windows, put the reviewed `Phoenix.bin` alongside `Titan.bin`, `Studio.bin`, `Audio.bin` and `Finale.bin` in the development game's `SoloGaia` directory. The examples use `Play/SoloGaia` for the local copy. Keep the clean source data for packaging separate. For iPhone packaging, use the newly compiled code-only IPA.
 
 ```sh
 python tools/package_titan.py clean-windows --phoenix Play/SoloGaia/Phoenix.bin
@@ -49,7 +49,7 @@ The Phoenix folds onto the paving directly below it, spreads its wings and drops
 
 The health bars share the Super Sonic sprite's 16-pixel height, baseline and sampling. The Phoenix label uses the original R, P, O, E, N and I cells and builds D, A, K, G, H and X on the same grid from those strokes and the C. The intro retains its animated boss title.
 
-Only the clear time determines rank. The final slam freezes the stage time used for Results. Its impact plays at full volume, then the fight audio fades with the white screen. The native Results mix fades in over 150 milliseconds. Phoenix uses the same time grades and points as Titan, Big Mother and Dragoon. Perfect Dark Gaia retains its existing grade thresholds. Rings, shield health, combos and damage have no separate weight. The Phoenix time row uses the game's number atlas and narrow colon cell for minutes, seconds and hundredths. The text stays inside the panel before the game applies display scaling.
+Only the clear time determines rank. The final slam freezes the stage time used for Results. Its impact plays at full volume, then the fight audio fades with the white screen. The native Results mix fades in over 150 milliseconds. Phoenix, Titan, Big Mother, Dragoon, Master and Dark Guardian share a time table. Only the time and grade are displayed. Perfect Dark Gaia retains its existing grade thresholds. Rings, shield health, combos and damage have no separate weight. The Phoenix time row uses the game's number atlas and narrow colon cell for minutes, seconds and hundredths. The text stays inside the panel before the game applies display scaling.
 
 | Grade | Clear time |
 | --- | --- |
@@ -60,7 +60,7 @@ Only the clear time determines rank. The final slam freezes the stage time used 
 | D | 3:30.01 to 4:30.00 |
 | E | 4:30.01 and later |
 
-The test replay stopped at 1:26.26. The S cutoff gives that route just under four seconds of headroom. A allows slower combos and a missed dive sequence. Later grades give additional time for a recovery or repeated attempts. The best time survives restarts separately from the legacy stage score.
+The test replay stopped at 1:26.26. The two-minute S cutoff leaves 33.74 seconds on that run. Later grades allow for a missed dive set or an additional recovery. The best time survives restarts separately from the legacy stage score.
 
 ## Integration
 

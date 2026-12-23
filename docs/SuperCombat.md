@@ -1,6 +1,6 @@
 # Super Sonic combat
 
-Titan, Big Mother, Dark Gaia Phoenix, Egg Dragoon and Perfect Dark Gaia use the same player controller. Steer freely while attacking. Boost cancels an ordinary attack and clears queued strikes. Release boost before pressing an attack button again. Taking damage clears all charges. Successful parries preserve them. Move the right stick for manual aim and press R3 to resume tracking.
+Titan, Big Mother, Dark Gaia Phoenix, Egg Dragoon, Master, Dark Guardian and Perfect Dark Gaia use the same player controller. Steer freely while attacking. Boost cancels an ordinary attack and clears queued strikes. Release boost before pressing an attack button again. Taking damage clears all charges. Successful parries preserve them. Move the right stick for manual aim and press R3 to resume tracking.
 
 | Input | What happens |
 | --- | --- |
@@ -16,6 +16,8 @@ Each swing animates at any distance. The boss supplies its own contact test. Fla
 
 The Super Sonic actor launches and stops the original `sp_sonic_boost` in the gameâ€™s particle manager. The shared renderer maps the five cone meshes and the two native force-aura emitters into the active flight camera. The game still animates their textures, opacity and sparks. Keep whole particle batches together to preserve their spacing around the torso.
 
+The [neutral gameplay muzzle](../src/UnleashedRecomp/gpu/super_muzzle.h) uses both halves of a mirrored cheek. The normal animated mouth returns on Results. The [shared voice table](../src/UnleashedRecomp/gpu/titan_voice.h) suppresses only the two hurt takes per language. All attack effects and ring loss remain.
+
 The added gold aura appears only at three charges. Punches, the spinning kick, parries and Triangle sequences keep their combat effects. The attack boost pass only runs during a finisher. Normal flight uses the original particles.
 
 ## Perfect Dark Gaia projectiles
@@ -26,7 +28,7 @@ The necks, eyes and muzzle flares use the world depth buffer before Super Sonicâ
 
 ## Retries and records
 
-Titan, Big Mother, Dark Gaia Phoenix and Egg Dragoon restart at zero. The final impact freezes the time for Results. Each fight has its own best clear beside the active save in a `.super-*.v1` file. A slower clear keeps the faster record. The original stage scores stay separate.
+Titan, Big Mother, Dark Gaia Phoenix, Egg Dragoon, Master and Dark Guardian restart at zero. The final impact freezes the time for Results. Each fight has its own best clear beside the active save in a `.super-*.v1` file. A slower clear keeps the faster record. The original stage scores stay separate.
 
 | Rank | Latest clear |
 | --- | --- |
@@ -37,7 +39,7 @@ Titan, Big Mother, Dark Gaia Phoenix and Egg Dragoon restart at zero. The final 
 | D | 4:30.00 |
 | E | Later |
 
-Perfect Dark Gaia keeps its own scoring. Dying during the shield resets the time to zero. Dying after the shield restores the time when control first passed to the player after the glide. The shield and glide count once.
+Perfect Dark Gaia keeps its longer time table. Dying during the shield resets the time to zero. Dying after the shield restores the time when control first passed to the player after the glide. The shield and glide count once.
 
 ## Adding an encounter
 

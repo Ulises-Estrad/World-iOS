@@ -1,62 +1,63 @@
 # Sonic World Adventure
 
-[Stage and checkpoint changes](docs/ArcadeRoutes.md) · [Build guide](docs/Build.md) · [Earlier verification](docs/Verification.md) · [Earlier releases](https://github.com/Ulises-Estrad/World-iOS/releases)
+**59 playable entries across nine countries · 49 acts · 10 boss fights**
 
-**Start** opens the world map. Switch between nine countries with L1 and R1, then move up or down to choose an act. The globe turns toward the last selected country, including when you change direction mid-turn. The flag tracks that country's location.
+[**What changed and how it works**](docs/WorldUpdate.md) · [Route list](docs/Arcade-routes.csv) · [Tests and package checks](docs/WorldChecks.md) · [Build guide](docs/Build.md)
 
-## Seven Super Sonic fights
+Choose **Start** to go straight to the World Map. Use **L1 / R1** to switch countries and the directional pad or stick to choose a stage. The flag follows the selected country while the globe turns. In **Options**, choose English or Japanese voices and adjust audio and graphics. Interface text stays in English.
 
-| Country | Encounter |
-| --- | --- |
-| Apotos | Titan |
-| Chun-Nan | [Dark Gaia Phoenix](docs/Phoenix.md) |
-| Holoska | Big Mother |
-| Shamar | Dark Guardian |
-| Empire City | Master |
-| Eggmanland | [Egg Dragoon](docs/Dragoon.md), then Perfect Dark Gaia |
+## What changed in this build
 
-The six three-round encounters give an S rank for a clear in two minutes or less. Perfect Dark Gaia uses its longer timer and a checkpoint at the Titan fight. A new best time replaces the previous record only when it is faster. In Options, choose English or Japanese for **Voice Language**. Menu text stays in English.
+- **Holoska.** Ice uses normal running traction in all six daytime acts. You can still drift. The former sled courses keep their enemies. The 3D drift sections omit the mines and spikes, while the 2D sections keep all 33 original hazard placements. Enter the ramp to ride the whale and launch from the tail. You control the later jumps.
+- **Eggmanland.** Ride the coaster, then run. The car breaks safely on chute contact. A new checkpoint precedes the robots. Egg Dragoon now sits above Dark Gaia in the stage list.
+- **Time and records.** Day-stage deaths restore the last checkpoint’s score and time. Boss grades use clear time. A fresh record shows zero time and no letter until the first clear. Egg Beetle, Egg Devil Ray and Egg Lancer start with separate time records.
+- **Combat.** All seven Super Sonic routes share flight, camera, strike timing, charges and voice handling. Gameplay uses a neutral muzzle. Results restores the original animated expression. Egg Dragoon’s flurry plays one alternating Triangle take.
+- **World Map.** Repeated country changes turn the camera smoothly. Eggmanland’s floating section and exposed core are visible together. The sun follows its normal path. The stage description fits inside its panel.
 
-The iOS workflow compiles a code-only artifact. The full installable package also needs the matching game data. Keep your save backed up when updating.
+[Running the sled routes](docs/WorldUpdate.md#running-the-sled-routes) · [Checkpoints and grade table](docs/WorldUpdate.md#retries-and-records) · [Menu and camera changes](docs/WorldUpdate.md#menus-and-transitions)
 
-## Earlier Titan downloads
+## Where to find every boss
 
-The [download helper](https://github.com/Ulises-Estrad/sonic-unleashed-recompiled-ios/releases/download/v1.0.19-titan.4/Get-Arcade.py) fetches **Titan.4 for iOS** or **Titan.3 for Windows**, checks each part and saves one complete file beside the script. It needs Python 3.9 or newer. In the folder where you saved the helper, run the command for your platform.
-
-| Platform | Windows command | Open the result |
+| Country | Encounter | What to watch for |
 | --- | --- | --- |
-| **iOS** · main build | `py -3 Get-Arcade.py ios` | Sign and install the full `.ipa` with iLoader. Connect a controller. |
-| **Windows** · testing and development | `py -3 Get-Arcade.py windows` | Extract the `.7z` into a fresh folder with 7-Zip. Start `UnleashedRecomp.exe`. |
+| Apotos | [Titan](docs/WorldUpdate.md#titan-in-apotos) | Escape the dome. Parry four consecutive left-hand or mallet contacts. |
+| Mazuri | Egg Beetle | Clear in under 3 minutes for S. |
+| Spagonia | Egg Devil Ray | Clear in under 3 minutes for S. |
+| Chun-Nan | [Dark Gaia Phoenix](docs/Phoenix.md) | Avoid the feathers and counter all three dives. Striking the burning body costs health. |
+| Adabat | Egg Lancer | Clear in under 3 minutes for S. |
+| Holoska | [Big Mother](docs/WorldUpdate.md#big-mother-in-holoska) | Retreat from the slam, then counter three palms and the sweep. |
+| Shamar | [Dark Guardian](docs/WorldUpdate.md#dark-guardian-in-shamar) | Read the hammer, leap and fist. The storm forces a retreat. |
+| Empire City | [Master](docs/WorldUpdate.md#master-in-empire-city) | Evade both spells. Counter the staff drop and swipe after the copies merge. |
+| Eggmanland | [Egg Dragoon](docs/Dragoon.md) | Change course through the barrage and save a fresh boost for the ice shot. |
+| Eggmanland | [Dark Gaia](docs/WorldUpdate.md#perfect-dark-gaia-in-eggmanland) | Clear the approach and shield. The Titan fight resumes from the end of the glide. |
 
-On macOS or Linux use `python3` in place of `py -3`. If you downloaded every part and its matching `.manifest.json` yourself, put them beside the helper and append `--offline`. For Windows you can also extract `.7z.001` directly with all six pieces together.
+The six shorter Super Sonic encounters last three rounds. A clear through **2:00.00** earns S. Perfect Dark Gaia keeps its longer time table. The three day bosses require **less than 3:00.00** for S. A slower finish leaves a faster saved record intact.
 
-Keep your saves backed up. To update an iPhone install, use the same signing identity and bundle identifier. For Windows, keep the old folder until you have moved your save and verified it in the new one.
+## Super Sonic controls
 
-## Perfect Dark Gaia
-
-Choose **Eggmanland → Dark Gaia** for all three boost sections, the seven shield heads and the free-flight fight. The stage clock carries into Titan combat. Your final time determines the rank.
-
-The iOS build retains the Metal fix from Titan.4. At default brightness, the attack smear samples a separate texture.
-
-| In the Titan fight | PlayStation controls |
+| Action | PlayStation input |
 | --- | --- |
-| Fly and aim manually | Left stick to move, right stick for free aim, R3 to lock back onto the eye |
-| Boost | Square or R2 |
-| Attack | Release boost, then press Cross → Cross → Circle. You can buffer both follow-ups. |
-| Parry a claw | Press L1 and R1 together. The window lasts 15 frames at 60 fps. |
-| Use the finisher | Land three full combos without taking damage. When the gold aura flares, use Triangle at close range. |
+| Fly, aim and lock on again | Left stick to fly, right stick for manual aim, R3 to return to tracking |
+| Boost | Square or R2. Release before striking. |
+| Combo | Cross → Cross → Circle. Land both punches and both kick arcs for a charge. |
+| Parry | L1 + R1 together. The window lasts 15 ticks at 60 Hz. |
+| Finisher | Triangle with three charges in range. Damage clears the charges. |
 
-Punches deal damage and link into the spin kick. Both punches and both kick arcs must connect to earn one charge. Taking damage clears all charges. Charge stops at three. Triangle spends all three charges and can deliver the final blow.
+[Shared controller](docs/SuperCombat.md) · [Arena and effect details](docs/NightTrials.md) · [Title and Colossus animations](docs/WorldAdventure.md)
 
-## Project layout
+## Building and updating
 
-| Location | Contents |
+Use [main](https://github.com/Ulises-Estrad/World-iOS) for the current source and [the iOS workflow](.github/workflows/compile-ios-ipa.yml) for the compiler job. The Actions artifact contains **code only**. The [packaging step](docs/Build.md#build-the-iphone-app) adds 1,588 verified game files from a clean local copy. Sign the completed IPA with the same identity and bundle identifier as the previous installation. Back up saves before updating.
+
+On Windows, extract the complete ZIP into a fresh folder and run `UnleashedRecomp.exe`. Preserve the old save folder, including the files next to `SYS-DATA`, if you are migrating a profile. The runtime, generated game data and personal saves are separate from this source tree.
+
+| Source | Purpose |
 | --- | --- |
-| [src](src) | Shared gameplay, rendering, sound and [stage list](src/UnleashedRecomp/patches/arcade_native_catalog.h) |
-| [patches](patches) · [shaders](shaders) · [ios](ios) | Changes to the pinned engine, graphics backends and Apple support |
-| [arcade](arcade) | Base catalog and checksums for 1,573 shared files |
-| [tools](tools) · [tests](tests) | Source assembly, data preparation, packaging and regression checks |
+| [Runtime catalog](src/UnleashedRecomp/patches/arcade_native_catalog.h) and [selector](src/UnleashedRecomp/patches/arcade_selector_patches.cpp) | Country order, stage sequences, records and menu behavior |
+| [Gameplay and rendering](src/UnleashedRecomp/gpu) | Boss controllers, animation, terrain, effects, sound and cameras |
+| [Patches](patches), [shaders](shaders) and [iOS](ios) | Pinned engine integration and graphics backends |
+| [Manifests](arcade), [builders](tools) and [tests](tests) | Data preparation, package checks and regression coverage |
 
-The [recovery release](https://github.com/Ulises-Estrad/sonic-unleashed-recompiled-ios/releases/tag/recovery-v1.0.3) keeps the original Windows runtime, both upstream source archives and the unmodified boss files separate. [Arcade before Titan](https://github.com/Ulises-Estrad/sonic-unleashed-recompiled-ios/releases/tag/v1.0.19) remains available.
+### Earlier releases
 
-Built on [Unleashed Recompiled](https://github.com/hedge-dev/UnleashedRecomp) and [the iOS port](https://github.com/Markos-Th09/UnleashedRecomp). The daytime route uses [Eggmanland — Day Sections Only](https://gamebanana.com/mods/590834).
+The [published Titan releases](https://github.com/Ulises-Estrad/World-iOS/releases), [Titan verification notes](docs/Verification.md) and [recovery files](https://github.com/Ulises-Estrad/World-iOS/releases/tag/recovery-v1.0.3) document earlier builds. The [legacy download helper](Get-Arcade.py) is pinned to Titan.4 for iOS and Titan.3 for Windows. Those packages predate the seven-fight update.

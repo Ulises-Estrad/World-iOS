@@ -1,4 +1,4 @@
-"""Download Arcade for iLoader or Windows and verify every release part. Python 3.9+."""
+"""Fetch the legacy Titan.4 iOS or Titan.3 Windows package and verify its parts. Python 3.9+."""
 
 import argparse
 import hashlib
@@ -9,7 +9,7 @@ import time
 from urllib.request import urlopen
 
 
-BASE = "https://github.com/Ulises-Estrad/sonic-unleashed-recompiled-ios/releases/download/"
+BASE = "https://github.com/Ulises-Estrad/World-iOS/releases/download/"
 RELEASES = {"ios": "v1.0.19-titan.4", "windows": "v1.0.19-titan.3"}
 NAMES = {"ios": "Arcade-iOS-1.0.19-Titan.4.ipa", "windows": "Arcade-Windows-1.0.19-Titan.3.7z"}
 BLOCK = 4 * 1024 * 1024

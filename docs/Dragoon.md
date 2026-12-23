@@ -1,6 +1,6 @@
 # Egg Dragoon
 
-With the stage pack present, choose **Continue → Eggmanland → Egg Dragoon**, immediately above Dark Gaia. Without the pack the selector keeps its original list. The new route uses the Super Sonic game document, pause, retry, timer and Results. Only the in-memory copy of the Eggmanland boss sequence and its stage gate change. The route returns to the world map without an autosave step or a story clear flag.
+With the stage pack present, choose **Start → Eggmanland → Egg Dragoon**, immediately above Dark Gaia. Without the pack the selector keeps its original list. The new route uses the Super Sonic game document, pause, retry, timer and Results. Only the in-memory copy of the Eggmanland boss sequence and its stage gate change. The route returns to the world map without an autosave step or a story clear flag.
 
 ## Fight
 
@@ -36,16 +36,16 @@ Each completed round takes one third of Eggman’s health. After each of the fir
 
 The clock starts when the entrance releases control. It stops on the last punch of round three. Boosting, missed attacks, combos, Triangle and both recoveries count toward the time. Pausing stops the simulation. A retry resets the clock. The explosion and Results animation add no time.
 
-| Rank | Latest finish | Minimum points |
-| --- | --- | --- |
-| S | 2:00.00 | 100,000 |
-| A | 2:30.00 | 90,000 |
-| B | 3:00.00 | 80,000 |
-| C | 3:30.00 | 70,000 |
-| D | 4:30.00 | 60,000 |
-| E | Later | 0 |
+| Rank | Latest finish |
+| --- | --- |
+| S | 2:00.00 |
+| A | 2:30.00 |
+| B | 3:00.00 |
+| C | 3:30.00 |
+| D | 4:30.00 |
+| E | Later |
 
-The cutoffs are inclusive to the simulation tick. The score interpolates between cutoffs. Results shows the time, its point total and the rank. The Dragoon route hides the four unused row groups, including their backgrounds and highlights. The four replacement bosses share this conversion. Dark Gaia retains its stage clock and scoring rules.
+Each cutoff includes its last simulation tick. The time-derived point value is internal to the game director. Results and the World Map show time and rank. The six shorter fights share these limits. [Perfect Dark Gaia and the three day bosses](WorldUpdate.md#retries-and-records) have different limits.
 
 ## Native scene and animation
 
@@ -71,7 +71,7 @@ The cutoffs are inclusive to the simulation tick. The score interpolates between
 * `dragoon_player.inl` calls Dark Gaia's `posePlayer`, flight blends, strike projections, boost, afterimage and impact routines. Both stages use the same `Studio.bin` palette. The stage takes all 12 Super Sonic material draws together from the running game, including the skin at the original flyover anchor. It sets the joint palette, projection, view, and eye position for the new camera, draws the player, and restores the original shader state. If a complete set is unavailable, the original `SuperSonicRoot.model` on the 111-joint rig supplies a fallback for that frame. It also supplies the frost, impact projections and moving shadow.
 * `titan_flight.h` shares Perfect Dark Gaia’s radial stick dead zones, turn rates and flight speeds. The same native input bridge applies horizontal and vertical camera inversion. The aim can rotate through a full circle. The flight poses still face the machine as Sonic strafes.
 * On defeat, the fatal hit invokes Dark Gaia’s `Battle::push` and `Battle::advance`, including the original `ssonic_dead` animation, damage sounds and retry clock. A fatal Vulcan round keeps its single ring and chime. Other lethal hits retain Titan’s full scatter. The selected wide camera (11) frames the machine, the hit and the projected landing together. The framing leaves extra room above the cockpit for the full swing and keeps the landing above Sonic’s gauge. A separate copy of the active attack preserves projectiles, continues aiming the arm as Sonic falls and emits the remaining rounds on the same clock. Shots reaching the lava burst on its surface. Ice and drill recoveries finish their animation without another damage check. The fall scales to the lava mesh under the player. The magma splash uses the visible half of the original crown texture. The camera stays still until the fade to black. The encounter restarts at full health under the fade.
-* The XXO timeline is 90 ticks at 60 Hz. Punches land on frames 6 and 20, and kick arcs land on 49 and 61. Both parries run for 24 frames. The attack link and parry windows are separate from the pose cursors.
+* The XXO timeline is 90 ticks at 60 Hz. Punches land on frames 6 and 20, and kick arcs land on 49 and 61. The successful parry pose runs for 24 frames. Its defensive input window is 15 ticks. The attack link and parry windows are separate from the pose cursors.
 * `dragoon_storm.inl` samples the actual zigzag path between both flanks, the upper hull and the underside. The camera tracks the center of the attack. Both the live player and his usual aura are hidden from tick 14 through 197. The 63 brief exposures use the D21 contact poses on frames 6 and 20. Each is attached by its leading wrist to the current impact point. The regular live player pose supplies the last right punch, for 32 strikes with each hand. Contact spacing drops from seven ticks to two. The mixer groups the impact sounds to let the vocal efforts play through. The regular right-hand contact at tick 198 starts the launch immediately. A nonfatal knockback now lasts 134 ticks (2.23 seconds). Sonic can steer and attack after the 12-tick punch follow-through. The machine brakes for 32 ticks and plays the complete restart at double speed. It pulls away on the arm spread at source frame 48, settles into hover for 12 ticks, then starts the cannon wind-up immediately. The first shot leaves 240 ticks after the punch. A missed ten-second opening uses the same faster animation with a 16-tick lead-in. Only the opening uses the title and entrance camera. The final launch lasts up to 104 ticks. The drill keeps its mounted position from `destroy_s` during the roll in `destroy_shot`. With a clear path the machine disappears into a fireball about 230 units from Sonic.
 * `dragoon_scene.inl` uses the original 121-joint machine, 23 motion clips, Eggman's seated pose, lava mantle, sky, clouds, cliff instances and effect models including the cockpit field. The inner rocks leave room for free flight. The original `evqt_egb` tracks and event definitions supplied camera and voice references.
 * `dragoon_swipe.inl` samples the drill mount and tip at 60 Hz. The two swing clips both make contact on source frame 38 on a 0–68 timeline. On a hit the last 30 source frames continue into recovery, including during a fatal fall. A parry deflects the arm into the malfunction pose. Electricity lingers in the space the drill crossed.
@@ -105,7 +105,7 @@ A one-second fade to white begins 48 ticks into the explosion, while the firebal
 | Third malfunction | V_EGG_042 | “Stubborn little pincushion! Give up and die already!” |
 | Final launch | V_EGG_051 | Falling scream |
 
-When the swipe lands, Eggman finishes the line even if Sonic falls. A parry interrupts the voice at contact and starts that round’s malfunction line on the same tick. The first round’s last XXO and the third round’s last XXO and Triangle trigger no new Eggman vocals. Each knockback line starts on the final jab. The only spoken Sonic reply plays once after Eggman’s first recovery. It takes priority over the next wind-up call. The Japanese track can skip a call if the previous line is longer. Sonic’s punch, kick, damage and sustained efforts use the Dark Gaia bank. The explosion and Results transition have no victory line.
+When the swipe lands, Eggman finishes the line even if Sonic falls. A parry interrupts the voice at contact and starts that round’s malfunction line on the same tick. The first round’s last XXO and the third round’s last XXO and Triangle trigger no new Eggman vocals. Each knockback line starts on the final jab. The only spoken Sonic reply plays once after Eggman’s first recovery. It takes priority over the next wind-up call. The Japanese track can skip a call if the previous line is longer. Sonic’s punch, kick and sustained efforts use the Dark Gaia bank. The shared voice selector omits his two pain takes in both languages. The flurry starts with a single localized Triangle effort. Rounds one and three use `triangle` and round two uses `triangle_growl`. No punch effort precedes the barrage. Hitting the recovering machine cannot restart the recovery line. The explosion and Results transition have no victory line.
 
 During the stream, the mixer uses the first 40 ticks of the original shot, fading through the last 20 ticks. The final shot uses the complete 3.8-second recording. This keeps space for subsequent ice and speech cues on the 48-channel bus.
 
