@@ -76,6 +76,14 @@ public:
 };
 
 enum class CrossWorldsBank { None, WindmillIsle, RooftopRun, DragonRoad };
+inline std::atomic<SuperRecords::Slot> dayBossSlot{SuperRecords::Slot::None};
+inline std::atomic_bool dayTimeImproved{false};
+inline bool isDayBoss() { return SuperRecords::dayBoss(dayBossSlot.load(std::memory_order_relaxed)); }
+inline void selectDayBoss(SuperRecords::Slot which)
+{
+    dayTimeImproved = false;
+    dayBossSlot = SuperRecords::dayBoss(which) ? which : SuperRecords::Slot::None;
+}
 inline std::atomic_bool soloGaia{false};
 inline std::atomic_bool superGaia{false};
 inline std::atomic<CrossWorldsBank> chosenBank{CrossWorldsBank::None};
@@ -93,6 +101,15 @@ inline void ObserveBossArchive(std::string_view name)
     if (ext != ".arl" && !(ext.size()==6 && ext.starts_with(".ar.") &&
         ext[4]>='0' && ext[4]<='9' && ext[5]>='0' && ext[5]<='9')) return;
     name = name.substr(0,dot);
+    if (stage)
+    {
+        using SuperRecords::Slot;
+        if (name=="BossEggBeetle") selectDayBoss(Slot::Beetle);
+        else if (name=="BossEggRayBird") selectDayBoss(Slot::DevilRay);
+        else if (name=="BossEggLancer") selectDayBoss(Slot::Lancer);
+        else if (name=="WorldMap" || name.starts_with("Act") || name.starts_with("BossDarkGaia") ||
+                 name=="BossFinalDarkGaia") selectDayBoss(Slot::None);
+    }
     const bool shield = name == "BossFinalDarkGaia";
     const bool run = name == "BossDarkGaia1_1Run" || name == "BossDarkGaia1_2Run" ||
                      name == "BossDarkGaia1_3Run" || name == "BossDarkGaia1_1Air";
@@ -149,6 +166,7 @@ inline constexpr CrossWorldsBank BankForStage(const ArcadeNative::Stage* stage)
 inline bool BeginStage(const ArcadeNative::Stage* stage)
 {
     superGaia.store(false, std::memory_order_relaxed);
+    selectDayBoss(stage ? SuperRecords::slot(stage->sequence) : SuperRecords::Slot::None);
     PhoenixRoute::trial = stage ? PhoenixRoute::trialFor(stage->sequence) : 0;
     PhoenixRoute::selected = stage && (PhoenixRoute::trial || stage->sequence == PhoenixRoute::sequence);
     PhoenixRoute::awaitingScene = PhoenixRoute::selected.load();

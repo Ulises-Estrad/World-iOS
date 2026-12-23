@@ -1,6 +1,5 @@
 #pragma once
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <numbers>
 #include <cstdint>
@@ -23,17 +22,19 @@ namespace ArcadeGlobe
         return {std::clamp(-std::atan2(y, radius) / Radians, -80.f, 80.f), std::atan2(x, z) / Radians};
     }
 
-    inline std::array<float, 4> sunPosition(Angles angles, float radius)
+    inline constexpr unsigned Eggmanland = 8;
+
+    // A view along the marker normal lines the floating piece up exactly
+    // with its socket. Look up from a little to the side instead. Keep the
+    // real marker for projection, independent of this framing offset.
+    inline Angles frameCountry(Angles marker, unsigned country)
     {
-        const float pitch = angles.pitch * Radians, yaw = angles.yaw * Radians;
-        const float c = std::cos(pitch), s = std::sin(pitch);
-        // Native orbit radius is 23. Shift the sun a little across the sky
-        // while the camera turns. Never project it under the menu rails.
-        const float lift = (radius + 23.f) * .197f;
-        const float side = (radius + 23.f) * .062f * std::sin(yaw);
-        const float axis = -radius * c + lift * s;
-        return {axis * std::sin(yaw) + side * std::cos(yaw), radius * s + lift * c,
-                axis * std::cos(yaw) - side * std::sin(yaw), 0.f};
+        if (country == Eggmanland && marker.valid())
+        {
+            marker.pitch = std::min(80.f, marker.pitch + 26.f);
+            marker.yaw += 18.f;
+        }
+        return marker;
     }
 
     // The globe has a radius of five units at a distance of 23 with a

@@ -111,10 +111,10 @@ jobs:
             -o "$RUNNER_TEMP/titan-voice-test"
           "$RUNNER_TEMP/titan-voice-test"
 
-      - name: Test Phoenix combat, stage routing and audio policy
+      - name: Test combat, world map, stage records and player graphics
         run: |
           set -euo pipefail
-          for test in phoenix_test phoenix_assets_test attack_timing_test super_records_test titan_seeker_test; do
+          for test in phoenix_test phoenix_assets_test attack_timing_test super_records_test titan_seeker_test arcade_globe_test day_checkpoint_test super_muzzle_test; do
             clang++ -std=c++20 -Wall -Wextra -Werror -pthread -UNDEBUG \
               -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/gpu" \
               -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/patches" \
@@ -198,7 +198,7 @@ jobs:
                   b"Arcade native: initialized original background sun without time input",
                   b"Arcade gameplay: explicit restart clears live and checkpoint score",
                   b"Arcade gameplay: rank accepted; native completion skips medals and EXP",
-                  b"Arcade native: isolated globe decoration from stage rendering",
+                  b".boss-beetle.v1", b".boss-devil-ray.v1", b".boss-lancer.v1",
                   b"Arcade native: cached menu input isolated; Back and Pass Time disabled",
                   b"ArcadeCountryNames.dds",
                   b"GoToMykonosActionAct5",

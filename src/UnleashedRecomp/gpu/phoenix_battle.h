@@ -1,4 +1,5 @@
 #pragma once
+#include "titan_voice.h"
 #include "titan_flight.h"
 #include <algorithm>
 #include <array>
@@ -984,7 +985,7 @@ struct Fight : TitanFlight::Combat
             origin = bird;
             view.manual = false;
             view.velocity = {};
-            cue(round % 2 ? "triangle_growl" : "triangle", .7f);
+            cue(TitanMix::triangleTake(round), .7f);
             cue("triangle_fx", .44f);
             break;
         case Phase::Down:

@@ -454,7 +454,7 @@ index d104e81..5807ffa 100644
  }
 +
 diff --git a/UnleashedRecomp/gpu/video.cpp b/UnleashedRecomp/gpu/video.cpp
-index 0205276..8dcf2da 100644
+index 0205276..09cc5b1 100644
 --- a/UnleashedRecomp/gpu/video.cpp
 +++ b/UnleashedRecomp/gpu/video.cpp
 @@ -33,6 +33,17 @@
@@ -1204,12 +1204,18 @@ index 0205276..8dcf2da 100644
  }
  
  static void DrawIndexedPrimitive(GuestDevice* device, uint32_t primitiveType, int32_t baseVertexIndex, uint32_t startIndex, uint32_t primCount)
-@@ -4813,8 +5222,12 @@ static void DrawIndexedPrimitive(GuestDevice* device, uint32_t primitiveType, in
+@@ -4813,8 +5222,18 @@ static void DrawIndexedPrimitive(GuestDevice* device, uint32_t primitiveType, in
      queue.submit();
  }
  
 +
-+namespace TitanNative { bool MaintainPlayer(const RenderCommand&); bool MirrorShell(); bool NextStageRock(); }
++namespace TitanNative {
++    bool MaintainPlayer(const RenderCommand&);
++    bool MirrorShell();
++    bool NextStageRock();
++    void ObserveCheek(const GuestBuffer&, bool);
++    void DrawActorStrip(unsigned, unsigned, int);
++}
  static void ProcDrawIndexedPrimitive(const RenderCommand& cmd)
  {
 +    if (TitanNative::MaintainPlayer(cmd)) return;
@@ -1217,10 +1223,15 @@ index 0205276..8dcf2da 100644
      const auto& args = cmd.drawIndexedPrimitive;
  
      uint32_t indexCount = CheckInstancing();
-@@ -4825,6 +5238,27 @@ static void ProcDrawIndexedPrimitive(const RenderCommand& cmd)
+@@ -4824,7 +5243,31 @@ static void ProcDrawIndexedPrimitive(const RenderCommand& cmd)
+     SetPrimitiveType(args.primitiveType);
      FlushRenderStateForRenderThread();
  
-     g_commandLists[g_frame]->drawIndexedInstanced(args.primCount, 1, args.startIndex, args.baseVertexIndex, 0);
+-    g_commandLists[g_frame]->drawIndexedInstanced(args.primCount, 1, args.startIndex, args.baseVertexIndex, 0);
++    if (args.primCount == 1501)
++        TitanNative::DrawActorStrip(args.primCount, args.startIndex, args.baseVertexIndex);
++    else
++        g_commandLists[g_frame]->drawIndexedInstanced(args.primCount, 1, args.startIndex, args.baseVertexIndex, 0);
 +    if (args.primCount == 934)
 +    {
 +        while (TitanNative::NextStageRock())
@@ -1245,7 +1256,7 @@ index 0205276..8dcf2da 100644
  }
  
  static void DrawPrimitiveUP(GuestDevice* device, uint32_t primitiveType, uint32_t primitiveCount, void* vertexStreamZeroData, uint32_t vertexStreamZeroStride)
-@@ -4846,7 +5280,14 @@ static void DrawPrimitiveUP(GuestDevice* device, uint32_t primitiveType, uint32_
+@@ -4846,7 +5289,14 @@ static void DrawPrimitiveUP(GuestDevice* device, uint32_t primitiveType, uint32_
  
  static void ProcDrawPrimitiveUP(const RenderCommand& cmd)
  {
@@ -1260,7 +1271,7 @@ index 0205276..8dcf2da 100644
  
      uint32_t indexCount = CheckInstancing();
      if (indexCount > 0)
-@@ -4883,6 +5324,7 @@ static void ProcDrawPrimitiveUP(const RenderCommand& cmd)
+@@ -4883,6 +5333,7 @@ static void ProcDrawPrimitiveUP(const RenderCommand& cmd)
          g_commandLists[g_frame]->drawIndexedInstanced(indexCount, 1, 0, 0, 0);
      else
          g_commandLists[g_frame]->drawInstanced(args.primitiveCount, 1, 0, 0);
@@ -1268,7 +1279,25 @@ index 0205276..8dcf2da 100644
  }
  
  static const char* ConvertDeclUsage(uint32_t usage)
-@@ -6385,6 +6827,9 @@ struct PipelineStateQueueItem
+@@ -5275,6 +5726,8 @@ static void SetStreamSource(GuestDevice* device, uint32_t index, GuestBuffer* bu
+ static void ProcSetStreamSource(const RenderCommand& cmd)
+ {
+     const auto& args = cmd.setStreamSource;
++    if (!args.index && !args.offset && args.stride == 104 && args.buffer && args.buffer->dataSize == 679*104)
++        TitanNative::ObserveCheek(*args.buffer, false);
+ 
+     SetDirtyValue(g_dirtyStates.pipelineState, g_pipelineState.vertexStrides[args.index], uint8_t(args.buffer != nullptr ? args.stride : 0));
+ 
+@@ -5302,6 +5755,8 @@ static void SetIndices(GuestDevice* device, GuestBuffer* buffer)
+ static void ProcSetIndices(const RenderCommand& cmd)
+ {
+     const auto& args = cmd.setIndices;
++    if (args.buffer && args.buffer->dataSize == 1501*2)
++        TitanNative::ObserveCheek(*args.buffer, true);
+ 
+     SetDirtyValue(g_dirtyStates.indices, g_indexBufferView.buffer, args.buffer != nullptr ? args.buffer->buffer->at(0) : RenderBufferReference{});
+     SetDirtyValue(g_dirtyStates.indices, g_indexBufferView.format, args.buffer != nullptr ? args.buffer->format : RenderFormat::R16_UINT);
+@@ -6385,6 +6840,9 @@ struct PipelineStateQueueItem
      XXH64_hash_t pipelineHash;
      PipelineState pipelineState;
      std::shared_ptr<PipelineTaskToken> token;
@@ -1278,7 +1307,7 @@ index 0205276..8dcf2da 100644
  #ifdef ASYNC_PSO_DEBUG
      std::string pipelineName;
  #endif
-@@ -6393,11 +6838,20 @@ struct PipelineStateQueueItem
+@@ -6393,11 +6851,20 @@ struct PipelineStateQueueItem
  static moodycamel::BlockingConcurrentQueue<PipelineStateQueueItem> g_pipelineStateQueue;
  
  static void CompilePipeline(XXH64_hash_t pipelineHash, const PipelineState& pipelineState
@@ -1299,7 +1328,7 @@ index 0205276..8dcf2da 100644
      auto pipeline = CreateGraphicsPipeline(pipelineState);
  #ifdef ASYNC_PSO_DEBUG
      pipeline->setName(pipelineName);
-@@ -6407,8 +6861,27 @@ static void CompilePipeline(XXH64_hash_t pipelineHash, const PipelineState& pipe
+@@ -6407,8 +6874,27 @@ static void CompilePipeline(XXH64_hash_t pipelineHash, const PipelineState& pipe
      RenderCommand cmd;
      cmd.type = RenderCommandType::AddPipeline;
      cmd.addPipeline.hash = pipelineHash;
@@ -1327,7 +1356,7 @@ index 0205276..8dcf2da 100644
  }
  
  static void PipelineCompilerThread()
-@@ -6446,6 +6919,9 @@ static void PipelineCompilerThread()
+@@ -6446,6 +6932,9 @@ static void PipelineCompilerThread()
  #endif
  
          CompilePipeline(queueItem.pipelineHash, queueItem.pipelineState
@@ -1337,7 +1366,7 @@ index 0205276..8dcf2da 100644
  #ifdef ASYNC_PSO_DEBUG
              , queueItem.pipelineName.c_str()
  #endif
-@@ -6493,6 +6969,7 @@ static void EnqueueGraphicsPipelineCompilation(
+@@ -6493,6 +6982,7 @@ static void EnqueueGraphicsPipelineCompilation(
  
      if (shouldCompile)
      {
@@ -1345,7 +1374,7 @@ index 0205276..8dcf2da 100644
          bool loading = *SWA::SGlobals::ms_IsLoading;
          if (!loading && isPrecompiledPipeline)
          {
-@@ -6504,7 +6981,9 @@ static void EnqueueGraphicsPipelineCompilation(
+@@ -6504,7 +6994,9 @@ static void EnqueueGraphicsPipelineCompilation(
              );
          }
          else
@@ -1355,7 +1384,7 @@ index 0205276..8dcf2da 100644
              if (tokenPair.sharedToken == nullptr && tokenPair.token.type != PipelineTaskType::Null)
                  tokenPair.sharedToken = std::make_shared<PipelineTaskToken>(std::move(tokenPair.token));
  
-@@ -6512,10 +6991,35 @@ static void EnqueueGraphicsPipelineCompilation(
+@@ -6512,10 +7004,35 @@ static void EnqueueGraphicsPipelineCompilation(
              queueItem.pipelineHash = hash;
              queueItem.pipelineState = pipelineState;
              queueItem.token = tokenPair.sharedToken;
@@ -1391,7 +1420,7 @@ index 0205276..8dcf2da 100644
          }
      }
  
-@@ -7086,27 +7590,85 @@ static void CompileParticleMaterialPipeline(const Hedgehog::Sparkle::CParticleMa
+@@ -7086,27 +7603,85 @@ static void CompileParticleMaterialPipeline(const Hedgehog::Sparkle::CParticleMa
      }
  }
  
@@ -1477,7 +1506,7 @@ index 0205276..8dcf2da 100644
  }
  
  // CModelData::CheckMadeAll
-@@ -7273,6 +7835,11 @@ static void PipelineTaskConsumerThread()
+@@ -7273,6 +7848,11 @@ static void PipelineTaskConsumerThread()
  
      std::vector<PipelineTask> localPipelineTaskQueue;
      std::unique_ptr<GuestThreadContext> ctx;
@@ -1489,7 +1518,7 @@ index 0205276..8dcf2da 100644
  
      while (true)
      {
-@@ -7291,9 +7858,26 @@ static void PipelineTaskConsumerThread()
+@@ -7291,9 +7871,26 @@ static void PipelineTaskConsumerThread()
          }
  
          bool allHandled = true;
@@ -1516,7 +1545,7 @@ index 0205276..8dcf2da 100644
              switch (type)
              {
              case PipelineTaskType::DatabaseData:
-@@ -7358,6 +7942,21 @@ static void PipelineTaskConsumerThread()
+@@ -7358,6 +7955,21 @@ static void PipelineTaskConsumerThread()
                  else
                  {
                      allHandled = false;
@@ -1538,7 +1567,7 @@ index 0205276..8dcf2da 100644
                  }
  
                  break;
-@@ -7365,6 +7964,9 @@ static void PipelineTaskConsumerThread()
+@@ -7365,6 +7977,9 @@ static void PipelineTaskConsumerThread()
  
              case PipelineTaskType::PrecompilePipelines:
              {
@@ -1548,7 +1577,7 @@ index 0205276..8dcf2da 100644
                  // Deliberately leaving the type null to account for the enqueue
                  // call not incrementing the compiling pipeline task counter.
                  PipelineTaskTokenPair tokenPair;
-@@ -7513,11 +8115,54 @@ static void PipelineTaskConsumerThread()
+@@ -7513,11 +8128,54 @@ static void PipelineTaskConsumerThread()
                  break;
              }
              }
@@ -1603,7 +1632,7 @@ index 0205276..8dcf2da 100644
          std::this_thread::yield();
      }
  }
-@@ -8028,3 +8673,5 @@ GUEST_FUNCTION_STUB(sub_82BEA018);
+@@ -8028,3 +8686,5 @@ GUEST_FUNCTION_STUB(sub_82BEA018);
  GUEST_FUNCTION_STUB(sub_82BEA7C0);
  GUEST_FUNCTION_STUB(sub_82BFFF88); // D3DXFilterTexture
  GUEST_FUNCTION_STUB(sub_82BD96D0);
@@ -2770,7 +2799,7 @@ index 61ac40d..2c7690a 100644
 +#endif
  }
 diff --git a/UnleashedRecomp/patches/aspect_ratio_patches.cpp b/UnleashedRecomp/patches/aspect_ratio_patches.cpp
-index 02f49ee..eec0598 100644
+index 02f49ee..bc9aee9 100644
 --- a/UnleashedRecomp/patches/aspect_ratio_patches.cpp
 +++ b/UnleashedRecomp/patches/aspect_ratio_patches.cpp
 @@ -5,6 +5,11 @@
@@ -2966,7 +2995,7 @@ index 02f49ee..eec0598 100644
  };
  
  struct CsdModifier
-@@ -801,6 +954,62 @@
+@@ -801,6 +954,65 @@
              return {};
  
          path = findResult->second;
@@ -2978,12 +3007,15 @@ index 02f49ee..eec0598 100644
 +        if (DragoonRoute::selected && g_dragoonHostTitle.contains(path)) return CsdModifier{ SKIP };
 +        if (ArcadeCountryCaption::timeOnly.load(std::memory_order_relaxed) && g_arcadeHighScorePaths.contains(path))
 +            return CsdModifier{ SKIP };
-+        if (TitanOnResults() && g_dragoonUnusedRows.contains(path))
++        const bool dayBoss = ArcadeMusic::isDayBoss();
++        const bool bossResults = dayBoss || TitanOnResults();
++        if (bossResults && g_dragoonUnusedRows.contains(path))
 +            return CsdModifier{ SKIP };
-+        if (TitanOnResults() && g_gaiaNewRecords.contains(path))
++        if (bossResults && g_gaiaNewRecords.contains(path))
 +        {
 +            // The guest compares the host stage's record. Each custom boss
 +            // uses its own saved time and must beat it to earn this badge.
++            if (dayBoss && !ArcadeMusic::dayTimeImproved.load()) return CsdModifier{ SKIP };
 +            if ((PhoenixRoute::selected || DragoonRoute::selected) && !TitanImprovedTime())
 +                return CsdModifier{ SKIP };
 +            if (g_titanRecordArrows.contains(path)) return CsdModifier{ SKIP };
@@ -2991,8 +3023,8 @@ index 02f49ee..eec0598 100644
 +        }
 +        if (ArcadeMusic::superGaia.load(std::memory_order_relaxed) && ArcadeMusic::soloGaia.load() &&
 +            g_dayGaugePaths.contains(path)) return CsdModifier{ SKIP };
-+        if (((ArcadeMusic::soloGaia.load() || TitanLiveActive()) && g_gaiaScorePaths.contains(path)) ||
-+            (TitanOnResults() && g_gaiaTotalPaths.contains(path)))
++        if (((dayBoss || ArcadeMusic::soloGaia.load() || TitanLiveActive()) && g_gaiaScorePaths.contains(path)) ||
++            (bossResults && g_gaiaTotalPaths.contains(path)))
 +            return CsdModifier{ SKIP };
 +        if ((TitanOnResults() || TitanLiveActive() || ArcadeMusic::superGaia.load(std::memory_order_relaxed)) &&
 +            g_titanGaugePaths.contains(path))
@@ -3029,7 +3061,7 @@ index 02f49ee..eec0598 100644
      }
  
      auto findResult = g_modifiers.find(path);
-@@ -931,6 +1140,9 @@
+@@ -931,6 +1143,9 @@
          modifier = g_sceneModifier.value();
      }
  
@@ -3039,7 +3071,7 @@ index 02f49ee..eec0598 100644
      if ((modifier.flags & SKIP) != 0)
      {
          return;
-@@ -962,6 +1174,18 @@
+@@ -962,6 +1177,18 @@
      // Tornado Defense UI is squashed at 4:3, presumably to work around an explicit translation issue.
      bool squash = Config::AspectRatio == EAspectRatio::OriginalNarrow && (modifier.flags & TORNADO_DEFENSE) != 0;
  
@@ -3058,7 +3090,7 @@ index 02f49ee..eec0598 100644
      uint32_t size = ctx.r5.u32 * stride;
      ctx.r1.u32 -= size;
  
-@@ -972,6 +1196,8 @@
+@@ -972,6 +1199,8 @@
          {
              return reinterpret_cast<be<float>*>(stack + index * stride);
          };
@@ -3067,7 +3099,7 @@ index 02f49ee..eec0598 100644
  
      // Subtract half a pixel from loading arrows to prevent transparent pixels surrounding them from leaking into the texture filtering.
      if (Video::s_viewportHeight > 720 && (modifier.flags & LOADING_ARROW) != 0 && stride == 0x14)
-@@ -1134,6 +1360,65 @@
+@@ -1134,6 +1363,65 @@
          BlackBar::g_loadingBlackBarMax = ImVec2{ position[0], position[1] };
      }
  

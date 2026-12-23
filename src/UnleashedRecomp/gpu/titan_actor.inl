@@ -1,3 +1,73 @@
+// Keep the normal actor and shader, including the original facial animation
+// for Results. Cache a closed cheek from the two immutable guest streams.
+// These callbacks and all draw calls run on the same render thread.
+namespace Cheek
+{
+    static const RenderBuffer *vb=nullptr, *ib=nullptr;
+    static std::array<SuperMuzzle::Vertex, SuperMuzzle::vertexCount> source{};
+    static std::array<uint16_t, SuperMuzzle::indexCount> strip{};
+    static SuperMuzzle::Mesh neutralFace;
+}
+
+void ObserveCheek(const GuestBuffer &buffer, bool indices)
+{
+    using namespace Cheek;
+    if (!buffer.mappedMemory) return;
+    const auto *p=static_cast<const uint8_t*>(buffer.mappedMemory);
+    // Confirm the exact SuperSonicRoot stream before using its joint layout.
+    // An alternate character mod or an unrelated mesh keeps its own geometry.
+    if (indices)
+    {
+        constexpr uint8_t head[]={0,80,0,79,0,73,0,79,0,72,0,102};
+        if (buffer.dataSize!=sizeof(strip) || std::memcmp(p,head,sizeof(head))) return;
+        ib=buffer.buffer.get();
+        if (!neutralFace.indices.empty()) return;
+        const auto *values=reinterpret_cast<const uint16_t*>(p);
+        for (size_t i=0; i<strip.size(); ++i) strip[i]=ByteSwap(values[i]);
+    }
+    else
+    {
+        constexpr uint8_t head[]={0xbd,0xd7,0xa8,0x5d,0x3f,0x39,0xdf,0x54,0x3d,0x1c,0xe5,0x3c};
+        if (buffer.dataSize!=sizeof(source) || std::memcmp(p,head,sizeof(head))) return;
+        vb=buffer.buffer.get();
+        if (!neutralFace.indices.empty()) return;
+        for (auto &v:source)
+        {
+            for (size_t k=0; k<24; ++k)
+                v.a[k]=std::bit_cast<float>(ByteSwap32(reinterpret_cast<const uint32_t*>(p)[k]));
+            p+=sizeof(v);
+        }
+    }
+    if (vb && ib) neutralFace=SuperMuzzle::mirroredCheek(source,strip);
+}
+
+// Use the same draw path for the host, cached frames and replayed player
+// packets. Restore both input views immediately, even within a single pass.
+void DrawActorStrip(unsigned count, unsigned start, int base)
+{
+    using namespace Cheek;
+    auto &cmd=g_commandLists[g_frame];
+    if (count!=SuperMuzzle::indexCount || start || base ||
+        g_vertexBufferViews[0].buffer.ref!=vb || g_indexBufferView.buffer.ref!=ib ||
+        neutralFace.indices.empty() || TitanOnResults())
+    {
+        cmd->drawIndexedInstanced(count,1,start,base,0);
+        return;
+    }
+    auto &upload=g_uploadAllocators[g_frame];
+    const auto vsize=uint32_t(neutralFace.vertices.size()*sizeof(SuperMuzzle::Vertex));
+    const auto isize=uint32_t(neutralFace.indices.size()*sizeof(uint16_t));
+    auto v=upload.allocate<false>(neutralFace.vertices.data(),vsize,16);
+    auto i=upload.allocate<false>(neutralFace.indices.data(),isize,4);
+    RenderVertexBufferView vertex(v.buffer->at(v.offset),vsize);
+    RenderIndexBufferView index(i.buffer->at(i.offset),isize,RenderFormat::R16_UINT);
+    cmd->setVertexBuffers(0,&vertex,1,g_inputSlots);
+    cmd->setIndexBuffer(&index);
+    cmd->drawIndexedInstanced(uint32_t(neutralFace.indices.size()),1,0,0,0);
+    cmd->setVertexBuffers(0,g_vertexBufferViews,1,g_inputSlots);
+    cmd->setIndexBuffer(&g_indexBufferView);
+}
+
 // The shield can hide the player while processing the last boost hit. Preserve
 // only the player material packets for this encounter. Bind() recomputes all
 // world, joint palette, view and lighting transforms for the current frame.
@@ -203,7 +273,7 @@ bool MaintainPlayer(const RenderCommand &command)
         if (!Bind(p.count))
         {
             FlushRenderStateForRenderThread();
-            g_commandLists[g_frame]->drawIndexedInstanced(p.count, 1, p.start, p.base, 0);
+            DrawActorStrip(p.count, p.start, p.base);
             Restore();
         }
     }

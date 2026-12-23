@@ -7,10 +7,12 @@
 #include <ui/arcade_country_caption.h>
 #include "arcade_selector.h"
 #include "arcade_globe.h"
+#include <array>
 #include <bit>
 #include "arcade_music.h"
 #include "day_checkpoint.h"
 #include "arcade_native_catalog.h"
+#include <string_view>
 #include <vector>
 #include <algorithm>
 
@@ -25,19 +27,83 @@ PPC_FUNC_IMPL(__imp__sub_8258AA08);
 PPC_FUNC_IMPL(__imp__sub_82588948);
 PPC_FUNC_IMPL(__imp__sub_8256F1A8);
 PPC_FUNC_IMPL(__imp__sub_82588E78);
-PPC_FUNC_IMPL(__imp__sub_82577010);
-PPC_FUNC_IMPL(__imp__sub_82573AB8);
-PPC_FUNC_IMPL(__imp__sub_82573C08);
-PPC_FUNC_IMPL(__imp__sub_8252CCD8);
 PPC_FUNC_IMPL(__imp__sub_82B4E608);
 PPC_FUNC_IMPL(__imp__sub_8256D338);
 PPC_FUNC_IMPL(__imp__sub_82486258);
 PPC_FUNC_IMPL(__imp__sub_82573798);
 
+#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
+namespace
+{
+    constexpr bool isCoolEdgeAct(std::string_view stage)
+    {
+        constexpr std::string_view prefix = "ActD_SubSnow_0";
+        return stage == "ActD_Snow" ||
+               (stage.size() == prefix.size() + 1 && stage.starts_with(prefix) &&
+                stage.back() >= '1' && stage.back() <= '5');
+    }
+
+    static_assert(isCoolEdgeAct("ActD_Snow") && isCoolEdgeAct("ActD_SubSnow_01") &&
+                  isCoolEdgeAct("ActD_SubSnow_02") && isCoolEdgeAct("ActD_SubSnow_03") &&
+                  isCoolEdgeAct("ActD_SubSnow_04") && isCoolEdgeAct("ActD_SubSnow_05"));
+    static_assert(!isCoolEdgeAct("Act_EggmanLand") && !isCoolEdgeAct("ActN_Snow") &&
+                  !isCoolEdgeAct("ActD_SubSnow_01_extra") && !isCoolEdgeAct(""));
+}
+
+// Sonic's ground contact (8231B530) maps Havok property 0x2010 to flag 8.
+// The OnIce transition and the 2D/3D movement updates both query it here.
+// Leave the contact itself intact for collision, surface sounds and effects.
+PPC_FUNC_IMPL(__imp__sub_82317EA0);
+PPC_FUNC(sub_82317EA0)
+{
+    const bool iceQuery = ctx.r4.u32 == 8;
+    __imp__sub_82317EA0(ctx, base);
+    if (!iceQuery || !ctx.r3.u32) return;
+
+    const auto* doc = SWA::CGameDocument::GetInstance();
+    const char* stage = doc && doc->m_pMember ? doc->m_pMember->m_StageName.c_str() : nullptr;
+    if (stage && isCoolEdgeAct(stage))
+        ctx.r3.u64 = 0;
+}
+#endif
+
+// Normal Sonic's results use a different constructor from the Super fights.
+// Keep the retail time row and ranking animation. Discard all score categories
+// for these three routes before any of the result widgets consume them.
+PPC_FUNC_IMPL(__imp__sub_8235C908);
+PPC_FUNC(sub_8235C908)
+{
+    const auto slot = ArcadeMusic::dayBossSlot.load();
+    const uint32_t result = SuperRecords::dayBoss(slot) ? ctx.r4.u32 : 0;
+    if (result)
+    {
+        auto* document = SWA::CGameDocument::GetInstance();
+        if (document && document->m_pMember)
+            GuestToHostFunction<void>(sub_8245FF80, &document->m_pMember->m_ScoreInfo);
+    }
+    __imp__sub_8235C908(ctx, base);
+    if (!result) return;
+
+    const float seconds = std::bit_cast<float>(uint32_t(PPC_LOAD_U32(result + 52)));
+    if (!(seconds > 0 && seconds < 86400.f)) return;
+    const int elapsed = std::max(1, int(double(seconds) * 100.0));
+    for (uint32_t offset = 28; offset <= 48; offset += 4)
+        PPC_STORE_U32(result + offset, 0);
+    PPC_STORE_U32(result + 52, std::bit_cast<uint32_t>(SuperRecords::daySeconds(elapsed)));
+    PPC_STORE_U32(result + 56, PPC_LOAD_U32(result + 24));
+    PPC_STORE_U32(result + 60, SuperRecords::dayGrade(elapsed));
+    bool improved = false;
+    SuperRecords::record(GetSaveFilePath(true), slot, elapsed, &improved);
+    // The retail sequence builds a second copy for the results scene.
+    // A tie with its first copy must not clear this run's new-record flag.
+    if (improved) ArcadeMusic::dayTimeImproved = true;
+}
+
 // CWorldMapSun owns the original word_map_sun particle effect. Normal globe
 // navigation positions it through 82573958 (called at 82583678); direct stage
 // selection can bypass that first update. Initialize its native daytime pose
-// once, without invoking the time-change state machine or allocating an overlay.
+// once. Leave the sun, planet pieces and exposed core to their native
+// controllers. Only the camera orbits in response to country selection.
 PPC_FUNC(sub_82573798)
 {
     __imp__sub_82573798(ctx, base);
@@ -78,38 +144,6 @@ namespace
         return {};
     }
 
-    // The solar particle is separate from the planet lighting. Submit its
-    // translation through the native matrix node used in 82573958. Keep it
-    // behind the upper limb, away from both lists, including while turning.
-    void positionSun(PPCContext& ctx, uint8_t* base, uint32_t sun)
-    {
-        const auto angles = displayedOrbit.load(std::memory_order_relaxed);
-        if (!angles.valid() || !orbitTarget.load(std::memory_order_relaxed).valid()) return;
-        if (!sun || PPC_LOAD_U32(sun) != 0x82038804) return;
-        const auto effect = PPC_LOAD_U32(sun + 0xD0);
-        if (!effect) return;
-        const auto node = effect + 0x1C;
-        const auto table = PPC_LOAD_U32(node);
-        if (!table) return;
-        const auto setMatrix = PPC_LOAD_U32(table + 4);
-        if (!setMatrix) return;
-        const auto radius = std::bit_cast<float>(uint32_t(PPC_LOAD_U32(sun + 0xB0)));
-        if (!std::isfinite(radius) || radius <= 0.f) return;
-
-        const auto light = ArcadeGlobe::sunPosition(angles, radius);
-        struct alignas(16) Transform { float position[4], matrix[16]; };
-        guest_stack_var<Transform> data;
-        const uint32_t source = g_memory.MapVirtual(data.get());
-        for (unsigned i = 0; i < 4; ++i)
-            PPC_STORE_U32(source + i * 4, std::bit_cast<uint32_t>(light[i]));
-        ctx.r3.u32 = source + 16;
-        ctx.r4.u32 = source;
-        sub_82E84D20(ctx, base);
-        ctx.r3.u32 = node;
-        ctx.r4.u32 = source + 16;
-        PPC_CALL_INDIRECT_FUNC(setMatrix);
-    }
-
     // FCO labels have separate text boxes, outside the CSD panel transforms.
     // Only touch the live mission's typed boxes.
     uint32_t textBox(uint8_t* base, uint32_t slot)
@@ -136,7 +170,9 @@ namespace
         placeList(base, PPC_LOAD_U32(mission + 0x38));
         if (const auto guide = textBox(base, mission + 0x48))
         {
-            PPC_STORE_U32(guide + 0x38, std::bit_cast<uint32_t>(721.f + ArcadeCountryCaption::GuideOffset));
+            // The retail English line can run slightly past its advance
+            // width. Centre its rendered extent between the panel borders.
+            PPC_STORE_U32(guide + 0x38, std::bit_cast<uint32_t>(705.f + ArcadeCountryCaption::GuideOffset));
             PPC_STORE_U32(guide + 0x40, std::bit_cast<uint32_t>(276.f));
         }
     }
@@ -165,21 +201,6 @@ namespace
 }
 #endif
 
-// The sky controller recomputes the sun's transform every frame.
-// Position just its particle after that write. Keep the original sun matrix,
-// so the planet, surface highlights and day/night boundary still rotate.
-PPC_FUNC_IMPL(__imp__sub_82574710);
-PPC_FUNC(sub_82574710)
-{
-    const auto sun = ctx.r3.u32;
-    __imp__sub_82574710(ctx, base);
-#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
-    const auto saved = ctx;
-    positionSun(ctx, base, sun);
-    ctx = saved;
-#endif
-}
-
 // CWorldMapCamera reads the separate raw pad (83361F5C), outside the stage
 // list's cached-input scope. Its +E8 flag skips only joystick rotation
 // (824862BC..82486350), preserving camera transitions, flags and starfield.
@@ -195,57 +216,6 @@ PPC_FUNC(sub_82486258)
 #else
     __imp__sub_82486258(ctx, base);
 #endif
-}
-
-namespace
-{
-    // RTTI-identified planet/core initializers create globe decoration.
-    // Keep their data/navigation objects alive but
-    // do not register their meshes in the render groups. No GPU-wide state,
-    // asset deletion, or gameplay draw filtering is involved.
-    thread_local unsigned backdropInitializationDepth = 0;
-    struct BackdropInitialization
-    {
-        BackdropInitialization() { ++backdropInitializationDepth; }
-        ~BackdropInitialization() { --backdropInitializationDepth; }
-    };
-}
-
-PPC_FUNC(sub_82577010)
-{
-    const uint32_t planet = ctx.r3.u32;
-#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
-    const BackdropInitialization scope;
-    LOGN("Arcade native: isolated globe decoration from stage rendering");
-#endif
-    __imp__sub_82577010(ctx, base);
-#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
-    // The main globe is also a CRenderable base embedded at +E4, separately
-    // from the extra meshes registered in this initializer. Its enable byte
-    // is checked by 82E1A4F8. RTTI identifies this exact planet subobject.
-    if (PPC_LOAD_U32(planet + 0xE4) == 0x8203898C)
-        base[planet + 0xE8] = 0;
-#endif
-}
-PPC_FUNC(sub_82573AB8)
-{
-    // Restore the native starfield; only planet/core decoration is suppressed.
-    __imp__sub_82573AB8(ctx, base);
-}
-PPC_FUNC(sub_82573C08)
-{
-#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
-    const BackdropInitialization scope;
-#endif
-    __imp__sub_82573C08(ctx, base);
-}
-// CWorld::AddRenderable(group, shared_ptr<CRenderable>), borrowed arguments.
-PPC_FUNC(sub_8252CCD8)
-{
-#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
-    if (backdropInitializationDepth != 0) return;
-#endif
-    __imp__sub_8252CCD8(ctx, base);
 }
 
 PPC_FUNC(sub_8256F1A8)
@@ -353,9 +323,17 @@ namespace
             if (slot != SuperRecords::Slot::None)
             {
                 const auto best = SuperRecords::read(GetSaveFilePath(true),slot);
-                PPC_STORE_U32(target + 20, best.score());
-                PPC_STORE_U32(target + 24, std::bit_cast<uint32_t>(best.time()));
-                PPC_STORE_U32(target + 28, best.rank());
+                PPC_STORE_U32(target + 20, 0);
+                PPC_STORE_U32(target + 24, std::bit_cast<uint32_t>(best.time(slot)));
+                PPC_STORE_U32(target + 28, best.rank(slot));
+            }
+            else if (!SuperRecords::validClear(
+                         std::bit_cast<float>(uint32_t(PPC_LOAD_U32(target + 24))), PPC_LOAD_U32(target + 28)))
+            {
+                // Reset the display row only. Rank six leaves the badge blank.
+                PPC_STORE_U32(target + 20, 0);
+                PPC_STORE_U32(target + 24, 0);
+                PPC_STORE_U32(target + 28, 6);
             }
             if (!stage.labelKey)
                 continue;
@@ -654,7 +632,7 @@ void ArcadeWorldMapUpdate(PPCContext& ctx, uint8_t* base)
     else displayedOrbit.store({}, std::memory_order_relaxed);
     const auto selected = ArcadeNative::countryOrder[countryIndex];
     const auto destination = browsing ? countryOrbit(base, currentCore, selected) : ArcadeGlobe::Angles{};
-    orbitTarget.store(destination, std::memory_order_relaxed);
+    orbitTarget.store(ArcadeGlobe::frameCountry(destination, selected), std::memory_order_relaxed);
     ArcadeCountryCaption::marker.store(ArcadeGlobe::project(displayedOrbit.load(std::memory_order_relaxed),
         destination, selected, 23.f), std::memory_order_relaxed);
     ctx = saved;

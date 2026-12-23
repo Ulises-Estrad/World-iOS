@@ -102,14 +102,6 @@ static void sound(Battle &b, Audio &a)
     if (fight.boost && !b.boosting) a.play("boost",.33f);
     if (fight.phase==Phase::Cannons && fight.age==Fight::CockStart+12) play(a,"napalm_charge",.27f);
     if (fight.phase==Phase::IceCharge && fight.age==17) play(a,"bazooka_open",.35f);
-    // Nonverbal exertion and damage can coexist with the other actor.
-    // Keep them out of the single speech slot, which replaces its previous
-    // clip. Never restart a long vocal on each rapid punch.
-    if (fight.phase==Phase::Storm)
-    {
-        if (fight.age==Fight::StormStart) effort(a,fight.leftSwipe() ? "punch2" : "punch1",.42f);
-        if (fight.age==Fight::LastPunch-150) effort(a,"triangle_growl",.47f);
-    }
     if (fight.hitTime==9)
     {
         // Use the same short impact for the first bullet and the guard.
@@ -213,6 +205,9 @@ static void sound(Battle &b, Audio &a)
             break;
         case Cue::Flurry:
             impactAt=fight.tick;
+            // One localized Triangle take per storm. Keep it on the effort
+            // bus so Eggman's response cannot cut off the longer take.
+            effort(a, TitanMix::triangleTake(fight.round), .47f);
             a.play("triangle_fx",.35f);
             break;
         case Cue::Explosion:

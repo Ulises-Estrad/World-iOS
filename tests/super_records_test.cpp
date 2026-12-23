@@ -22,6 +22,19 @@ int main()
     }
     static_assert(limits.front()==7200 && grade(120.f)==0 && grade(120.01f)==1);
     static_assert(Best{}.ticks==-1);
+    static_assert(!validClear(5940.f,5) && !validClear(5999.99f,5) && !validClear(6000.f,5));
+    static_assert(!validClear(0.f,0) && !validClear(20.f,6) && validClear(430.f,5));
+    static_assert(dayGrade(17999)==0 && dayGrade(18000)==1);
+    static_assert(dayGrade(21000)==2 && dayGrade(24000)==3 && dayGrade(27000)==4 && dayGrade(33000)==5);
+    static_assert(slot("GoToAfricaBoss")==Slot::Beetle && slot("GoToEUBoss")==Slot::DevilRay);
+    static_assert(slot("GoToBeachBoss")==Slot::Lancer && slot("GoToDarkGaia")==Slot::None);
+    for (int t=1; t<600000; ++t)
+    {
+        const auto seconds=daySeconds(t);
+        assert(int(double(seconds)*100)==t);
+        assert(int(seconds)*100+int((seconds-int(seconds))*100)==t);
+    }
+    assert(Best{}.time()==0 && Best{}.rank()==6 && Best{}.score()==0);
     // Both Results and the map truncate the displayed hundredths.
     for (int ticks=0;ticks<100*60*60;++ticks)
     {
@@ -35,6 +48,19 @@ int main()
     assert(points(limits.back()+7200)==0);
     auto save=tmp/"SYS-DATA";
     std::ofstream(save)<<"legacy";
+    for (auto boss:{Slot::Beetle,Slot::DevilRay,Slot::Lancer})
+    {
+        bool better=false;
+        auto empty=read(save,boss);
+        assert(dayBoss(boss) && empty.rank(boss)==6 && empty.time(boss)==0);
+        assert(record(save,boss,18000,&better) && better);
+        assert(read(save,boss).rank(boss)==1);
+        assert(record(save,boss,17999,&better) && better);
+        assert(record(save,boss,22100,&better) && !better);
+        assert(read(save,boss).rank(boss)==0 && read(save,boss).time(boss)==daySeconds(17999));
+    }
+    for (auto boss:{Slot::Beetle,Slot::DevilRay,Slot::Lancer})
+        assert(std::filesystem::remove(recordPath(save,boss)));
     for (auto s:{Slot::Titan,Slot::Mother,Slot::Phoenix,Slot::Dragoon,Slot::Master,Slot::Guardian})
     {
         assert(read(save,s).rank()==6);

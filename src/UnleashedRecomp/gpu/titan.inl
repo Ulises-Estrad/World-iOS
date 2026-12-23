@@ -7,6 +7,7 @@
 extern bool TitanOnResults();
 #include "titan_mix.h"
 #include "titan_voice.h"
+#include "super_muzzle.h"
 #include "titan_flight.h"
 #include "phoenix_scene.h"
 #include "phoenix_label.h"

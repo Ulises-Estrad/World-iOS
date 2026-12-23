@@ -5,6 +5,9 @@
 int main()
 {
     using namespace TitanMix;
+    static_assert(std::string_view(triangleTake(0))=="triangle");
+    static_assert(std::string_view(triangleTake(1))=="triangle_growl");
+    static_assert(std::string_view(triangleTake(2))=="triangle");
     Bank bank;
     for (const std::string key : {"punch1", "punch2", "kick1", "kick2",
                                   "triangle", "triangle_growl"})

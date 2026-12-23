@@ -142,7 +142,7 @@ bool View::drawDragoonPlayer()
             if (!Bind(p.count))
             {
                 FlushRenderStateForRenderThread();
-                g_commandLists[g_frame]->drawIndexedInstanced(p.count,1,p.start,p.base,0);
+                DrawActorStrip(p.count, p.start, p.base);
                 Restore();
             }
         }

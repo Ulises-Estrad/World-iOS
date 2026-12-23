@@ -63,6 +63,19 @@ int main()
     testShieldMusic();
     ArcadeMusic::chosenBank.store(CrossWorldsBank::RooftopRun);
     assert(!ArcadeMusic::BeginStage(FindStage("GoToEUBoss")));
+    using SuperRecords::Slot;
+    assert(ArcadeMusic::dayBossSlot==Slot::DevilRay);
+    ArcadeMusic::ObserveBossArchive("#BossEggLancer.ar.00");
+    assert(ArcadeMusic::dayBossSlot==Slot::Lancer);
+    ArcadeMusic::ObserveBossArchive("#BossEggBeetle.arl");
+    assert(ArcadeMusic::dayBossSlot==Slot::Beetle);
+    ArcadeMusic::ObserveBossArchive("#WorldMap.ar.00");
+    assert(!ArcadeMusic::isDayBoss());
+    ArcadeMusic::ObserveBossArchive("#BossEggRayBird.ar.00");
+    assert(ArcadeMusic::dayBossSlot==Slot::DevilRay);
+    ArcadeMusic::BeginStage(FindStage("GoToDarkGaia"));
+    assert(!ArcadeMusic::isDayBoss());
+    ArcadeMusic::BeginStage(FindStage("GoToEUBoss"));
     assert(ArcadeMusic::chosenBank.load() == CrossWorldsBank::None);
 
     using namespace ArcadeMusic;

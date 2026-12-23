@@ -3,12 +3,23 @@
 Eggmanland keeps its original rollercoaster and airborne car. The first ground
 contact after launch runs the native sled break and releases Sonic onto the
 green chute. The camera settles during a brief guided exit before the first
-enemies. This exit neither costs rings nor requires a damage event.
+enemies. The checkpoint on the green chute saves time and score before the
+first robots. The lasers and spike cylinders along this run are gone.
+Landing costs no rings and requires no damage event.
 
-In Cool Edge, the ramp holds steering through the run along the whale.
+All six Cool Edge day acts use normal ground traction on ice in both 2D and
+3D. The running code ignores the ice flag while the original surface data,
+manual drift controls, ramps and jumps stay in place.
+
+Only the 3D drifting sections of the former Cool Edge sled runs omit
+the placed bombs, spike balls and spiked cylinders. The 2D ice after the
+whale and the side-view parts of the circuit keep their original hazards.
+Robots remain in place. The ramp holds steering through the run along the whale.
 At the original tail flip, Sonic rises with the fluke and then arcs onto
 the first dash panel in the 2D ice section. The Hard layout needs a slightly
 different heading. Two robots flank its landing to leave room for Sonic.
+The short jump board at the first spike pit uses a launch speed of 33
+instead of 28 so a runner clears the far lip and lands on the dash panel.
 Missing the boards and boosting along the water leads to an invisible stop
 and a fall before the whale.
 
@@ -31,7 +42,25 @@ at zero. The boss clock and the Dark Gaia checkpoint are separate.
 The combined build omits the achievement interface, unlocks and file handling.
 A new package has no achievement save. Existing achievement files are ignored.
 
-The stage picker keeps the normal score row for day stages. The Super Sonic
-encounters show the best time and letter grade. Egg Dragoon can be overtaken
+The stage picker shows score and best time for regular acts. Untouched acts
+show zeroes and no grade. Bosses show best time and the grade only after a
+clear. The results animation keeps the time row and the rank reveal.
+
+Egg Beetle, Egg Devil Ray and Egg Lancer start with separate, empty records
+in files alongside the save. These records store hundredths. Each grade
+requires finishing strictly before its cutoff.
+
+| Grade | S | A | B | C | D | E |
+| --- | --- | --- | --- | --- | --- | --- |
+| Base Sonic | 3:00 | 3:30 | 4:00 | 4:30 | 5:30 | 5:30 and up |
+
+Super Sonic retains his two-minute S cutoff, and Dark Gaia keeps the
+longer multi-phase criteria. Neither set of records resets.
+
+Egg Dragoon plays one alternating Triangle take in the chosen voice language
+per flurry. All Super Sonic fights use a neutral muzzle during gameplay and
+the original expression on Results.
+
+Egg Dragoon can be overtaken
 during cannon fire. Release boost before attacking and keep steering to stay
 within reach. A successful drill parry opens the stationary attack window.

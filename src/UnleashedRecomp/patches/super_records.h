@@ -17,7 +17,7 @@
 
 namespace SuperRecords
 {
-enum class Slot { Titan, Mother, Phoenix, Dragoon, Master, Guardian, None };
+enum class Slot { Titan, Mother, Phoenix, Dragoon, Master, Guardian, Beetle, DevilRay, Lancer, None };
 inline constexpr Slot slot(std::string_view seq)
 {
     if (seq=="GoToMykonosETF") return Slot::Titan;
@@ -26,7 +26,35 @@ inline constexpr Slot slot(std::string_view seq)
     if (seq=="GoToEggManLandBoss") return Slot::Dragoon;
     if (seq=="GoToNYETF") return Slot::Master;
     if (seq=="GoToPetraBoss") return Slot::Guardian;
+    if (seq=="GoToAfricaBoss") return Slot::Beetle;
+    if (seq=="GoToEUBoss") return Slot::DevilRay;
+    if (seq=="GoToBeachBoss") return Slot::Lancer;
     return Slot::None;
+}
+inline constexpr bool dayBoss(Slot which)
+{
+    return which==Slot::Beetle || which==Slot::DevilRay || which==Slot::Lancer;
+}
+inline constexpr bool validClear(float seconds, unsigned rank)
+{
+    // Retail uses both 99:00:00 and 99:59:99 with a real E index for empty
+    // records. Rank alone does not distinguish these from a slow clear.
+    return rank < 6 && seconds > 0.f && seconds != 5940.f && seconds < 5999.99f;
+}
+inline constexpr unsigned dayGrade(int hundredths)
+{
+    constexpr std::array ends{18000, 21000, 24000, 27000, 33000};
+    unsigned grade=0;
+    for (int end : ends)
+        if (hundredths >= end) ++grade;
+    return grade;
+}
+inline float daySeconds(int hundredths)
+{
+    float seconds = hundredths / 100.f;
+    if (double(seconds) * 100.0 < hundredths)
+        seconds = std::nextafter(seconds, seconds + 1.f);
+    return seconds;
 }
 inline constexpr std::array limits{120*60,150*60,180*60,210*60,270*60};
 inline constexpr unsigned grade(float seconds)
@@ -59,19 +87,29 @@ inline float displaySeconds(int ticks)
         return std::nextafter(seconds, seconds + 1.f);
     return seconds;
 }
-// Each slot is an independent best time in 60 Hz ticks. Never reinterpret
-// a Werehog score as a Super Sonic clear. The game still owns SYS-DATA.
+// Custom fights use simulation ticks (60 Hz). Retail bosses have their own
+// fresh records in displayed hundredths, independent of SYS-DATA points.
 struct Best
 {
     int ticks=-1;
-    float time() const { return ticks<0 ? 5940.f : displaySeconds(ticks); }
-    unsigned rank() const { return ticks<0 ? 6 : grade(time()); }
+    float time(Slot slot=Slot::None) const
+    {
+        if (ticks <= 0) return 0.f;
+        return dayBoss(slot) ? daySeconds(ticks) : displaySeconds(ticks);
+    }
+    unsigned rank(Slot slot=Slot::None) const
+    {
+        if (ticks <= 0) return 6;
+        return dayBoss(slot) ? dayGrade(ticks) : grade(time());
+    }
     unsigned score() const { return ticks<0 ? 0 : points(ticks); }
 };
 inline auto recordPath(std::filesystem::path save,Slot which)
 {
     constexpr const char *suffix[]={".super-titan.v1",".super-mother.v1",".super-phoenix.v1",".super-dragoon.v1",
-        ".super-master.v1",".super-guardian.v1"};
+        ".super-master.v1",".super-guardian.v1",
+        ".boss-beetle.v1",".boss-devil-ray.v1",".boss-lancer.v1"};
+    static_assert(std::size(suffix) == unsigned(Slot::None));
     return save+=suffix[unsigned(which)];
 }
 namespace detail

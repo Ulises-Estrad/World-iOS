@@ -8,6 +8,11 @@ namespace TitanMix
 {
 using Bank = std::map<std::string, std::vector<short>, std::less<>>;
 
+inline constexpr const char* triangleTake(unsigned index)
+{
+    return index % 2 ? "triangle_growl" : "triangle";
+}
+
 struct Cue
 {
     const std::vector<short> *samples;

@@ -956,7 +956,7 @@ struct Battle
                 rock.broken = 1;
         shots = 0;
         seekers.clear();
-        a.play(voiceCount[3]++ % 2 ? "triangle_growl" : "triangle", .55f);
+        a.play(TitanMix::triangleTake(voiceCount[3]++), .55f);
     }
     float clawPull() const
     {

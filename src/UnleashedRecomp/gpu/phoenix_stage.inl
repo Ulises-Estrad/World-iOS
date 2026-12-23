@@ -989,8 +989,7 @@ static M poseSonic(Rig &rig, const Phoenix::Fight &f, Battle &motion)
         motion.thrust -= .7f * brace;
         motion.pitch += .28f * brace;
     }
-    const float focus=f.finisher() && f.wizard() ? 1.f : 0.f;
-    M orientation = posePlayer(rig, motion, focus);
+    M orientation = posePlayer(rig, motion);
     if (f.phase == P::Fall && f.frame > 30)
     {
         // Turn the head-first fall onto the chest. The gloves and shoes
@@ -1229,7 +1228,7 @@ static void drawPlayer(const Phoenix::Fight &shot)
             if (!Bind(p.count))
             {
                 FlushRenderStateForRenderThread();
-                g_commandLists[g_frame]->drawIndexedInstanced(p.count, 1, p.start, p.base, 0);
+                DrawActorStrip(p.count, p.start, p.base);
                 Restore();
             }
         }
