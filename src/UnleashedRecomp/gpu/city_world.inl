@@ -151,7 +151,9 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
     if(enter){
         if(!mage){
             float lift=Phoenix::ease((t-142.f)/16.f);
-            clip("enter",t,1.f-lift);
+            // Crossfade the two crouched poses directly. Fading both
+            // against guard inserts a second, unwanted hammer lift.
+            if(t<158.f)clip("enter",t);
             clip("introRecover",116.f+std::max(0.f,t-158.f),lift*(1-Phoenix::ease((t-207.f)/16.f)));
         }
         if(mage){
@@ -306,6 +308,37 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
         V head=rig.pos("Hammer_Sub");
         float lock=Phoenix::ease((t-110)/2)*(1-Phoenix::ease((t-142)/16.f));
         rig.bend("Hammer_Main","Hammer_Sub",head-v(0,.67f/size,0),lock);
+        // The hammer recovery originally advances along its own root
+        // track. Anchor the loaded toe until the other foot takes over.
+        // Solve each knee in its original plane, retaining the foot roll.
+        if(t>=142.f && t<223.f){
+            auto plant=[&](const char *thigh,const char *calf,const char *foot,
+                           const char *toe,float at,float weight){
+                if(weight<=0.f)return;
+                V hip=rig.pos(thigh),knee=rig.pos(calf),ankle=rig.pos(foot);
+                V goal=ankle+v(0,0,weight*(at/size-XMVectorGetZ(rig.pos(toe))));
+                auto length=[](V x){return XMVectorGetX(XMVector3Length(x));};
+                float a=length(knee-hip),b=length(ankle-knee);
+                float reach=std::clamp(length(goal-hip),std::abs(a-b)+.0001f,a+b-.0001f);
+                V dir=XMVector3Normalize(goal-hip);
+                V pole=knee-hip-dir*XMVectorGetX(XMVector3Dot(knee-hip,dir));
+                if(length(pole)<.0001f)return;
+                float along=(reach*reach+a*a-b*b)/(2*reach);
+                float height=std::sqrt(std::max(0.f,a*a-along*along));
+                int joint=rig.id.at(foot);
+                M original=rig.world[joint];
+                rig.bend(thigh,calf,hip+dir*along+XMVector3Normalize(pole)*height,1);
+                rig.bend(calf,foot,hip+dir*reach,1);
+                original.r[3]=rig.world[joint].r[3];
+                M restore=XMMatrixInverse(nullptr,rig.world[joint])*original;
+                for(int i=joint;i<rig.N;i++)if(rig.child(i,joint))rig.world[i]=rig.world[i]*restore;
+            };
+            float release=1-Phoenix::ease((t-207.f)/16.f);
+            float stepBack=Phoenix::ease((t-170.f)/17.f);
+            plant("Thigh1_R","Calf1_R","Foot_R","Toe_R",std::lerp(2.79f,-2.16f,stepBack),
+                  Phoenix::ease((t-142.f)/10.f)*release);
+            plant("Thigh1_L","Calf1_L","Foot_L","Toe_L",-.34f,Phoenix::ease((t-158.f)/13.f)*release);
+        }
     }
     if(!mage && b.heavy() && t>=beat-6.f && t<beat+16.f){
         // Turn only the final downswing. The hammer stays behind the back
