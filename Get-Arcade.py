@@ -95,4 +95,6 @@ if __name__ == "__main__":
     parser.add_argument("--folder", type=Path, default=Path(__file__).resolve().parent)
     parser.add_argument("--offline", action="store_true", help="Use downloaded release parts only")
     args = parser.parse_args()
-    download(args.folder, args.platform, args.offline)
+    if not args.offline:
+        parser.error("Legacy downloads retired. Use Restore73.py with Archive73.json. See README.md.")
+    download(args.folder, args.platform, True)

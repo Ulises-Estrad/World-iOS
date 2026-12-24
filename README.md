@@ -58,6 +58,15 @@ On Windows, extract the complete ZIP into a fresh folder and run `UnleashedRecom
 | [Patches](patches), [shaders](shaders) and [iOS](ios) | Pinned engine integration and graphics backends |
 | [Manifests](arcade), [builders](tools) and [tests](tests) | Data preparation, package checks and regression coverage |
 
-### Earlier releases
+### Recovery for build 73
 
-The [published Titan releases](https://github.com/Ulises-Estrad/World-iOS/releases), [Titan verification notes](docs/Verification.md) and [recovery files](https://github.com/Ulises-Estrad/World-iOS/releases/tag/recovery-v1.0.3) document earlier builds. The [legacy download helper](Get-Arcade.py) is pinned to Titan.4 for iOS and Titan.3 for Windows. Those packages predate the seven-fight update.
+The [build 73 workflow](https://github.com/Ulises-Estrad/World-iOS/actions/runs/51647767077) compiled the iOS code. Its artifact contains only the executable and runtime. Use the complete IPA for SideStore.
+
+The repository owner can retrieve the complete Windows, iOS, original game and development archive from the **World Adventure 73** draft under [Releases](https://github.com/Ulises-Estrad/World-iOS/releases). Sign in with write access, download Archive73.json and [Restore73.py](Restore73.py) together, and use GitHub CLI and Python 3.12 in a new destination:
+
+~~~sh
+gh auth login
+python Restore73.py "D:/Restored/Sonic Unleashed"
+~~~
+
+For one package, add --only Windows73.zip or --only iOS73.zip. For the offline Git bundle, engine and build information choose --only Development.zip. The restore tool verifies each part. Read START HERE.txt in the restored folder for setup. Use [Build.md](docs/Build.md) for a fresh checkout. The build input and finale resources are required for development.
