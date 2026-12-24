@@ -358,7 +358,7 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
     // A knockout keeps Sonic in the attack lane longer than normal hit
     // stun. Hold the shortened shaft until he drops below the swing.
     const float releaseTicks=b.phase==P::Fall && !mage ? 38.f : 16.f;
-    if(!mage && b.heavy() && t>=beat-6.f && t<beat+releaseTicks){
+    if(!mage && b.heavy() && t>=beat-8.f && t<beat+releaseTicks){
         // Turn only the final downswing. The hammer stays behind the back
         // on the wind-up, and the fist no longer points through the chest.
         const bool fist=step==C::Fist;
@@ -366,10 +366,13 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
         const char *endJoint=fist?"Finger_B1_R":"Hammer_Sub";
         const float dt=t-beat;
         const float weight=fist ? Phoenix::ease((dt+6.f)/3.f)*(1-Phoenix::ease((dt-8.f)/5.f))
-                                : Phoenix::ease(1.f-std::abs(dt)/(dt<0?5.f:releaseTicks));
+                                : (dt<0 ? Phoenix::ease((dt+8.f)/6.f) : Phoenix::ease(1.f-dt/releaseTicks));
         // The contact point is the surface of the weapon. Keep the
         // knuckle joint and hammer pivot on the near side of that point.
         Vec mark=q.strike-flat(b.bird)-b.look*b.guardianRange().radius;
+        // Keep the hammer above the contact plane on descent. Fully
+        // constrain its reach before the head crosses Sonic's height.
+        if(!fist && dt<0)mark.y+=11.f*Phoenix::ease(-dt/7.f);
         V goal=v(dot(mark,cross(Y,b.look))/size,mark.y/size,dot(mark,b.look)/size);
         if(fist && dt!=0){
             // Scale the authored extension as a whole. Correcting just
