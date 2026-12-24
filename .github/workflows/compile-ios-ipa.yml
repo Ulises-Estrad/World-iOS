@@ -127,6 +127,14 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/UnleashedRecomp"
+          # The primary FreeType server rate-limits clean runners. Use the
+          # same archive and SHA-512 as the pinned vcpkg port.
+          export VCPKG_DOWNLOADS="$RUNNER_TEMP/vcpkg-downloads"
+          mkdir -p "$VCPKG_DOWNLOADS"
+          archive="$VCPKG_DOWNLOADS/freetype-freetype-VER-2-13-3.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" \
+            https://codeload.github.com/freetype/freetype/tar.gz/refs/tags/VER-2-13-3
+          echo "fccfaa15eb79a105981bf634df34ac9ddf1c53550ec0b334903a1b21f9f8bf5eb2b3f9476e554afa112a0fca58ec85ab212d674dfd853670efec876bacbe8a53  $archive" | shasum -a 512 -c -
           GAME_DATA_ROOT="$RUNNER_TEMP/userdata" \
           JOBS="$(sysctl -n hw.logicalcpu)" \
             ./tools/package_ios_ipa.sh
