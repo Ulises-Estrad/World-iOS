@@ -2244,7 +2244,10 @@ struct Fight : TitanFlight::Combat
     static constexpr float BodyGap=9.35f;
     float guardianClearance() const {
         float above=std::max(0.f,sonic.y-bird.y-7.5f);
-        return std::sqrt(std::max(0.f,BodyGap*BodyGap-above*above));
+        // The swept shoulder has its own narrow contact lane. The
+        // planted arm and folded hammer need room during recovery.
+        float gap=city.move==Move::Charge?BodyGap:13.25f;
+        return std::sqrt(std::max(0.f,gap*gap-above*above));
     }
     void separateGuardian(Vec old){
         const float radius=guardianClearance();
