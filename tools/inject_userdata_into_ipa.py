@@ -165,6 +165,18 @@ def copy_zip_entry(source: zipfile.ZipFile, destination: zipfile.ZipFile, info: 
         shutil.copyfileobj(input_stream, output_stream, BUFFER_SIZE)
 
 
+def clean_arcade_starter(data: bytes) -> bytes:
+    """Clear test records only in the known Arcade starter. Never edit a personal profile."""
+    if hashlib.sha256(data).hexdigest() != "d38076bf3be1467069ddd269db52019f0f2e6c2ed6de506b594a6f1d9e498ed2":
+        return data
+    result = bytearray(data)
+    # Score, time (6000 seconds), rank (5) from a never-played native row.
+    for index in range(512):
+        start = 2452 + index * 64 + 12
+        result[start:start + 12] = bytes.fromhex("00000000 45bb8000 00000005")
+    return bytes(result)
+
+
 def add_data_file(
     archive: zipfile.ZipFile,
     source_file: Path,
@@ -174,6 +186,10 @@ def add_data_file(
     info = zipfile.ZipInfo.from_file(source_file, arcname=archive_name)
     info.compress_type = zipfile.ZIP_DEFLATED
     info._compresslevel = compression_level
+    if archive_name.endswith("/GameData/save/SYS-DATA"):
+        data = clean_arcade_starter(source_file.read_bytes())
+        archive.writestr(info, data)
+        return hashlib.sha256(data).hexdigest()
     digest = hashlib.sha256()
     with source_file.open("rb") as input_stream, archive.open(
         info, "w"

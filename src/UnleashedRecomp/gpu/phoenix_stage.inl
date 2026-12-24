@@ -151,7 +151,7 @@ struct Landscape
         const bool city = prefix=="ny/" || prefix=="dg/";
         const V moon = prefix.empty() ? v(-.674062f, .728823f, .120234f) :
             XMVector3Normalize((prefix=="ap/" || prefix=="ny/") ? (city ? v(-.694f,.504f,-.514f) : v(-.2299f,.9729f,.022f)) :
-                               (city ? v(-.334f,.886f,.321f) : v(-.517f,.808f,.282f)));
+                               (city ? v(-.33435366f,.88599223f,.32128704f) : v(-.517f,.808f,.282f)));
         const V east = XMVector3Normalize(XMVector3Cross(v(0, 1, 0), moon));
         const V north = XMVector3Cross(moon, east);
         size_t offset = 0;
@@ -2851,6 +2851,35 @@ static void drawWorld()
             (texture.starts_with("ap/em_titn_body") || texture.starts_with("ho/em_dark_recb_") ||
              texture.starts_with("dg/em_ptra_body")))
             params.shotTex=XMVectorSetY(params.shotTex,-bank.texture("source/em_dark01_noise"));
+        if (surface == 22 && fight.guardian())
+        {
+            // Duel packs before the gloss-map update can still be loaded.
+            auto optionalMap = [&](const char *name) {
+                auto it=bank.textures.find(name);
+                return it==bank.textures.end()?0.f:float(it->second);
+            };
+            if (texture=="dg/em_ptra_body01_dif")
+            {
+                float noise=optionalMap("dg/em_dark01_noise");
+                if(noise>0)params.shotTex=XMVectorSetY(params.shotTex,-noise);
+            }
+            else
+            {
+                // Reuse the unused fire origin for the material's gloss
+                // descriptor and shader variant. Preserve the hit flash.
+                int kind=0;
+                float gloss=0;
+                if (texture=="dg/em_ptra_metal01_dif"){kind=1;gloss=optionalMap("dg/em_ptra_metal01_spe");}
+                if (texture=="dg/em_ptra_metal02_dif"){kind=2;gloss=optionalMap("dg/em_ptra_metal02_spe");}
+                if (texture=="dg/kami_tra"){kind=3;gloss=optionalMap("dg/kami_spe");}
+                if (texture=="dg/em_ptra_glow_dif")kind=4;
+                if (kind)
+                {
+                    params.param=XMVectorSetX(params.param,24.f);
+                    params.shotCurve=XMVectorSet(gloss,float(kind),0.f,fight.hitFlash*.037f);
+                }
+            }
+        }
         if (surface == 20)
         {
             if (!bank.resolveCry())

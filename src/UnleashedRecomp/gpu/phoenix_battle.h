@@ -712,7 +712,7 @@ struct Fight : TitanFlight::Combat
     Vec meleeTarget() const { return bird + Y*bodyLift(); }
     bool close() const
     {
-        return len(sonic-meleeTarget()) <= (trial ? trialRadius()+5.5f : Reach);
+        return !guardianShielded() && len(sonic-meleeTarget()) <= (trial ? trialRadius()+5.5f : Reach);
     }
     Hover hover() const
     {
@@ -1244,7 +1244,7 @@ struct Fight : TitanFlight::Combat
     }
     void combo(Pad p)
     {
-        if (hurt || parry || !canFight(phase))
+        if (hurt || parry || guardianShielded() || !canFight(phase))
         {
             clearCombo(false);
             return;
@@ -2237,6 +2237,47 @@ struct Fight : TitanFlight::Combat
     static constexpr float CourtX=42.f, CourtZ=50.28f, PlayerInset=.85f;
     static constexpr float GuardianStride=14.54f, WalkSpeed=GuardianStride/26.f;
     bool guardian() const { return cityTrial && trial==2; }
+    bool guardianShielded() const { return guardian() && city.move==Move::Storm; }
+    static constexpr int StormTicks=195;
+    // A vertical capsule protects the feet, chest and head through a
+    // follow-through. Leave the air above the head open to flight.
+    static constexpr float BodyGap=9.35f;
+    float guardianClearance() const {
+        float above=std::max(0.f,sonic.y-bird.y-7.5f);
+        return std::sqrt(std::max(0.f,BodyGap*BodyGap-above*above));
+    }
+    void separateGuardian(Vec old){
+        const float radius=guardianClearance();
+        const Vec offset=flat(sonic-bird);
+        if(dot(offset,offset)>=radius*radius)return;
+        const Vec axis=unit(offset,unit(flat(old-bird),look));
+        const Vec center=flat(bird)+Y*sonic.y;
+        Vec target=center+axis*radius;
+        // Clamping the projected point back to a wall leaves it inside
+        // the armor. Find the nearest feasible circle/edge intersection.
+        constexpr float x=CourtX-PlayerInset,z=CourtZ-PlayerInset;
+        if(std::abs(target.x)>x || std::abs(target.z)>z){
+            float best=-1.e9f;
+            auto consider=[&](Vec d){
+                Vec p=center+d;
+                if(std::abs(p.x)>x+.0001f || std::abs(p.z)>z+.0001f)return;
+                float score=dot(d,axis);
+                if(score>best){best=score;target=p;}
+            };
+            for(float sign:{-1.f,1.f}){
+                float dx=sign*x-center.x,dz=sign*z-center.z;
+                if(std::abs(dx)<radius){
+                    float span=std::sqrt(radius*radius-dx*dx);
+                    consider({dx,0,span});consider({dx,0,-span});
+                }
+                if(std::abs(dz)<radius){
+                    float span=std::sqrt(radius*radius-dz*dz);
+                    consider({span,0,dz});consider({-span,0,dz});
+                }
+            }
+        }
+        sonic=courtPoint(target,PlayerInset);
+    }
     static Vec courtPoint(Vec p,float margin){
         return {std::clamp(p.x,margin-CourtX,CourtX-margin),p.y,
                 std::clamp(p.z,margin-CourtZ,CourtZ-margin)};
@@ -2277,7 +2318,10 @@ struct Fight : TitanFlight::Combat
             q.cast=0;q.form=next==Move::Power?2:4;q.empowered=false;
             q.fireFirst=timing.pick(0,1)==0;q.angle=Pi;
         }
-        if(next==Move::Storm){++q.stormCount;q.marks={};}
+        if(next==Move::Storm){
+            ++q.stormCount;q.marks={};q.launch=q.origin;
+            clearCombo(false);hitFlash=0;
+        }
         if(next==Move::Staff)guards=0;
         if(next==Move::Dizzy){
             q.balls={};q.marks={};
@@ -2367,7 +2411,7 @@ struct Fight : TitanFlight::Combat
         for(int i=0;i<n;i++){
             Vec at;
             for(int k=0;k<16;k++){
-                if(!i) at=flat(sonic);
+                if(wizard() && !i) at=flat(sonic);
                 else if(wizard())at=radial(timing.pick(0,628)*.01f)*std::sqrt(float(timing.pick(9,1980)));
                 else {
                     int x=int(CourtX-radius),z=int(CourtZ-radius);
@@ -2598,16 +2642,12 @@ struct Fight : TitanFlight::Combat
             return;
         }
         if(q.move==Move::Storm){
-            // The airborne spin owns its landing. Only the warning
-            // circle tracks Sonic during the turn.
-            if(t<64 || t>150)turnGuardian(sonic,.16f);
+            // Commit the spin on entry. Each warning stays at its original
+            // random court position and only marked areas deal damage.
             if(t>=106 && t<=144)carryGuardian(float(t));
             if(t==18)cue("trial/g15",.62f);
             if(t==68)cityWave(23,6.8f,52,true);
-            if(t>68 && t<=110)
-                q.marks[0].p=flat(guardianAim(old,10.f*ease((t-94.f)/16.f)));
-            if(t==120 && len(sonic-bird)<23.f)damage(26,bird);
-            if(t>=195)cityBegin(Move::Charge);
+            if(t>=StormTicks)cityBegin(Move::Charge);
             return;
         }
         const bool rush=q.move==Move::Charge,fist=q.move==Move::Fist,leap=q.move==Move::Leap;
@@ -2615,9 +2655,7 @@ struct Fight : TitanFlight::Combat
         const int lock=fist?5:6;
         if(q.approach){
             // Resolve body overlap before the last facing check.
-            const float pad=cityRadius()-1.5f;
-            if(!hurt && distance()<pad)
-                sonic=bounds(bird+unit(sonic-bird,look)*pad,false);
+            separateGuardian(old);
             stepGuardian();return;
         }
         const auto zone=guardianRange();
@@ -2987,10 +3025,12 @@ struct Fight : TitanFlight::Combat
             if(phase==Phase::Collapse&&frame>=25)enter(Phase::Exposed);
         }
         if(phase==Phase::Fall)return;
-        if(!hurt && !copies() && distance()<cityRadius()-1.5f){
-            sonic=bounds(bird+unit(sonic-bird,look)*(cityRadius()-1.5f),wizard());
-            if(guardian() && q.stepTicks && q.t==q.stepTicks)
-                q.approach=!guardianReady();
+        if(guardian()){
+            // Resolve after the attack moves, including hit stun and parries.
+            separateGuardian(old);
+            if(q.stepTicks && q.t==q.stepTicks)q.approach=!guardianReady();
+        }else if(!hurt && !copies() && distance()<cityRadius()-1.5f){
+            sonic=bounds(bird+unit(sonic-bird,look)*(cityRadius()-1.5f),true);
         }
         if(wizard())look=unit(lerp(look,unit(flat(sonic-bird),look),.15f),look);
         combo(p);

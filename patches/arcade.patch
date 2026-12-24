@@ -4367,14 +4367,15 @@ diff --git a/UnleashedRecomp/user/paths.cpp b/UnleashedRecomp/user/paths.cpp
 index e72b473..6826d9d 100644
 --- a/UnleashedRecomp/user/paths.cpp
 +++ b/UnleashedRecomp/user/paths.cpp
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,7 @@
  #include "paths.h"
++#include "starter_ranks.h"
  #include <os/process.h>
 +#include <vector>
  #ifdef TARGET_OS_IPHONE
  #include "../apple_utils.h"
  #endif
-@@ -61,3 +62,62 @@ const std::filesystem::path& GetUserPath()
+@@ -61,3 +63,67 @@ const std::filesystem::path& GetUserPath()
  {
      return g_userPath;
  }
@@ -4423,6 +4424,11 @@ index e72b473..6826d9d 100644
 +        if (it->is_directory(ec))
 +        {
 +            std::filesystem::create_directories(destinationPath, ec);
++        }
++        else if (relativePath == "SYS-DATA" && std::filesystem::exists(destinationPath, ec))
++        {
++            if (!ec && !StarterRanks::migrate(destinationPath, it->path()))
++                return false;
 +        }
 +        else if (it->is_regular_file(ec) && !std::filesystem::exists(destinationPath))
 +        {

@@ -364,7 +364,9 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
         const float dt=t-beat;
         const float weight=fist ? Phoenix::ease((dt+6.f)/3.f)*(1-Phoenix::ease((dt-8.f)/5.f))
                                 : Phoenix::ease(1.f-std::abs(dt)/(dt<0?2.f:16.f));
-        Vec mark=q.strike-flat(b.bird);
+        // The contact point is the surface of the weapon. Keep the
+        // knuckle joint and hammer pivot on the near side of that point.
+        Vec mark=q.strike-flat(b.bird)-b.look*b.guardianRange().radius;
         V goal=v(dot(mark,cross(Y,b.look))/size,mark.y/size,dot(mark,b.look)/size);
         if(fist && dt!=0){
             // Scale the authored extension as a whole. Correcting just
@@ -789,10 +791,9 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
             if(dt>=0 && (mage||q.connected))s.glow(pt,5*w,white.alpha(.97f*w),"duel/eff_common_hitshock00",.1f*dt);
         }
     }
-    if(step==C::Storm&&t>18&&t<154){
-        float u=Phoenix::ease((t-18)/52)*(1-Phoenix::ease((t-122)/32));
-        circle("duel/eff_boss_col_shockwave00",b.bird,24.9f,{.43f,.64f,1,.89f*u},.019f*t);
-        circle("duel/eff_boss_afr_circle1",b.bird,25.f,{.36f,.63f,1,.93f*u});
+    if(b.guardianShielded()){
+        float u=.48f+.52f*Phoenix::ease(t/34.f)*Phoenix::ease((Fight::StormTicks-t)/34.f);
+        circle("duel/eff_boss_col_shockwave00",b.bird,Fight::BodyGap,{.43f,.64f,1,.89f*u},.019f*t);
         for(int j=0;j<9;++j){
             float a=j*2.4f+t*.042f;
             Vec pt=b.bird+radial(a)*6.3f+Y*(6.6f*std::sin(a*1.63f)+4.3f);

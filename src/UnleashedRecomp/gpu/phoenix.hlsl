@@ -34,7 +34,7 @@ float3 stageMoon()
     if(lightParams.w == 1) return normalize(float3(-.2299,.9729,.022));
     if(lightParams.w == 2) return normalize(float3(-.517,.808,.282));
     if(lightParams.w == 3) return normalize(float3(-.694,.504,-.514));
-    if(lightParams.w == 4) return normalize(float3(-.334,.886,.321));
+    if(lightParams.w == 4) return normalize(float3(-.33435366,.88599223,.32128704));
     return float3(-.674062,.728823,.120234);
 }
 #define moon stageMoon()
@@ -356,9 +356,56 @@ float4 ps(Out i) : SV_Target
     if(shotTex.y>0 && !master) n=detailNormal(i,n);
     float3 view=normalize(eye.xyz-i.world);
     // Direct01.light is stored as the ray direction, not the surface-to-light vector.
-    float3 key = float3(.1,.241177,.287059) * saturate(dot(n,moon));
+    float3 moonColor = lightParams.w == 4 ? float3(.11764707,.11764707,.17647059) : float3(.1,.241177,.287059);
+    float3 key = moonColor * saturate(dot(n,moon));
     float3 color;
-    if (param.x == 22)
+    if (param.x == 24)
+    {
+        // BossPetra has four surfaces distinct from NightEnemyCommon.
+        // Hair and IgnoreLight have neither an environment nor a mask.
+        int kind = int(shotCurve.y);
+        if (kind == 4)
+            color = 3 * base.rgb;
+        else
+        {
+            float3 gloss = .0;
+            if (shotCurve.x > 0)
+                gloss = tex[(uint)shotCurve.x].Sample(samp[0],i.uv).rgb;
+            float direct = shadowVisibility(i.world,n,false);
+            float3 fill = float3(.046,.059,.105) + .08 * max(0.,n.y);
+            float3 local = sonicLight(i.world,n,view);
+            float edge = 1 - saturate(dot(n,view));
+            float3 r = reflect(-view,n);
+            float lobe = saturate(dot(r,moon));
+            if (kind == 3)
+            {
+                // HairLightingParam, HairRimParam and the cyan highlight.
+                float sheen = pow(lobe,20) + .1 * pow(edge,2);
+                color = 3 * base.rgb * (fill + key * direct + .1 + local);
+                color += float3(0,8,8) * gloss * sheen * (direct * moonColor + local);
+            }
+            else
+            {
+                bool hammer = kind == 2;
+                float3 spec = tex[(uint)shotTex.z].Sample(samp[0],i.uv).rgb;
+                float3 v = float3(dot(r,float3(VP[0][0],VP[1][0],VP[2][0])),
+                                  dot(r,float3(VP[0][1],VP[1][1],VP[2][1])),
+                                  dot(r,float3(VP[0][3],VP[1][3],VP[2][3])));
+                float2 sphere = saturate(.5 + normalize(v).xy * float2(.48,-.48));
+                float3 env = tex[(uint)shotTex.x].Sample(samp[0],sphere).rgb;
+                // Metal_1 and Hammer_metal share the normal map. Their
+                // reflection, highlight masks and material levels differ.
+                float3 highlight = gloss * (hammer ? .5 : 1.);
+                float power = hammer ? 50 : 1;
+                float3 diffuse = base.rgb * (hammer ? 1 : .1);
+                color = diffuse * (fill + key * direct + local);
+                color += env * (spec + highlight * edge);
+                color += spec * highlight * (moonColor * direct * pow(lobe,power) + local);
+            }
+        }
+        color += float3(1,.65,.25) * shotCurve.w;
+    }
+    else if (param.x == 22)
     {
         // Titan and Big Mother use their own environment maps and mask
         // channels. Reflect in the camera plane, retaining the luminous

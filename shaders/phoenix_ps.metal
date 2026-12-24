@@ -10,7 +10,7 @@ struct Addresses { ulong vertexAddress; ulong pixelAddress; ulong sharedAddress;
 struct TextureSlot { texture2d<float> tex; };
 struct SamplerSlot { sampler samp; };
 
-template<typename T, uint Num>
+template<typename T, size_t Num>
 struct spvUnsafeArray
 {
     T elements[Num ? Num : 1];
@@ -64,10 +64,10 @@ struct type_frame
 
 
 
-constant spvUnsafeArray<float3, 5> _419 = spvUnsafeArray<float3, 5>({ float3(-5.0, 0.0, 0.0), float3(0.0, -3.0, -2.0), float3(1.0, 0.0, -5.0), float3(0.0, -10.0, -8.0), float3(-2.0, 0.0, -1.0) });
-constant spvUnsafeArray<float3, 5> _420 = spvUnsafeArray<float3, 5>({ float3(-5.0, 0.5, 15.0), float3(2.0, 12.0, 0.0), float3(2.0, 0.0, 15.0), float3(0.0, 15.0, 12.0), float3(10.0, 0.0, 12.0) });
-constant spvUnsafeArray<float3, 5> _421 = spvUnsafeArray<float3, 5>({ float3(-2.5, -3.0, 0.0), float3(-5.0, -3.5, 0.0), float3(-1.0, 0.0, -1.0), float3(0.0, -10.0, -8.0), float3(0.0, 0.5, 0.5) });
-constant spvUnsafeArray<float3, 5> _422 = spvUnsafeArray<float3, 5>({ float3(3.5, 2.0, 0.0), float3(2.0, 4.0, 0.0), float3(2.0, 0.0, 2.0), float3(0.0, 15.0, 12.0), float3(0.0, 4.0, 4.0) });
+constant spvUnsafeArray<float3, 5> _413 = spvUnsafeArray<float3, 5>({ float3(-5.0, 0.0, 0.0), float3(0.0, -3.0, -2.0), float3(1.0, 0.0, -5.0), float3(0.0, -10.0, -8.0), float3(-2.0, 0.0, -1.0) });
+constant spvUnsafeArray<float3, 5> _419 = spvUnsafeArray<float3, 5>({ float3(-5.0, 0.5, 15.0), float3(2.0, 12.0, 0.0), float3(2.0, 0.0, 15.0), float3(0.0, 15.0, 12.0), float3(10.0, 0.0, 12.0) });
+constant spvUnsafeArray<float3, 5> _424 = spvUnsafeArray<float3, 5>({ float3(-2.5, -3.0, 0.0), float3(-5.0, -3.5, 0.0), float3(-1.0, 0.0, -1.0), float3(0.0, -10.0, -8.0), float3(0.0, 0.5, 0.5) });
+constant spvUnsafeArray<float3, 5> _429 = spvUnsafeArray<float3, 5>({ float3(3.5, 2.0, 0.0), float3(2.0, 4.0, 0.0), float3(2.0, 0.0, 2.0), float3(0.0, 15.0, 12.0), float3(0.0, 4.0, 4.0) });
 
 struct ps_out
 {
@@ -87,49 +87,49 @@ fragment ps_out ps(ps_in in [[stage_in]], constant TextureSlot* textures [[buffe
 {
 
     ps_out out = {};
-    float4 _3287;
+    float4 _3648;
     do
     {
         if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 20.0)
         {
-            float4 _480 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.w)].tex.sample(samplers[0].samp, (float2(0.5) + (in.in_var_NORMAL.xy * (0.3350000083446502685546875 + (0.115000002086162567138671875 * in.in_var_TEXCOORD.x)))), level(0.0));
-            float _481 = _480.w;
-            float _489 = 1.0 - smoothstep(0.00999999977648258209228515625, 0.4600000083446502685546875, abs(in.in_var_TEXCOORD.x + 0.449999988079071044921875));
-            float2 _503 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.yz * 0.5;
-            float3 _546 = (textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.x)].tex.sample(samplers[0].samp, fast::clamp((gl_FragCoord.xy + (in.in_var_NORMAL.xy * (((((0.01600000075995922088623046875 * (1.0 - smoothstep(0.014999999664723873138427734375, 0.63999998569488525390625, abs(in.in_var_TEXCOORD.x - 0.070000000298023223876953125)))) - (0.0089999996125698089599609375 * _489)) * in.in_var_TEXCOORD.y) * (0.819999992847442626953125 + (0.4799999892711639404296875 * _481))) / (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z))) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.yz, _503, float2(1.0) - _503), level(0.0)).xyz * ((1.0 - (0.300000011920928955078125 * (1.0 - smoothstep(0.00999999977648258209228515625, 0.1599999964237213134765625, abs(in.in_var_TEXCOORD.x + 0.02999999932944774627685546875))))) - (0.0900000035762786865234375 * _489))) + float3((((0.2599999904632568359375 * (1.0 - smoothstep(0.006000000052154064178466796875, 0.075999997556209564208984375 + precise::max(0.01600000075995922088623046875, fwidth(in.in_var_TEXCOORD.x)), abs(in.in_var_TEXCOORD.x - 0.2199999988079071044921875)))) + (0.071000002324581146240234375 * (1.0 - smoothstep(0.00999999977648258209228515625, 0.23000000417232513427734375, abs(in.in_var_TEXCOORD.x - 0.189999997615814208984375))))) + (0.02199999988079071044921875 * _489)) * (0.64999997615814208984375 + _481));
-            _3287 = float4(_546, (1.0 - smoothstep(0.569999992847442626953125, 1.0, abs(in.in_var_TEXCOORD.x))) * in.in_var_TEXCOORD.y);
+            float4 _484 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.w)].tex.sample(samplers[0].samp, (float2(0.5) + (in.in_var_NORMAL.xy * (0.3350000083446502685546875 + (0.115000002086162567138671875 * in.in_var_TEXCOORD.x)))), level(0.0));
+            float _485 = _484.w;
+            float _493 = 1.0 - smoothstep(0.00999999977648258209228515625, 0.4600000083446502685546875, abs(in.in_var_TEXCOORD.x + 0.449999988079071044921875));
+            float2 _507 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.yz * 0.5;
+            float3 _549 = (textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.x)].tex.sample(samplers[0].samp, fast::clamp((gl_FragCoord.xy + (in.in_var_NORMAL.xy * (((((0.01600000075995922088623046875 * (1.0 - smoothstep(0.014999999664723873138427734375, 0.63999998569488525390625, abs(in.in_var_TEXCOORD.x - 0.070000000298023223876953125)))) - (0.0089999996125698089599609375 * _493)) * in.in_var_TEXCOORD.y) * (0.819999992847442626953125 + (0.4799999892711639404296875 * _485))) / (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z))) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.yz, _507, float2(1.0) - _507), level(0.0)).xyz * ((1.0 - (0.300000011920928955078125 * (1.0 - smoothstep(0.00999999977648258209228515625, 0.1599999964237213134765625, abs(in.in_var_TEXCOORD.x + 0.02999999932944774627685546875))))) - (0.0900000035762786865234375 * _493))) + float3((((0.2599999904632568359375 * (1.0 - smoothstep(0.006000000052154064178466796875, 0.075999997556209564208984375 + precise::max(0.01600000075995922088623046875, fwidth(in.in_var_TEXCOORD.x)), abs(in.in_var_TEXCOORD.x - 0.2199999988079071044921875)))) + (0.071000002324581146240234375 * (1.0 - smoothstep(0.00999999977648258209228515625, 0.23000000417232513427734375, abs(in.in_var_TEXCOORD.x - 0.189999997615814208984375))))) + (0.02199999988079071044921875 * _493)) * (0.64999997615814208984375 + _485));
+            _3648 = float4(_549, (1.0 - smoothstep(0.569999992847442626953125, 1.0, abs(in.in_var_TEXCOORD.x))) * in.in_var_TEXCOORD.y);
             break;
         }
         if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 8.0)
         {
             float _654;
             bool _655;
-            float2 _557 = in.in_var_TEXCOORD1 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z;
-            float2 _565 = in.in_var_TEXCOORD + _557;
-            float4 _567 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.y)].tex.sample(samplers[0].samp, _565);
-            float2 _570 = (_567.xy * 2.0) - float2(1.0);
-            float4 _582 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z)].tex.sample(samplers[0].samp, (((in.in_var_TEXCOORD * 1.33000004291534423828125) + _557) + (_570 * 0.0240000002086162567138671875)));
-            float2 _585 = (_582.xy * 2.0) - float2(1.0);
-            float _587 = _585.x;
-            float _590 = _570.y;
-            float _591 = _585.y;
-            float3 _595 = fast::normalize(float3(_570.x + (_587 * 0.38999998569488525390625), 1.5499999523162841796875, _590 + (_591 * 0.38999998569488525390625)));
-            float3 _600 = fast::normalize((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.xyz - in.in_var_POSITION);
-            float3 _602 = reflect(-_600, _595);
-            float4 _613 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.x)].tex.sample(samplers[0].samp, ((_602.xz * 0.4600000083446502685546875) + float2(0.5)));
-            float3 _614 = _613.xyz;
-            float4 _622 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.w)].tex.sample(samplers[0].samp, _565);
+            float2 _560 = in.in_var_TEXCOORD1 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z;
+            float2 _568 = in.in_var_TEXCOORD + _560;
+            float4 _570 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.y)].tex.sample(samplers[0].samp, _568);
+            float2 _573 = (_570.xy * 2.0) - float2(1.0);
+            float4 _584 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z)].tex.sample(samplers[0].samp, (((in.in_var_TEXCOORD * 1.33000004291534423828125) + _560) + (_573 * 0.0240000002086162567138671875)));
+            float2 _587 = (_584.xy * 2.0) - float2(1.0);
+            float _589 = _587.x;
+            float _592 = _573.y;
+            float _593 = _587.y;
+            float3 _597 = fast::normalize(float3(_573.x + (_589 * 0.38999998569488525390625), 1.5499999523162841796875, _592 + (_593 * 0.38999998569488525390625)));
+            float3 _602 = fast::normalize((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.xyz - in.in_var_POSITION);
+            float3 _604 = reflect(-_602, _597);
+            float4 _614 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.x)].tex.sample(samplers[0].samp, ((_604.xz * 0.4600000083446502685546875) + float2(0.5)));
+            float3 _615 = _614.xyz;
+            float4 _622 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.w)].tex.sample(samplers[0].samp, _568);
             float3 _623 = _622.xyz;
             float3 _634 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.xyz - in.in_var_POSITION;
             float3 _637 = fast::normalize(_634);
-            float _857;
+            float _860;
             do
             {
                 _654 = abs((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.w);
                 _655 = _654 <= 1.0;
                 if (_655)
                 {
-                    _857 = 1.0;
+                    _860 = 1.0;
                     break;
                 }
                 float _661;
@@ -156,7 +156,7 @@ fragment ps_out ps(ps_in in [[stage_in]], constant TextureSlot* textures [[buffe
                     }
                     if (_661 == 4.0)
                     {
-                        _678 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
+                        _678 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
                         break;
                     }
                     _678 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
@@ -183,14 +183,12 @@ fragment ps_out ps(ps_in in [[stage_in]], constant TextureSlot* textures [[buffe
                     }
                     if (_661 == 4.0)
                     {
-                        _698 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
+                        _698 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
                         break;
                     }
                     _698 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
                     break;
                 } while(false);
-                float _701 = dot(_680, in.in_var_POSITION) * 0.008928571827709674835205078125;
-                float _703 = dot(cross(_698, _680), in.in_var_POSITION) * 0.008928571827709674835205078125;
                 float3 _721;
                 do
                 {
@@ -211,1402 +209,1630 @@ fragment ps_out ps(ps_in in [[stage_in]], constant TextureSlot* textures [[buffe
                     }
                     if (_661 == 4.0)
                     {
-                        _721 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
+                        _721 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
                         break;
                     }
                     _721 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
                     break;
                 } while(false);
                 float _724 = 0.5 - (dot(_721, in.in_var_POSITION) * 0.00297619053162634372711181640625);
-                float _729 = precise::max(abs(_701), abs(_703));
-                bool _734;
-                if ((isunordered(_724, 0.0) || _724 >= 0.0))
+                float2 _729 = float4(dot(_680, in.in_var_POSITION) * 0.008928571827709674835205078125, dot(cross(_698, _680), in.in_var_POSITION) * 0.008928571827709674835205078125, _724, 1.0).xy / float2(precise::max(0.00999999977648258209228515625, 1.0));
+                float _734 = precise::max(abs(_729.x), abs(_729.y));
+                bool _740;
+                if (!(_724 < 0.0))
                 {
-                    _734 = _724 >= 1.0;
+                    _740 = _724 >= 1.0;
                 }
                 else
                 {
-                    _734 = true;
+                    _740 = true;
                 }
-                bool _739;
-                if (!_734)
+                bool _745;
+                if (!_740)
                 {
-                    _739 = _729 >= 0.9900000095367431640625;
+                    _745 = _734 >= 0.9900000095367431640625;
                 }
                 else
                 {
-                    _739 = true;
+                    _745 = true;
                 }
-                if (_739)
+                if (_745)
                 {
-                    _857 = 1.0;
+                    _860 = 1.0;
                     break;
                 }
-                float3 _759;
+                float3 _765;
                 do
                 {
                     if (_662)
                     {
-                        _759 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                        _765 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
                         break;
                     }
                     if (_661 == 2.0)
                     {
-                        _759 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                        _765 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
                         break;
                     }
                     if (_661 == 3.0)
                     {
-                        _759 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                        _765 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
                         break;
                     }
                     if (_661 == 4.0)
                     {
-                        _759 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
+                        _765 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
                         break;
                     }
-                    _759 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                    _765 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
                     break;
                 } while(false);
-                float _770 = _724 - (((0.670000016689300537109375 + (2.5 * (1.0 - fast::clamp(dot(_759, _595), 0.0, 1.0)))) * (224.0 / (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y)) * 0.00297619053162634372711181640625);
-                float2 _774 = (((float4(_701, _703, _724, 1.0).xy * float2(0.5, -0.5)) + float2(0.5)) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y) - float2(0.5);
-                int2 _776 = int2(floor(_774));
-                float2 _777 = fract(_774);
-                float2 _780 = float2(1.0) - abs(-_777);
-                uint _786 = uint(_654 - 1.0);
-                float2 _800 = float2(1.0) - abs(float2(1.0, 0.0) - _777);
-                float2 _819 = float2(1.0) - abs(float2(0.0, 1.0) - _777);
-                float2 _838 = float2(1.0) - abs(float2(1.0) - _777);
-                _857 = mix(((((float(int(textures[_786].tex.read(uint2(int3(_776, 0).xy), 0).x >= _770)) * _780.x) * _780.y) + ((float(int(textures[_786].tex.read(uint2(int3(_776 + int2(1, 0), 0).xy), 0).x >= _770)) * _800.x) * _800.y)) + ((float(int(textures[_786].tex.read(uint2(int3(_776 + int2(0, 1), 0).xy), 0).x >= _770)) * _819.x) * _819.y)) + ((float(int(textures[_786].tex.read(uint2(int3(_776 + int2(1), 0).xy), 0).x >= _770)) * _838.x) * _838.y), 1.0, smoothstep(0.87000000476837158203125, 0.9900000095367431640625, _729));
+                float _776 = _724 - (((0.670000016689300537109375 + (2.5 * (1.0 - fast::clamp(dot(_765, _597), 0.0, 1.0)))) * (224.0 / (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y)) * 0.00297619053162634372711181640625);
+                float2 _780 = (((_729 * float2(0.5, -0.5)) + float2(0.5)) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y) - float2(0.5);
+                int2 _782 = int2(floor(_780));
+                float2 _783 = fract(_780);
+                float2 _786 = float2(1.0) - abs(-_783);
+                uint _792 = uint(_654 - 1.0);
+                float2 _806 = float2(1.0) - abs(float2(1.0, 0.0) - _783);
+                float2 _824 = float2(1.0) - abs(float2(0.0, 1.0) - _783);
+                float2 _842 = float2(1.0) - abs(float2(1.0) - _783);
+                _860 = mix(((((float(int(textures[_792].tex.read(uint2(int3(_782, 0).xy), 0).x >= _776)) * _786.x) * _786.y) + ((float(int(textures[_792].tex.read(uint2(int3(_782 + int2(1, 0), 0).xy), 0).x >= _776)) * _806.x) * _806.y)) + ((float(int(textures[_792].tex.read(uint2(int3(_782 + int2(0, 1), 0).xy), 0).x >= _776)) * _824.x) * _824.y)) + ((float(int(textures[_792].tex.read(uint2(int3(_782 + int2(1), 0).xy), 0).x >= _776)) * _842.x) * _842.y), 1.0, smoothstep(0.87000000476837158203125, 0.9900000095367431640625, _734));
                 break;
             } while(false);
-            float _995;
+            float _996;
             do
             {
                 if (_655)
                 {
-                    _995 = 1.0;
+                    _996 = 1.0;
                     break;
                 }
-                float3 _864 = in.in_var_POSITION - (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.xyz;
-                float _865 = _864.y;
-                float _866 = -_865;
-                float _870 = ((-0.5) - _865) * 1.00523555278778076171875;
-                float2 _877 = float4(_864.xz * 0.3300000131130218505859375, _870, _866).xy / float2(precise::max(0.00999999977648258209228515625, _866));
-                float _882 = precise::max(abs(_877.x), abs(_877.y));
-                bool _887;
-                if ((isunordered(_870, 0.0) || _870 >= 0.0))
+                float3 _867 = in.in_var_POSITION - (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.xyz;
+                float _868 = _867.y;
+                float _869 = -_868;
+                float _873 = ((-0.5) - _868) * 1.00523555278778076171875;
+                float2 _880 = float4(_867.xz * 0.3300000131130218505859375, _873, _869).xy / float2(precise::max(0.00999999977648258209228515625, _869));
+                float _885 = precise::max(abs(_880.x), abs(_880.y));
+                bool _891;
+                if (!(_873 < 0.0))
                 {
-                    _887 = _870 >= _866;
+                    _891 = _873 >= _869;
                 }
                 else
                 {
-                    _887 = true;
+                    _891 = true;
                 }
-                bool _892;
-                if (!_887)
+                bool _896;
+                if (!_891)
                 {
-                    _892 = _882 >= 0.9900000095367431640625;
+                    _896 = _885 >= 0.9900000095367431640625;
                 }
                 else
                 {
-                    _892 = true;
+                    _896 = true;
                 }
-                if (_892)
+                if (_896)
                 {
-                    _995 = 1.0;
+                    _996 = 1.0;
                     break;
                 }
-                float _906 = (_866 - ((0.670000016689300537109375 + (2.5 * (1.0 - fast::clamp(dot(_637, _595), 0.0, 1.0)))) * (_866 * (6.0606060028076171875 / (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y)))) * 0.010416666977107524871826171875;
-                float2 _912 = ((((_877 * float2(0.5, -0.5)) + float2(0.5)) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y) + float2((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y, 0.0)) - float2(0.5);
-                int2 _914 = int2(floor(_912));
-                float2 _915 = fract(_912);
-                float2 _918 = float2(1.0) - abs(-_915);
-                uint _924 = uint(_654 - 1.0);
-                float2 _938 = float2(1.0) - abs(float2(1.0, 0.0) - _915);
-                float2 _957 = float2(1.0) - abs(float2(0.0, 1.0) - _915);
-                float2 _976 = float2(1.0) - abs(float2(1.0) - _915);
-                _995 = mix(((((float(int(textures[_924].tex.read(uint2(int3(_914, 0).xy), 0).x >= _906)) * _918.x) * _918.y) + ((float(int(textures[_924].tex.read(uint2(int3(_914 + int2(1, 0), 0).xy), 0).x >= _906)) * _938.x) * _938.y)) + ((float(int(textures[_924].tex.read(uint2(int3(_914 + int2(0, 1), 0).xy), 0).x >= _906)) * _957.x) * _957.y)) + ((float(int(textures[_924].tex.read(uint2(int3(_914 + int2(1), 0).xy), 0).x >= _906)) * _976.x) * _976.y), 1.0, smoothstep(0.87000000476837158203125, 0.9900000095367431640625, _882));
+                float _910 = (_869 - ((0.670000016689300537109375 + (2.5 * (1.0 - fast::clamp(dot(_637, _597), 0.0, 1.0)))) * (_869 * (6.0606060028076171875 / (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y)))) * 0.010416666977107524871826171875;
+                float2 _916 = ((((_880 * float2(0.5, -0.5)) + float2(0.5)) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y) + float2((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y, 0.0)) - float2(0.5);
+                int2 _918 = int2(floor(_916));
+                float2 _919 = fract(_916);
+                float2 _922 = float2(1.0) - abs(-_919);
+                uint _928 = uint(_654 - 1.0);
+                float2 _942 = float2(1.0) - abs(float2(1.0, 0.0) - _919);
+                float2 _960 = float2(1.0) - abs(float2(0.0, 1.0) - _919);
+                float2 _978 = float2(1.0) - abs(float2(1.0) - _919);
+                _996 = mix(((((float(int(textures[_928].tex.read(uint2(int3(_918, 0).xy), 0).x >= _910)) * _922.x) * _922.y) + ((float(int(textures[_928].tex.read(uint2(int3(_918 + int2(1, 0), 0).xy), 0).x >= _910)) * _942.x) * _942.y)) + ((float(int(textures[_928].tex.read(uint2(int3(_918 + int2(0, 1), 0).xy), 0).x >= _910)) * _960.x) * _960.y)) + ((float(int(textures[_928].tex.read(uint2(int3(_918 + int2(1), 0).xy), 0).x >= _910)) * _978.x) * _978.y), 1.0, smoothstep(0.87000000476837158203125, 0.9900000095367431640625, _885));
                 break;
             } while(false);
-            float _996 = mix(0.14000000059604644775390625, 1.0, _995);
-            float3 _999 = _634 * float3(0.3846153914928436279296875);
-            float _1006 = _999.y;
-            _999.y = _1006 * mix(1.0, 0.7599999904632568359375, smoothstep(5.0, 11.0, _1006));
-            float _1012 = precise::max(dot(_999, _999), 9.9999997473787516355514526367188e-05);
-            float3 _1043 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.xyz - in.in_var_POSITION;
-            float _1045 = precise::max(dot(_1043, _1043), 0.001000000047497451305389404296875);
-            float _1050 = fast::clamp(1.0 - (_1045 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.z), 0.0, 1.0);
-            float3 _1052 = _1043 * rsqrt(_1045);
-            float _1054 = fast::clamp(dot(_602, _1052), 0.0, 1.0);
-            float _1055 = _1054 * _1054;
+            float _997 = mix(0.14000000059604644775390625, 1.0, _996);
+            float3 _1000 = _634 * float3(0.3846153914928436279296875);
+            float _1007 = _1000.y;
+            _1000.y = _1007 * mix(1.0, 0.7599999904632568359375, smoothstep(5.0, 11.0, _1007));
+            float _1013 = precise::max(dot(_1000, _1000), 9.9999997473787516355514526367188e-05);
+            float3 _1044 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.xyz - in.in_var_POSITION;
+            float _1046 = precise::max(dot(_1044, _1044), 0.001000000047497451305389404296875);
+            float _1051 = fast::clamp(1.0 - (_1046 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.z), 0.0, 1.0);
+            float3 _1053 = _1044 * rsqrt(_1046);
+            float _1055 = fast::clamp(dot(_604, _1053), 0.0, 1.0);
             float _1056 = _1055 * _1055;
-            float3 _1079 = (((((_623 * _623) + ((_614 * _614) * float3(0.36000001430511474609375, 0.60000002384185791015625, 0.819999992847442626953125))) * mix(0.519999980926513671875, 1.0, _857)) + (((float3(0.054999999701976776123046875) + (_623 * 0.37999999523162841796875)) * (((mix(float3(2.8235299587249755859375, 2.3647060394287109375, 1.4705879688262939453125), float3(5.717648029327392578125, 3.2000000476837158203125, 2.941176891326904296875) * ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.x * 0.3333333432674407958984375), float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w)) * fast::clamp(dot(_999, _595) * rsqrt(_1012), 0.0, 1.0)) * (1.0 - smoothstep(3.0, 15.0, sqrt(_1012)))) + (((float3(0.839999973773956298828125, 0.589999973773956298828125, 0.2899999916553497314453125) * (0.14000000059604644775390625 + (0.86000001430511474609375 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w))) * (1.0 - smoothstep(5.0, 32.0, length(_999)))) * (0.2800000011920928955078125 + (0.7200000286102294921875 * fast::clamp(_595.y, 0.0, 1.0)))))) * _996)) + ((float3(0.104999996721744537353515625) + (_623 * 0.319999992847442626953125)) * (((float3(1.0, 0.624000012874603271484375, 0.08200000226497650146484375) * (0.07500000298023223876953125 + (0.925000011920928955078125 * fast::clamp(dot(_595, _1052), 0.0, 1.0)))) + ((float3(0.87999999523162841796875, 0.660000026226043701171875, 0.23000000417232513427734375) * _1056) * _1056)) * ((((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.w * _1050) * _1050) / (1.0 + (0.02300000004470348358154296875 * _1045)))))) + ((float3(0.569999992847442626953125, 0.800000011920928955078125, 1.0) * powr(fast::clamp(dot(_602, float3(-0.6740000247955322265625, 0.72899997234344482421875, 0.119999997317790985107421875)), 0.0, 1.0), 56.0)) + (float3(1.0, 0.449999988079071044921875, 0.119999997317790985107421875) * ((((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w * powr(fast::clamp(dot(_602, _637), 0.0, 1.0), 20.0)) / (1.0 + (0.000780000002123415470123291015625 * dot(_634, _634)))) * _996)));
-            float _1083 = smoothstep(0.64999997615814208984375, 1.0, abs(_591) + abs(_590));
-            float _1088 = length(in.in_var_POSITION.xz) + (0.180000007152557373046875 * (_590 + _587));
-            float _1097 = length(_634.xz);
-            _3287 = float4((_1079 + (float3(0.2599999904632568359375, 0.439999997615814208984375, 0.4799999892711639404296875) * (((1.0 - smoothstep(0.0, 0.430000007152557373046875, precise::min(abs(_1088 - 8.47000026702880859375), abs(_1088 - 23.299999237060546875)))) * (0.2599999904632568359375 + (0.7400000095367431640625 * _1083))) + (0.5299999713897705078125 * ((powr(0.5 + (0.5 * sin(((2.400000095367431640625 * _1097) + _590) - ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z * 4.69999980926513671875))), 9.0) * (1.0 - smoothstep(3.0, 10.0, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.y))) * (1.0 - smoothstep(7.0, 23.0, _1097))))))) + (float3(0.0900000035762786865234375, 0.1599999964237213134765625, 0.189999997615814208984375) * _1083), 0.4199999868869781494140625 + (0.37000000476837158203125 * powr(1.0 - fast::clamp(dot(_600, _595), 0.0, 1.0), 3.0)));
+            float _1057 = _1056 * _1056;
+            float3 _1080 = (((((_623 * _623) + ((_615 * _615) * float3(0.36000001430511474609375, 0.60000002384185791015625, 0.819999992847442626953125))) * mix(0.519999980926513671875, 1.0, _860)) + (((float3(0.054999999701976776123046875) + (_623 * 0.37999999523162841796875)) * (((mix(float3(2.8235299587249755859375, 2.3647060394287109375, 1.4705879688262939453125), float3(5.717648029327392578125, 3.2000000476837158203125, 2.941176891326904296875) * ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.x * 0.3333333432674407958984375), float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w)) * fast::clamp(dot(_1000, _597) * rsqrt(_1013), 0.0, 1.0)) * (1.0 - smoothstep(3.0, 15.0, sqrt(_1013)))) + (((float3(0.839999973773956298828125, 0.589999973773956298828125, 0.2899999916553497314453125) * (0.14000000059604644775390625 + (0.86000001430511474609375 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w))) * (1.0 - smoothstep(5.0, 32.0, length(_1000)))) * (0.2800000011920928955078125 + (0.7200000286102294921875 * fast::clamp(_597.y, 0.0, 1.0)))))) * _997)) + ((float3(0.104999996721744537353515625) + (_623 * 0.319999992847442626953125)) * (((float3(1.0, 0.624000012874603271484375, 0.08200000226497650146484375) * (0.07500000298023223876953125 + (0.925000011920928955078125 * fast::clamp(dot(_597, _1053), 0.0, 1.0)))) + ((float3(0.87999999523162841796875, 0.660000026226043701171875, 0.23000000417232513427734375) * _1057) * _1057)) * ((((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.w * _1051) * _1051) / (1.0 + (0.02300000004470348358154296875 * _1046)))))) + ((float3(0.569999992847442626953125, 0.800000011920928955078125, 1.0) * powr(fast::clamp(dot(_604, float3(-0.6740000247955322265625, 0.72899997234344482421875, 0.119999997317790985107421875)), 0.0, 1.0), 56.0)) + (float3(1.0, 0.449999988079071044921875, 0.119999997317790985107421875) * ((((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w * powr(fast::clamp(dot(_604, _637), 0.0, 1.0), 20.0)) / (1.0 + (0.000780000002123415470123291015625 * dot(_634, _634)))) * _997)));
+            float _1084 = smoothstep(0.64999997615814208984375, 1.0, abs(_593) + abs(_592));
+            float _1089 = length(in.in_var_POSITION.xz) + (0.180000007152557373046875 * (_592 + _589));
+            float _1098 = length(_634.xz);
+            _3648 = float4((_1080 + (float3(0.2599999904632568359375, 0.439999997615814208984375, 0.4799999892711639404296875) * (((1.0 - smoothstep(0.0, 0.430000007152557373046875, precise::min(abs(_1089 - 8.47000026702880859375), abs(_1089 - 23.299999237060546875)))) * (0.2599999904632568359375 + (0.7400000095367431640625 * _1084))) + (0.5299999713897705078125 * ((powr(0.5 + (0.5 * sin(((2.400000095367431640625 * _1098) + _592) - ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z * 4.69999980926513671875))), 9.0) * (1.0 - smoothstep(3.0, 10.0, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.y))) * (1.0 - smoothstep(7.0, 23.0, _1098))))))) + (float3(0.0900000035762786865234375, 0.1599999964237213134765625, 0.189999997615814208984375) * _1084), 0.4199999868869781494140625 + (0.37000000476837158203125 * powr(1.0 - fast::clamp(dot(_602, _597), 0.0, 1.0), 3.0)));
             break;
         }
         if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 23.0)
         {
-            float2 _1134 = float2(0.010999999940395355224609375, -0.006000000052154064178466796875) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z;
-            uint _1137 = uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.y);
-            float4 _1145 = textures[_1137].tex.sample(samplers[0].samp, ((in.in_var_TEXCOORD * 2.0) + _1134));
-            float2 _1148 = (_1145.xy * 2.0) - float2(1.0);
-            float4 _1156 = textures[_1137].tex.sample(samplers[0].samp, ((in.in_var_TEXCOORD.yx * 4.0) - _1134.yx));
-            float3 _1164 = fast::normalize((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.xyz - in.in_var_POSITION);
-            float _1165 = _1164.y;
-            float2 _1173 = (_1148 + (((_1156.xy * 2.0) - float2(1.0)).yx * 0.3300000131130218505859375)) * (0.1599999964237213134765625 + (0.104999996721744537353515625 * fast::clamp(_1165 * 4.0, 0.0, 1.0)));
-            float3 _1177 = fast::normalize(float3(_1173.x, 1.0, _1173.y));
-            float3 _1179 = reflect(-_1164, _1177);
-            float4 _1195 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.x)].tex.sample(samplers[0].samp, (float2(0.5) + ((_1179.xz * 0.4600000083446502685546875) / float2(precise::max(0.64999997615814208984375, 1.0 + _1179.y)))));
-            float3 _1196 = _1195.xyz;
-            float4 _1206 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.w)].tex.sample(samplers[0].samp, (in.in_var_TEXCOORD + (_1148 * 0.02500000037252902984619140625)));
-            float3 _1238;
+            float2 _1135 = float2(0.010999999940395355224609375, -0.006000000052154064178466796875) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z;
+            uint _1138 = uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.y);
+            float4 _1146 = textures[_1138].tex.sample(samplers[0].samp, ((in.in_var_TEXCOORD * 2.0) + _1135));
+            float2 _1149 = (_1146.xy * 2.0) - float2(1.0);
+            float4 _1155 = textures[_1138].tex.sample(samplers[0].samp, ((in.in_var_TEXCOORD.yx * 4.0) - _1135.yx));
+            float3 _1163 = fast::normalize((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.xyz - in.in_var_POSITION);
+            float _1164 = _1163.y;
+            float2 _1172 = (_1149 + (((_1155.xy * 2.0) - float2(1.0)).yx * 0.3300000131130218505859375)) * (0.1599999964237213134765625 + (0.104999996721744537353515625 * fast::clamp(_1164 * 4.0, 0.0, 1.0)));
+            float3 _1176 = fast::normalize(float3(_1172.x, 1.0, _1172.y));
+            float3 _1178 = reflect(-_1163, _1176);
+            float4 _1193 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.x)].tex.sample(samplers[0].samp, (float2(0.5) + ((_1178.xz * 0.4600000083446502685546875) / float2(precise::max(0.64999997615814208984375, 1.0 + _1178.y)))));
+            float3 _1194 = _1193.xyz;
+            float4 _1203 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.w)].tex.sample(samplers[0].samp, (in.in_var_TEXCOORD + (_1149 * 0.02500000037252902984619140625)));
+            float3 _1235;
             do
             {
                 if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 1.0)
                 {
-                    _1238 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                    _1235 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
                     break;
                 }
                 if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
                 {
-                    _1238 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                    _1235 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
                     break;
                 }
                 if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
                 {
-                    _1238 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                    _1235 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
                     break;
                 }
                 if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 4.0)
                 {
-                    _1238 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
+                    _1235 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
                     break;
                 }
-                _1238 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                _1235 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
                 break;
             } while(false);
-            float3 _1251 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.xyz - in.in_var_POSITION;
-            float _1253 = precise::max(dot(_1251, _1251), 0.001000000047497451305389404296875);
-            float _1258 = fast::clamp(1.0 - (_1253 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.z), 0.0, 1.0);
-            float3 _1260 = _1251 * rsqrt(_1253);
-            float _1262 = fast::clamp(dot(_1179, _1260), 0.0, 1.0);
-            float _1263 = _1262 * _1262;
-            float _1264 = _1263 * _1263;
-            _3287 = float4(mix(((_1206.xyz * float3(0.3400000035762786865234375, 0.5299999713897705078125, 0.63999998569488525390625)) + ((_1196 * _1196) * (0.2599999904632568359375 + (0.930000007152557373046875 * powr(1.0 - fast::clamp(dot(_1164, _1177), 0.0, 1.0), 4.0))))) + (float3(0.1019999980926513671875, 0.189999997615814208984375, 0.2899999916553497314453125) * powr(fast::clamp(dot(_1179, _1238), 0.0, 1.0), 52.0)), float3(0.03599999845027923583984375, 0.0719999969005584716796875, 0.11900000274181365966796875), float3(1.0 - smoothstep(0.0, 0.085000000894069671630859375, _1165))) + ((((float3(1.0, 0.624000012874603271484375, 0.08200000226497650146484375) * (0.07500000298023223876953125 + (0.925000011920928955078125 * fast::clamp(dot(_1177, _1260), 0.0, 1.0)))) + ((float3(0.87999999523162841796875, 0.660000026226043701171875, 0.23000000417232513427734375) * _1264) * _1264)) * ((((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.w * _1258) * _1258) / (1.0 + (0.02300000004470348358154296875 * _1253)))) * 0.189999997615814208984375), 1.0);
+            float3 _1248 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.xyz - in.in_var_POSITION;
+            float _1250 = precise::max(dot(_1248, _1248), 0.001000000047497451305389404296875);
+            float _1255 = fast::clamp(1.0 - (_1250 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.z), 0.0, 1.0);
+            float3 _1257 = _1248 * rsqrt(_1250);
+            float _1259 = fast::clamp(dot(_1178, _1257), 0.0, 1.0);
+            float _1260 = _1259 * _1259;
+            float _1261 = _1260 * _1260;
+            _3648 = float4(mix(((_1203.xyz * float3(0.3400000035762786865234375, 0.5299999713897705078125, 0.63999998569488525390625)) + ((_1194 * _1194) * (0.2599999904632568359375 + (0.930000007152557373046875 * powr(1.0 - fast::clamp(dot(_1163, _1176), 0.0, 1.0), 4.0))))) + (float3(0.1019999980926513671875, 0.189999997615814208984375, 0.2899999916553497314453125) * powr(fast::clamp(dot(_1178, _1235), 0.0, 1.0), 52.0)), float3(0.03599999845027923583984375, 0.0719999969005584716796875, 0.11900000274181365966796875), float3(1.0 - smoothstep(0.0, 0.085000000894069671630859375, _1164))) + ((((float3(1.0, 0.624000012874603271484375, 0.08200000226497650146484375) * (0.07500000298023223876953125 + (0.925000011920928955078125 * fast::clamp(dot(_1176, _1257), 0.0, 1.0)))) + ((float3(0.87999999523162841796875, 0.660000026226043701171875, 0.23000000417232513427734375) * _1261) * _1261)) * ((((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.w * _1255) * _1255) / (1.0 + (0.02300000004470348358154296875 * _1250)))) * 0.189999997615814208984375), 1.0);
             break;
         }
-        bool _1291;
-        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x != 9.0)
+        bool _1284 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 9.0;
+        bool _1289;
+        if (!_1284)
         {
-            _1291 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 10.0;
+            _1289 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 10.0;
         }
         else
         {
-            _1291 = true;
+            _1289 = true;
         }
-        float2 _1298;
-        if (_1291)
+        float2 _1296;
+        if (_1289)
         {
-            _1298 = in.in_var_TEXCOORD + (in.in_var_TEXCOORD1 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z);
+            _1296 = in.in_var_TEXCOORD + (in.in_var_TEXCOORD1 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z);
         }
         else
         {
-            _1298 = in.in_var_TEXCOORD;
+            _1296 = in.in_var_TEXCOORD;
         }
-        uint _1301 = uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.w);
-        float4 _1307 = textures[_1301].tex.sample(samplers[0].samp, _1298);
-        float4 _1310 = _1307 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).tint;
-        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 9.0)
+        uint _1299 = uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.w);
+        float4 _1305 = textures[_1299].tex.sample(samplers[0].samp, _1296);
+        float4 _1308 = _1305 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).tint;
+        if (_1284)
         {
-            float3 _1324 = fast::normalize(in.in_var_NORMAL);
-            float3 _1329 = ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.xyz - in.in_var_POSITION) * float3(0.3846153914928436279296875);
-            float _1338 = _1329.y;
-            _1329.y = _1338 * mix(1.0, 0.7599999904632568359375, smoothstep(5.0, 11.0, _1338));
-            float _1344 = precise::max(dot(_1329, _1329), 9.9999997473787516355514526367188e-05);
-            float3 _1377 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.xyz - in.in_var_POSITION;
-            float _1379 = precise::max(dot(_1377, _1377), 0.001000000047497451305389404296875);
-            float _1384 = fast::clamp(1.0 - (_1379 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.z), 0.0, 1.0);
-            float3 _1386 = _1377 * rsqrt(_1379);
-            float _1390 = fast::clamp(dot(reflect(-fast::normalize((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.xyz - in.in_var_POSITION), _1324), _1386), 0.0, 1.0);
-            float _1391 = _1390 * _1390;
-            float _1392 = _1391 * _1391;
-            float3 _1416 = (_1310.xyz * (((float3(0.10999999940395355224609375, 0.2269999980926513671875, 0.3120000064373016357421875) + (in.in_var_COLOR0 * 0.1599999964237213134765625)) + ((((mix(float3(2.8235299587249755859375, 2.3647060394287109375, 1.4705879688262939453125), float3(5.717648029327392578125, 3.2000000476837158203125, 2.941176891326904296875) * ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.x * 0.3333333432674407958984375), float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w)) * fast::clamp(dot(_1329, _1324) * rsqrt(_1344), 0.0, 1.0)) * (1.0 - smoothstep(3.0, 15.0, sqrt(_1344)))) + (((float3(0.839999973773956298828125, 0.589999973773956298828125, 0.2899999916553497314453125) * (0.14000000059604644775390625 + (0.86000001430511474609375 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w))) * (1.0 - smoothstep(5.0, 32.0, length(_1329)))) * (0.2800000011920928955078125 + (0.7200000286102294921875 * fast::clamp(_1324.y, 0.0, 1.0))))) * 0.14000000059604644775390625)) + ((((float3(1.0, 0.624000012874603271484375, 0.08200000226497650146484375) * (0.07500000298023223876953125 + (0.925000011920928955078125 * fast::clamp(dot(_1324, _1386), 0.0, 1.0)))) + ((float3(0.87999999523162841796875, 0.660000026226043701171875, 0.23000000417232513427734375) * _1392) * _1392)) * ((((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.w * _1384) * _1384) / (1.0 + (0.02300000004470348358154296875 * _1379)))) * 0.14000000059604644775390625))) * (0.62000000476837158203125 + (0.560000002384185791015625 * textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.y)].tex.sample(samplers[0].samp, _1298).x));
-            _3287 = float4(_1416, _1310.w * 0.790000021457672119140625);
+            float3 _1320 = fast::normalize(in.in_var_NORMAL);
+            float3 _1325 = ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.xyz - in.in_var_POSITION) * float3(0.3846153914928436279296875);
+            float _1334 = _1325.y;
+            _1325.y = _1334 * mix(1.0, 0.7599999904632568359375, smoothstep(5.0, 11.0, _1334));
+            float _1340 = precise::max(dot(_1325, _1325), 9.9999997473787516355514526367188e-05);
+            float3 _1373 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.xyz - in.in_var_POSITION;
+            float _1375 = precise::max(dot(_1373, _1373), 0.001000000047497451305389404296875);
+            float _1380 = fast::clamp(1.0 - (_1375 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.z), 0.0, 1.0);
+            float3 _1382 = _1373 * rsqrt(_1375);
+            float _1386 = fast::clamp(dot(reflect(-fast::normalize((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.xyz - in.in_var_POSITION), _1320), _1382), 0.0, 1.0);
+            float _1387 = _1386 * _1386;
+            float _1388 = _1387 * _1387;
+            float3 _1412 = (_1308.xyz * (((float3(0.10999999940395355224609375, 0.2269999980926513671875, 0.3120000064373016357421875) + (in.in_var_COLOR0 * 0.1599999964237213134765625)) + ((((mix(float3(2.8235299587249755859375, 2.3647060394287109375, 1.4705879688262939453125), float3(5.717648029327392578125, 3.2000000476837158203125, 2.941176891326904296875) * ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.x * 0.3333333432674407958984375), float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w)) * fast::clamp(dot(_1325, _1320) * rsqrt(_1340), 0.0, 1.0)) * (1.0 - smoothstep(3.0, 15.0, sqrt(_1340)))) + (((float3(0.839999973773956298828125, 0.589999973773956298828125, 0.2899999916553497314453125) * (0.14000000059604644775390625 + (0.86000001430511474609375 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w))) * (1.0 - smoothstep(5.0, 32.0, length(_1325)))) * (0.2800000011920928955078125 + (0.7200000286102294921875 * fast::clamp(_1320.y, 0.0, 1.0))))) * 0.14000000059604644775390625)) + ((((float3(1.0, 0.624000012874603271484375, 0.08200000226497650146484375) * (0.07500000298023223876953125 + (0.925000011920928955078125 * fast::clamp(dot(_1320, _1382), 0.0, 1.0)))) + ((float3(0.87999999523162841796875, 0.660000026226043701171875, 0.23000000417232513427734375) * _1388) * _1388)) * ((((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.w * _1380) * _1380) / (1.0 + (0.02300000004470348358154296875 * _1375)))) * 0.14000000059604644775390625))) * (0.62000000476837158203125 + (0.560000002384185791015625 * textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.y)].tex.sample(samplers[0].samp, _1296).x));
+            _3648 = float4(_1412, _1308.w * 0.790000021457672119140625);
             break;
         }
         if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 10.0)
         {
-            _3287 = float4(_1310.xyz * float3(0.14000000059604644775390625, 0.20999999344348907470703125, 0.2899999916553497314453125), _1310.w * 0.75);
+            _3648 = float4(_1308.xyz * float3(0.14000000059604644775390625, 0.20999999344348907470703125, 0.2899999916553497314453125), _1308.w * 0.75);
             break;
         }
-        bool _1434 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 11.0;
-        float4 _1481;
-        if (_1434)
+        bool _1430 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 11.0;
+        float4 _1477;
+        if (_1430)
         {
-            float _1443 = fast::clamp((fract(_1298.x) - 0.07999999821186065673828125) * 1.1494252681732177734375, 0.0, 1.0);
-            float _1449 = (0.6549999713897705078125 - (0.412000000476837158203125 * _1443)) + (0.090999998152256011962890625 * sin(3.141590118408203125 * _1443));
-            float _1452 = abs(_1298.y - _1449);
-            _1481 = float4(mix(_1310.xyz, mix(float3(0.38999998569488525390625, 0.2249999940395355224609375, 0.60000002384185791015625) + (float3(0.2199999988079071044921875, 0.15800000727176666259765625, 0.23000000417232513427734375) * fast::clamp(1.0 - (_1452 * 5.0), 0.0, 1.0)), float3(0.017999999225139617919921875, 0.0040000001899898052215576171875, 0.0379999987781047821044921875), float3(1.0 - smoothstep(0.02199999988079071044921875, 0.0390000008046627044677734375 + precise::max(0.007000000216066837310791015625, fwidth(_1298.y) * 0.62999999523162841796875), _1452))), float3(precise::max(smoothstep(-0.0320000015199184417724609375, 0.0320000015199184417724609375, ((_1449 - _1298.y) + (0.60000002384185791015625 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.w)) - 0.519999980926513671875), smoothstep(0.7200000286102294921875, 1.0, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.w)))), _1310.w);
+            float _1439 = fast::clamp((fract(_1296.x) - 0.07999999821186065673828125) * 1.1494252681732177734375, 0.0, 1.0);
+            float _1445 = (0.6549999713897705078125 - (0.412000000476837158203125 * _1439)) + (0.090999998152256011962890625 * sin(3.141590118408203125 * _1439));
+            float _1448 = abs(_1296.y - _1445);
+            _1477 = float4(mix(_1308.xyz, mix(float3(0.38999998569488525390625, 0.2249999940395355224609375, 0.60000002384185791015625) + (float3(0.2199999988079071044921875, 0.15800000727176666259765625, 0.23000000417232513427734375) * fast::clamp(1.0 - (_1448 * 5.0), 0.0, 1.0)), float3(0.017999999225139617919921875, 0.0040000001899898052215576171875, 0.0379999987781047821044921875), float3(1.0 - smoothstep(0.02199999988079071044921875, 0.0390000008046627044677734375 + precise::max(0.007000000216066837310791015625, fwidth(_1296.y) * 0.62999999523162841796875), _1448))), float3(precise::max(smoothstep(-0.0320000015199184417724609375, 0.0320000015199184417724609375, ((_1445 - _1296.y) + (0.60000002384185791015625 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.w)) - 0.519999980926513671875), smoothstep(0.7200000286102294921875, 1.0, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.w)))), _1308.w);
         }
         else
         {
-            _1481 = _1310;
+            _1477 = _1308;
         }
-        bool _1486;
-        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x != 12.0)
+        bool _1483;
+        if (!((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 12.0))
         {
-            _1486 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 13.0;
+            _1483 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 13.0;
         }
         else
         {
-            _1486 = true;
+            _1483 = true;
         }
-        if (_1486)
+        if (_1483)
         {
-            if ((_1298.y - (1.12000000476837158203125 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.w)) < 0.0)
+            if ((_1296.y - (1.12000000476837158203125 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.w)) < 0.0)
             {
                 discard_fragment();
             }
         }
         if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 7.0)
         {
-            float _1507 = precise::max(in.in_var_NORMAL.x, precise::max(in.in_var_NORMAL.y, in.in_var_NORMAL.z));
-            _3287 = _1481 * float4(in.in_var_NORMAL * (0.60000002384185791015625 / precise::max(0.001000000047497451305389404296875, _1507)), in.in_var_TEXCOORD1.x * _1507);
+            float _1501 = precise::max(in.in_var_NORMAL.x, precise::max(in.in_var_NORMAL.y, in.in_var_NORMAL.z));
+            _3648 = _1477 * float4(in.in_var_NORMAL * (0.60000002384185791015625 / precise::max(0.001000000047497451305389404296875, _1501)), in.in_var_TEXCOORD1.x * _1501);
             break;
         }
         if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 6.0)
         {
-            float2 _1523 = (in.in_var_TEXCOORD * 2.0) - float2(1.0);
-            float _1526 = fast::clamp(1.0 - dot(_1523, _1523), 0.0, 1.0);
-            _3287 = float4((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).tint.xyz, (_1526 * _1526) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).tint.w);
+            float2 _1516 = (in.in_var_TEXCOORD * 2.0) - float2(1.0);
+            float _1519 = fast::clamp(1.0 - dot(_1516, _1516), 0.0, 1.0);
+            _3648 = float4((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).tint.xyz, (_1519 * _1519) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).tint.w);
             break;
         }
-        bool _1539;
-        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x != 4.0)
+        bool _1533;
+        if (!((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 4.0))
         {
-            _1539 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 5.0;
+            _1533 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 5.0;
         }
         else
         {
-            _1539 = true;
+            _1533 = true;
         }
-        if (_1539)
+        if (_1533)
         {
-            float2 _1543 = (in.in_var_TEXCOORD * 2.0) - float2(1.0);
-            float _1549 = _1543.y;
-            float _1552 = fast::clamp(1.0 - (_1549 * _1549), 0.0, 1.0);
+            float2 _1537 = (in.in_var_TEXCOORD * 2.0) - float2(1.0);
+            float _1543 = _1537.y;
+            float _1546 = fast::clamp(1.0 - (_1543 * _1543), 0.0, 1.0);
             if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 5.0)
             {
-                float _1558 = fast::clamp(fwidth(_1549) * 0.5, 0.00999999977648258209228515625, 1.0);
-                _3287 = float4((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).tint.xyz * (1.60000002384185791015625 + (0.550000011920928955078125 * _1552)), ((1.0 - smoothstep(0.4600000083446502685546875 - _1558, 0.4600000083446502685546875 + _1558, abs(_1549))) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).tint.w) * (0.7799999713897705078125 + (0.2199999988079071044921875 * textures[_1301].tex.sample(samplers[0].samp, in.in_var_TEXCOORD).w)));
+                float _1552 = fast::clamp(fwidth(_1543) * 0.5, 0.00999999977648258209228515625, 1.0);
+                _3648 = float4((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).tint.xyz * (1.60000002384185791015625 + (0.550000011920928955078125 * _1546)), ((1.0 - smoothstep(0.4600000083446502685546875 - _1552, 0.4600000083446502685546875 + _1552, abs(_1543))) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).tint.w) * (0.7799999713897705078125 + (0.2199999988079071044921875 * textures[_1299].tex.sample(samplers[0].samp, in.in_var_TEXCOORD).w)));
                 break;
             }
-            _3287 = float4(mix(_1481.xyz, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).tint.xyz, float3(0.660000026226043701171875)), (((fast::clamp((1.0 - abs(_1543.x)) * 4.0, 0.0, 1.0) * _1552) * _1552) * _1552) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).tint.w);
+            _3648 = float4(mix(_1477.xyz, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).tint.xyz, float3(0.660000026226043701171875)), (((fast::clamp((1.0 - abs(_1537.x)) * 4.0, 0.0, 1.0) * _1546) * _1546) * _1546) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).tint.w);
             break;
         }
         if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 0.0)
         {
-            _3287 = _1481;
+            _3648 = _1477;
             break;
         }
         if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 1.0)
         {
-            bool _1610;
+            bool _1602;
             if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
             {
-                _1610 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z > 0.0;
+                _1602 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z > 0.0;
             }
             else
             {
-                _1610 = false;
+                _1602 = false;
             }
-            if (_1610)
+            if (_1602)
             {
-                _3287 = float4(_1481.xyz * (float3(0.62000000476837158203125) + (textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z)].tex.sample(samplers[0].samp, (_1298 + float2((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z * 0.01899999938905239105224609375, 0.0))).xyz * 0.579999983310699462890625)), (_1481.w * ((smoothstep(0.0, 0.4199999868869781494140625, precise::min(_1298.x, 3.0 - _1298.x)) * smoothstep(0.0, 0.189999997615814208984375, precise::min(_1298.y, 1.0 - _1298.y))) * (smoothstep(0.02500000037252902984619140625, 0.2800000011920928955078125, abs(in.in_var_TEXCOORD1.x)) * smoothstep(0.070000000298023223876953125, 0.2899999916553497314453125, in.in_var_TEXCOORD1.y)))) * 0.680000007152557373046875);
+                _3648 = float4(_1477.xyz * (float3(0.62000000476837158203125) + (textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z)].tex.sample(samplers[0].samp, (_1296 + float2((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z * 0.01899999938905239105224609375, 0.0))).xyz * 0.579999983310699462890625)), (_1477.w * ((smoothstep(0.0, 0.4199999868869781494140625, precise::min(_1296.x, 3.0 - _1296.x)) * smoothstep(0.0, 0.189999997615814208984375, precise::min(_1296.y, 1.0 - _1296.y))) * (smoothstep(0.02500000037252902984619140625, 0.2800000011920928955078125, abs(in.in_var_TEXCOORD1.x)) * smoothstep(0.070000000298023223876953125, 0.2899999916553497314453125, in.in_var_TEXCOORD1.y)))) * 0.680000007152557373046875);
                 break;
             }
-            _3287 = float4(_1481.xyz * (float3(0.540000021457672119140625) + (_1481.xyz * 0.4600000083446502685546875)), _1481.w);
+            _3648 = float4(_1477.xyz * (float3(0.540000021457672119140625) + (_1477.xyz * 0.4600000083446502685546875)), _1477.w);
             break;
         }
         if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.y > 0.0)
         {
-            if ((_1481.w - 0.449999988079071044921875) < 0.0)
+            if ((_1477.w - 0.449999988079071044921875) < 0.0)
             {
                 discard_fragment();
             }
         }
-        float3 _1676 = fast::normalize(in.in_var_NORMAL + float3(9.9999997473787516355514526367188e-06, 0.0, 0.0));
-        bool _1677 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 22.0;
-        bool _1683;
-        if (_1677)
+        float3 _1665 = fast::normalize(in.in_var_NORMAL + float3(9.9999997473787516355514526367188e-06, 0.0, 0.0));
+        bool _1666 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 22.0;
+        bool _1672;
+        if (_1666)
         {
-            _1683 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0;
+            _1672 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0;
         }
         else
         {
-            _1683 = false;
+            _1672 = false;
         }
-        bool _1690;
+        bool _1679;
         if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.y > 0.0)
         {
-            _1690 = !_1683;
+            _1679 = !_1672;
         }
         else
         {
-            _1690 = false;
+            _1679 = false;
         }
-        float3 _1734;
-        if (_1690)
+        float3 _1722;
+        if (_1679)
         {
-            float2 _1695 = dfdx(in.in_var_TEXCOORD);
-            float2 _1696 = dfdy(in.in_var_TEXCOORD);
-            float3 _1697 = cross(dfdy(in.in_var_POSITION), _1676);
-            float3 _1700 = cross(_1676, dfdx(in.in_var_POSITION));
-            float3 _1703 = (_1697 * _1695.x) + (_1700 * _1696.x);
-            float3 _1708 = (_1697 * _1695.y) + (_1700 * _1696.y);
-            float3 _1722 = (textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.y)].tex.sample(samplers[0].samp, in.in_var_TEXCOORD).xyz * 2.0) - float3(1.0);
-            _1734 = fast::normalize((_1676 * precise::max(0.180000007152557373046875, _1722.z)) + (((_1703 * _1722.x) + (_1708 * _1722.y)) * rsqrt(precise::max(9.9999998245167004418121337039338e-15, precise::max(dot(_1703, _1703), dot(_1708, _1708))))));
+            float2 _1684 = dfdx(in.in_var_TEXCOORD);
+            float2 _1685 = dfdy(in.in_var_TEXCOORD);
+            float3 _1686 = cross(dfdy(in.in_var_POSITION), _1665);
+            float3 _1689 = cross(_1665, dfdx(in.in_var_POSITION));
+            float3 _1692 = (_1686 * _1684.x) + (_1689 * _1685.x);
+            float3 _1697 = (_1686 * _1684.y) + (_1689 * _1685.y);
+            float3 _1710 = (textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.y)].tex.sample(samplers[0].samp, in.in_var_TEXCOORD).xyz * 2.0) - float3(1.0);
+            _1722 = fast::normalize((_1665 * precise::max(0.180000007152557373046875, _1710.z)) + (((_1692 * _1710.x) + (_1697 * _1710.y)) * rsqrt(precise::max(9.9999998245167004418121337039338e-15, precise::max(dot(_1692, _1692), dot(_1697, _1697))))));
         }
         else
         {
-            _1734 = _1676;
+            _1722 = _1665;
         }
-        float _1743;
-        bool _1744;
-        float3 _1738 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.xyz - in.in_var_POSITION;
-        float3 _1739 = fast::normalize(_1738);
-        float3 _1760;
+        bool _1735;
+        float3 _1726 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.xyz - in.in_var_POSITION;
+        float3 _1727 = fast::normalize(_1726);
+        bool _1730 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 4.0;
+        float3 _1732 = select(float3(0.100000001490116119384765625, 0.2411769926548004150390625, 0.287059009075164794921875), float3(0.11764706671237945556640625, 0.11764706671237945556640625, 0.17647059261798858642578125), bool3(_1730));
+        float3 _1750;
         do
         {
-            _1743 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w;
-            _1744 = _1743 == 1.0;
-            if (_1744)
+            _1735 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 1.0;
+            if (_1735)
             {
-                _1760 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                _1750 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
                 break;
             }
-            if (_1743 == 2.0)
+            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
             {
-                _1760 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                _1750 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
                 break;
             }
-            if (_1743 == 3.0)
+            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
             {
-                _1760 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                _1750 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
                 break;
             }
-            if (_1743 == 4.0)
+            if (_1730)
             {
-                _1760 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
+                _1750 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
                 break;
             }
-            _1760 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+            _1750 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
             break;
         } while(false);
-        float3 _1763 = float3(0.100000001490116119384765625, 0.2411769926548004150390625, 0.287059009075164794921875) * fast::clamp(dot(_1734, _1760), 0.0, 1.0);
-        float3 _3271;
-        if (_1677)
+        float3 _1753 = _1732 * fast::clamp(dot(_1722, _1750), 0.0, 1.0);
+        float3 _3632;
+        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 24.0)
         {
-            float3 _2754 = reflect(-_1739, _1734);
-            float4 _2792 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.x)].tex.sample(samplers[0].samp, fast::clamp(float2(0.5) + (fast::normalize(float3(dot(_2754, float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[0u].x, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[1u].x, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[2u].x)), dot(_2754, float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[0u].y, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[1u].y, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[2u].y)), dot(_2754, float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[0u].w, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[1u].w, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[2u].w)))).xy * float2(0.4799999892711639404296875, -0.4799999892711639404296875)), float2(0.0), float2(1.0)));
-            float3 _2793 = _2792.xyz;
-            float4 _2801 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z)].tex.sample(samplers[0].samp, in.in_var_TEXCOORD);
-            float _2804 = 1.0 - fast::clamp(dot(_1734, _1739), 0.0, 1.0);
-            float _2805 = powr(_2804, 3.0);
-            float _3010;
-            do
+            int _3251 = int((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.y);
+            float3 _3627;
+            if (_3251 == 4)
             {
-                float _2810 = abs((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.w);
-                if (_2810 <= 1.0)
-                {
-                    _3010 = 1.0;
-                    break;
-                }
-                float3 _2831;
-                do
-                {
-                    if (_1744)
-                    {
-                        _2831 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
-                        break;
-                    }
-                    if (_1743 == 2.0)
-                    {
-                        _2831 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
-                        break;
-                    }
-                    if (_1743 == 3.0)
-                    {
-                        _2831 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
-                        break;
-                    }
-                    if (_1743 == 4.0)
-                    {
-                        _2831 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
-                        break;
-                    }
-                    _2831 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
-                    break;
-                } while(false);
-                float3 _2833 = fast::normalize(cross(float3(0.0, 1.0, 0.0), _2831));
-                float3 _2851;
-                do
-                {
-                    if (_1744)
-                    {
-                        _2851 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
-                        break;
-                    }
-                    if (_1743 == 2.0)
-                    {
-                        _2851 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
-                        break;
-                    }
-                    if (_1743 == 3.0)
-                    {
-                        _2851 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
-                        break;
-                    }
-                    if (_1743 == 4.0)
-                    {
-                        _2851 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
-                        break;
-                    }
-                    _2851 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
-                    break;
-                } while(false);
-                float _2854 = dot(_2833, in.in_var_POSITION) * 0.008928571827709674835205078125;
-                float _2856 = dot(cross(_2851, _2833), in.in_var_POSITION) * 0.008928571827709674835205078125;
-                float3 _2874;
-                do
-                {
-                    if (_1744)
-                    {
-                        _2874 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
-                        break;
-                    }
-                    if (_1743 == 2.0)
-                    {
-                        _2874 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
-                        break;
-                    }
-                    if (_1743 == 3.0)
-                    {
-                        _2874 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
-                        break;
-                    }
-                    if (_1743 == 4.0)
-                    {
-                        _2874 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
-                        break;
-                    }
-                    _2874 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
-                    break;
-                } while(false);
-                float _2877 = 0.5 - (dot(_2874, in.in_var_POSITION) * 0.00297619053162634372711181640625);
-                float _2882 = precise::max(abs(_2854), abs(_2856));
-                bool _2887;
-                if ((isunordered(_2877, 0.0) || _2877 >= 0.0))
-                {
-                    _2887 = _2877 >= 1.0;
-                }
-                else
-                {
-                    _2887 = true;
-                }
-                bool _2892;
-                if (!_2887)
-                {
-                    _2892 = _2882 >= 0.9900000095367431640625;
-                }
-                else
-                {
-                    _2892 = true;
-                }
-                if (_2892)
-                {
-                    _3010 = 1.0;
-                    break;
-                }
-                float3 _2912;
-                do
-                {
-                    if (_1744)
-                    {
-                        _2912 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
-                        break;
-                    }
-                    if (_1743 == 2.0)
-                    {
-                        _2912 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
-                        break;
-                    }
-                    if (_1743 == 3.0)
-                    {
-                        _2912 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
-                        break;
-                    }
-                    if (_1743 == 4.0)
-                    {
-                        _2912 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
-                        break;
-                    }
-                    _2912 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
-                    break;
-                } while(false);
-                float _2923 = _2877 - (((0.670000016689300537109375 + (2.5 * (1.0 - fast::clamp(dot(_2912, _1734), 0.0, 1.0)))) * (224.0 / (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y)) * 0.00297619053162634372711181640625);
-                float2 _2927 = (((float4(_2854, _2856, _2877, 1.0).xy * float2(0.5, -0.5)) + float2(0.5)) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y) - float2(0.5);
-                int2 _2929 = int2(floor(_2927));
-                float2 _2930 = fract(_2927);
-                float2 _2933 = float2(1.0) - abs(-_2930);
-                uint _2939 = uint(_2810 - 1.0);
-                float2 _2953 = float2(1.0) - abs(float2(1.0, 0.0) - _2930);
-                float2 _2972 = float2(1.0) - abs(float2(0.0, 1.0) - _2930);
-                float2 _2991 = float2(1.0) - abs(float2(1.0) - _2930);
-                _3010 = mix(((((float(int(textures[_2939].tex.read(uint2(int3(_2929, 0).xy), 0).x >= _2923)) * _2933.x) * _2933.y) + ((float(int(textures[_2939].tex.read(uint2(int3(_2929 + int2(1, 0), 0).xy), 0).x >= _2923)) * _2953.x) * _2953.y)) + ((float(int(textures[_2939].tex.read(uint2(int3(_2929 + int2(0, 1), 0).xy), 0).x >= _2923)) * _2972.x) * _2972.y)) + ((float(int(textures[_2939].tex.read(uint2(int3(_2929 + int2(1), 0).xy), 0).x >= _2923)) * _2991.x) * _2991.y), 1.0, smoothstep(0.87000000476837158203125, 0.9900000095367431640625, _2882));
-                break;
-            } while(false);
-            float _3018 = _2801.x;
-            float _3025 = _2801.y;
-            float3 _3190;
-            float3 _3191;
-            if (_1683)
-            {
-                int _3126 = clamp(int((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.x), 0, 4);
-                float2 _3129 = float2(0.100000001490116119384765625, -0.100000001490116119384765625) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z;
-                uint _3130 = uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.y);
-                float4 _3136 = textures[_3130].tex.sample(samplers[0].samp, (in.in_var_TEXCOORD + _3129));
-                float4 _3142 = textures[_3130].tex.sample(samplers[0].samp, (in.in_var_TEXCOORD - _3129));
-                float _3147 = fast::clamp((_3136.x + (_3142.y * 1.5)) * 0.4000000059604644775390625, 0.0, 1.0);
-                bool _3150 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.y > 0.5;
-                float3 _3158;
-                if (_3150)
-                {
-                    _3158 = _421[_3126];
-                }
-                else
-                {
-                    _3158 = _419[_3126];
-                }
-                float3 _3166;
-                if (_3150)
-                {
-                    _3166 = _422[_3126];
-                }
-                else
-                {
-                    _3166 = _420[_3126];
-                }
-                _3190 = ((_2793 * _2805) * 0.569999992847442626953125) + ((precise::max(float3(0.0), mix(_3158, _3166, float3(_2804 * _2804))) * (0.0439999997615814208984375 + (0.086000002920627593994140625 * _3147))) * (0.4000000059604644775390625 + (0.60000002384185791015625 * _3018)));
-                _3191 = _1481.xyz * ((0.810000002384185791015625 + (0.23999999463558197021484375 * _3010)) + ((_3025 * ((_3126 == 3) ? 1.0 : 3.0)) * (0.23999999463558197021484375 + (0.439999997615814208984375 * _3147))));
+                _3627 = _1477.xyz * 3.0;
             }
             else
             {
-                float3 _3121;
-                float3 _3122;
-                if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.y < 0.0)
+                float3 _3267;
+                if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.x > 0.0)
                 {
-                    bool _3040 = _1743 == 2.0;
-                    float3 _3046;
-                    if (_1744)
-                    {
-                        _3046 = float3(0.0, -1.0, 0.0);
-                    }
-                    else
-                    {
-                        _3046 = select(float3(0.5, -1.0, -2.0), float3(0.100000001490116119384765625, -0.60000002384185791015625, -0.300000011920928955078125), bool3(_3040));
-                    }
-                    float3 _3052;
-                    if (_1744)
-                    {
-                        _3052 = float3(0.0, 1.5, 1.5);
-                    }
-                    else
-                    {
-                        _3052 = select(float3(-1.0, 1.0, 2.0), float3(-0.60000002384185791015625, 0.699999988079071044921875, 0.60000002384185791015625), bool3(_3040));
-                    }
-                    float2 _3058;
-                    if (_1744)
-                    {
-                        _3058 = float2(0.5, 1.0);
-                    }
-                    else
-                    {
-                        _3058 = select(float2(2.0, 0.5), float2(2.5, 0.800000011920928955078125), bool2(_3040));
-                    }
-                    float2 _3064;
-                    if (_1744)
-                    {
-                        _3064 = float2(1.5, 4.0);
-                    }
-                    else
-                    {
-                        _3064 = select(float2(1.0, 2.0), float2(5.0, 0.800000011920928955078125), bool2(_3040));
-                    }
-                    float2 _3069 = select(float2(0.100000001490116119384765625, -0.100000001490116119384765625), float2(-0.00999999977648258209228515625), bool2(_1744)) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z;
-                    uint _3071 = uint(-(*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.y);
-                    float4 _3077 = textures[_3071].tex.sample(samplers[0].samp, (in.in_var_TEXCOORD + _3069));
-                    float4 _3083 = textures[_3071].tex.sample(samplers[0].samp, (in.in_var_TEXCOORD - _3069));
-                    float _3090 = dot(_3064, float2(_3077.x, _3083.y)) / (_3064.x + _3064.y);
-                    float _3114;
-                    if (_1744)
-                    {
-                        _3114 = 1.19999992847442626953125;
-                    }
-                    else
-                    {
-                        _3114 = _3040 ? 3.0 : 3.5;
-                    }
-                    _3121 = ((_2793 * _2805) * 0.64999997615814208984375) + ((precise::max(float3(0.0), mix(_3046, _3052, float3(fast::clamp(_3058.x * powr(_2804, _3058.y), 0.0, 1.0)))) * (0.064999997615814208984375 + (0.14000000059604644775390625 * _3090))) * (0.25 + (0.75 * _3018)));
-                    _3122 = _1481.xyz * ((0.800000011920928955078125 + (0.2599999904632568359375 * _3010)) + ((_3025 * _3114) * (0.23000000417232513427734375 + (0.37999999523162841796875 * _3090))));
+                    _3267 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.x)].tex.sample(samplers[0].samp, in.in_var_TEXCOORD).xyz;
                 }
                 else
                 {
-                    _3121 = ((_2793 * 0.829999983310699462890625) + float3(0.0500000007450580596923828125, 0.14000000059604644775390625, 0.2199999988079071044921875)) * _2805;
-                    _3122 = _1481.xyz * ((0.839999973773956298828125 + (0.680000007152557373046875 * _3025)) + (0.2899999916553497314453125 * _3010));
+                    _3267 = float3(0.0);
                 }
-                _3190 = _3121;
-                _3191 = _3122;
+                float _3471;
+                do
+                {
+                    float _3272 = abs((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.w);
+                    if (_3272 <= 1.0)
+                    {
+                        _3471 = 1.0;
+                        break;
+                    }
+                    float3 _3292;
+                    do
+                    {
+                        if (_1735)
+                        {
+                            _3292 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                            break;
+                        }
+                        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
+                        {
+                            _3292 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                            break;
+                        }
+                        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
+                        {
+                            _3292 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                            break;
+                        }
+                        if (_1730)
+                        {
+                            _3292 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
+                            break;
+                        }
+                        _3292 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                        break;
+                    } while(false);
+                    float3 _3294 = fast::normalize(cross(float3(0.0, 1.0, 0.0), _3292));
+                    float3 _3311;
+                    do
+                    {
+                        if (_1735)
+                        {
+                            _3311 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                            break;
+                        }
+                        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
+                        {
+                            _3311 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                            break;
+                        }
+                        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
+                        {
+                            _3311 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                            break;
+                        }
+                        if (_1730)
+                        {
+                            _3311 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
+                            break;
+                        }
+                        _3311 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                        break;
+                    } while(false);
+                    float3 _3333;
+                    do
+                    {
+                        if (_1735)
+                        {
+                            _3333 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                            break;
+                        }
+                        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
+                        {
+                            _3333 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                            break;
+                        }
+                        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
+                        {
+                            _3333 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                            break;
+                        }
+                        if (_1730)
+                        {
+                            _3333 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
+                            break;
+                        }
+                        _3333 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                        break;
+                    } while(false);
+                    float _3336 = 0.5 - (dot(_3333, in.in_var_POSITION) * 0.00297619053162634372711181640625);
+                    float2 _3341 = float4(dot(_3294, in.in_var_POSITION) * 0.008928571827709674835205078125, dot(cross(_3311, _3294), in.in_var_POSITION) * 0.008928571827709674835205078125, _3336, 1.0).xy / float2(precise::max(0.00999999977648258209228515625, 1.0));
+                    float _3346 = precise::max(abs(_3341.x), abs(_3341.y));
+                    bool _3352;
+                    if (!(_3336 < 0.0))
+                    {
+                        _3352 = _3336 >= 1.0;
+                    }
+                    else
+                    {
+                        _3352 = true;
+                    }
+                    bool _3357;
+                    if (!_3352)
+                    {
+                        _3357 = _3346 >= 0.9900000095367431640625;
+                    }
+                    else
+                    {
+                        _3357 = true;
+                    }
+                    if (_3357)
+                    {
+                        _3471 = 1.0;
+                        break;
+                    }
+                    float3 _3376;
+                    do
+                    {
+                        if (_1735)
+                        {
+                            _3376 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                            break;
+                        }
+                        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
+                        {
+                            _3376 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                            break;
+                        }
+                        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
+                        {
+                            _3376 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                            break;
+                        }
+                        if (_1730)
+                        {
+                            _3376 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
+                            break;
+                        }
+                        _3376 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                        break;
+                    } while(false);
+                    float _3387 = _3336 - (((0.670000016689300537109375 + (2.5 * (1.0 - fast::clamp(dot(_3376, _1722), 0.0, 1.0)))) * (224.0 / (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y)) * 0.00297619053162634372711181640625);
+                    float2 _3391 = (((_3341 * float2(0.5, -0.5)) + float2(0.5)) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y) - float2(0.5);
+                    int2 _3393 = int2(floor(_3391));
+                    float2 _3394 = fract(_3391);
+                    float2 _3397 = float2(1.0) - abs(-_3394);
+                    uint _3403 = uint(_3272 - 1.0);
+                    float2 _3417 = float2(1.0) - abs(float2(1.0, 0.0) - _3394);
+                    float2 _3435 = float2(1.0) - abs(float2(0.0, 1.0) - _3394);
+                    float2 _3453 = float2(1.0) - abs(float2(1.0) - _3394);
+                    _3471 = mix(((((float(int(textures[_3403].tex.read(uint2(int3(_3393, 0).xy), 0).x >= _3387)) * _3397.x) * _3397.y) + ((float(int(textures[_3403].tex.read(uint2(int3(_3393 + int2(1, 0), 0).xy), 0).x >= _3387)) * _3417.x) * _3417.y)) + ((float(int(textures[_3403].tex.read(uint2(int3(_3393 + int2(0, 1), 0).xy), 0).x >= _3387)) * _3435.x) * _3435.y)) + ((float(int(textures[_3403].tex.read(uint2(int3(_3393 + int2(1), 0).xy), 0).x >= _3387)) * _3453.x) * _3453.y), 1.0, smoothstep(0.87000000476837158203125, 0.9900000095367431640625, _3346));
+                    break;
+                } while(false);
+                float3 _3476 = float3(0.0460000000894069671630859375, 0.05900000035762786865234375, 0.104999996721744537353515625) + float3(0.07999999821186065673828125 * precise::max(0.0, _1722.y));
+                float3 _3480 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.xyz - in.in_var_POSITION;
+                float _3482 = precise::max(dot(_3480, _3480), 0.001000000047497451305389404296875);
+                float _3487 = fast::clamp(1.0 - (_3482 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.z), 0.0, 1.0);
+                float3 _3489 = _3480 * rsqrt(_3482);
+                float3 _3491 = reflect(-_1727, _1722);
+                float _3493 = fast::clamp(dot(_3491, _3489), 0.0, 1.0);
+                float _3494 = _3493 * _3493;
+                float _3495 = _3494 * _3494;
+                float3 _3511 = ((float3(1.0, 0.624000012874603271484375, 0.08200000226497650146484375) * (0.07500000298023223876953125 + (0.925000011920928955078125 * fast::clamp(dot(_1722, _3489), 0.0, 1.0)))) + ((float3(0.87999999523162841796875, 0.660000026226043701171875, 0.23000000417232513427734375) * _3495) * _3495)) * ((((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.w * _3487) * _3487) / (1.0 + (0.02300000004470348358154296875 * _3482)));
+                float _3514 = 1.0 - fast::clamp(dot(_1722, _1727), 0.0, 1.0);
+                float3 _3531;
+                do
+                {
+                    if (_1735)
+                    {
+                        _3531 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                        break;
+                    }
+                    if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
+                    {
+                        _3531 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                        break;
+                    }
+                    if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
+                    {
+                        _3531 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                        break;
+                    }
+                    if (_1730)
+                    {
+                        _3531 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
+                        break;
+                    }
+                    _3531 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                    break;
+                } while(false);
+                float _3533 = fast::clamp(dot(_3491, _3531), 0.0, 1.0);
+                float3 _3624;
+                if (_3251 == 3)
+                {
+                    _3624 = ((_1477.xyz * 3.0) * (((_3476 + (_1753 * _3471)) + float3(0.100000001490116119384765625)) + _3511)) + (((float3(0.0, 8.0, 8.0) * _3267) * (powr(_3533, 20.0) + (0.100000001490116119384765625 * powr(_3514, 2.0)))) * ((_1732 * _3471) + _3511));
+                }
+                else
+                {
+                    bool _3538 = _3251 == 2;
+                    float3 _3546 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z)].tex.sample(samplers[0].samp, in.in_var_TEXCOORD).xyz;
+                    float3 _3586 = _3267 * (_3538 ? 0.5 : 1.0);
+                    _3624 = (((_1477.xyz * (_3538 ? 1.0 : 0.0999999940395355224609375)) * ((_3476 + (_1753 * _3471)) + _3511)) + (textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.x)].tex.sample(samplers[0].samp, fast::clamp(float2(0.5) + (fast::normalize(float3(dot(_3491, float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[0u].x, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[1u].x, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[2u].x)), dot(_3491, float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[0u].y, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[1u].y, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[2u].y)), dot(_3491, float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[0u].w, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[1u].w, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[2u].w)))).xy * float2(0.4799999892711639404296875, -0.4799999892711639404296875)), float2(0.0), float2(1.0))).xyz * (_3546 + (_3586 * _3514)))) + ((_3546 * _3586) * (((_1732 * _3471) * powr(_3533, float(_3538 ? 50 : 1))) + _3511));
+                }
+                _3627 = _3624;
             }
-            float3 _3199 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.xyz - in.in_var_POSITION;
-            float _3201 = precise::max(dot(_3199, _3199), 0.001000000047497451305389404296875);
-            float _3206 = fast::clamp(1.0 - (_3201 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.z), 0.0, 1.0);
-            float3 _3208 = _3199 * rsqrt(_3201);
-            float _3210 = fast::clamp(dot(_2754, _3208), 0.0, 1.0);
-            float _3211 = _3210 * _3210;
-            float _3212 = _3211 * _3211;
-            float3 _3236 = (((((_2793 * ((0.5299999713897705078125 + (0.4799999892711639404296875 * _3018)) + (0.319999992847442626953125 * _3010))) + _3191) + _3190) + (((float3(0.0460000000894069671630859375, 0.05900000035762786865234375, 0.104999996721744537353515625) + (_1763 * _3010)) + float3(0.07999999821186065673828125 * precise::max(0.0, _1734.y))) * 0.2199999988079071044921875)) + ((((float3(1.0, 0.624000012874603271484375, 0.08200000226497650146484375) * (0.07500000298023223876953125 + (0.925000011920928955078125 * fast::clamp(dot(_1734, _3208), 0.0, 1.0)))) + ((float3(0.87999999523162841796875, 0.660000026226043701171875, 0.23000000417232513427734375) * _3212) * _3212)) * ((((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.w * _3206) * _3206) / (1.0 + (0.02300000004470348358154296875 * _3201)))) * (float3(0.17000000178813934326171875) + (_1481.xyz * 0.2800000011920928955078125)))) + (float3(1.0, 0.64999997615814208984375, 0.25) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.w);
-            float3 _3270;
-            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w > 0.0)
-            {
-                float3 _3245 = in.in_var_POSITION - (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.xyz;
-                _3245.y = _3245.y * 1.5;
-                float _3258 = ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w * exp2((-dot(_3245, _3245)) / (6.0 + (12.0 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w)))) * (0.439999997615814208984375 + (0.560000002384185791015625 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w));
-                _3270 = mix(_3236, float3(0.699999988079071044921875, 0.189999997615814208984375, 0.008000000379979610443115234375) * (1.0 + _3025), float3(fast::clamp(_3258 * 1.5, 0.0, 1.0))) + ((float3(2.2999999523162841796875, 1.46000003814697265625, 0.12999999523162841796875) * _3258) + ((float3(2.2999999523162841796875, 2.099999904632568359375, 1.559999942779541015625) * _3258) * _3258));
-            }
-            else
-            {
-                _3270 = _3236;
-            }
-            _3271 = _3270;
+            _3632 = _3627 + (float3(1.0, 0.64999997615814208984375, 0.25) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.w);
         }
         else
         {
-            bool _1771;
-            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x != 2.0)
+            float3 _3248;
+            if (_1666)
             {
-                _1771 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 14.0;
-            }
-            else
-            {
-                _1771 = true;
-            }
-            bool _1776;
-            if (!_1771)
-            {
-                _1776 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 15.0;
-            }
-            else
-            {
-                _1776 = true;
-            }
-            bool _1781;
-            if (!_1776)
-            {
-                _1781 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 21.0;
-            }
-            else
-            {
-                _1781 = true;
-            }
-            float3 _2752;
-            if (_1781)
-            {
-                float _2104;
-                float3 _2105;
-                if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.x > 0.0)
-                {
-                    float4 _2098 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.x)].tex.sample(samplers[0].samp, in.in_var_TEXCOORD1);
-                    float3 _2099 = _2098.xyz;
-                    _2104 = _2098.w;
-                    _2105 = _2099 * (float3(0.579999983310699462890625) + (_2099 * 0.4199999868869781494140625));
-                }
-                else
-                {
-                    _2104 = 0.660000026226043701171875;
-                    _2105 = float3(0.032999999821186065673828125, 0.04500000178813934326171875, 0.06599999964237213134765625);
-                }
-                float _2110;
-                bool _2111;
-                float _2310;
+                float3 _2740 = reflect(-_1727, _1722);
+                float4 _2777 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.x)].tex.sample(samplers[0].samp, fast::clamp(float2(0.5) + (fast::normalize(float3(dot(_2740, float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[0u].x, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[1u].x, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[2u].x)), dot(_2740, float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[0u].y, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[1u].y, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[2u].y)), dot(_2740, float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[0u].w, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[1u].w, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).VP[2u].w)))).xy * float2(0.4799999892711639404296875, -0.4799999892711639404296875)), float2(0.0), float2(1.0)));
+                float3 _2778 = _2777.xyz;
+                float4 _2785 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z)].tex.sample(samplers[0].samp, in.in_var_TEXCOORD);
+                float _2788 = 1.0 - fast::clamp(dot(_1722, _1727), 0.0, 1.0);
+                float _2789 = powr(_2788, 3.0);
+                float _2993;
                 do
                 {
-                    _2110 = abs((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.w);
-                    _2111 = _2110 <= 1.0;
-                    if (_2111)
+                    float _2794 = abs((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.w);
+                    if (_2794 <= 1.0)
                     {
-                        _2310 = 1.0;
+                        _2993 = 1.0;
                         break;
                     }
-                    float3 _2131;
+                    float3 _2814;
                     do
                     {
-                        if (_1744)
+                        if (_1735)
                         {
-                            _2131 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                            _2814 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
                             break;
                         }
-                        if (_1743 == 2.0)
+                        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
                         {
-                            _2131 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                            _2814 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
                             break;
                         }
-                        if (_1743 == 3.0)
+                        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
                         {
-                            _2131 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                            _2814 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
                             break;
                         }
-                        if (_1743 == 4.0)
+                        if (_1730)
                         {
-                            _2131 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
+                            _2814 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
                             break;
                         }
-                        _2131 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                        _2814 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
                         break;
                     } while(false);
-                    float3 _2133 = fast::normalize(cross(float3(0.0, 1.0, 0.0), _2131));
-                    float3 _2151;
+                    float3 _2816 = fast::normalize(cross(float3(0.0, 1.0, 0.0), _2814));
+                    float3 _2833;
                     do
                     {
-                        if (_1744)
+                        if (_1735)
                         {
-                            _2151 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                            _2833 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
                             break;
                         }
-                        if (_1743 == 2.0)
+                        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
                         {
-                            _2151 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                            _2833 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
                             break;
                         }
-                        if (_1743 == 3.0)
+                        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
                         {
-                            _2151 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                            _2833 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
                             break;
                         }
-                        if (_1743 == 4.0)
+                        if (_1730)
                         {
-                            _2151 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
+                            _2833 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
                             break;
                         }
-                        _2151 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                        _2833 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
                         break;
                     } while(false);
-                    float _2154 = dot(_2133, in.in_var_POSITION) * 0.008928571827709674835205078125;
-                    float _2156 = dot(cross(_2151, _2133), in.in_var_POSITION) * 0.008928571827709674835205078125;
-                    float3 _2174;
+                    float3 _2855;
                     do
                     {
-                        if (_1744)
+                        if (_1735)
                         {
-                            _2174 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                            _2855 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
                             break;
                         }
-                        if (_1743 == 2.0)
+                        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
                         {
-                            _2174 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                            _2855 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
                             break;
                         }
-                        if (_1743 == 3.0)
+                        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
                         {
-                            _2174 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                            _2855 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
                             break;
                         }
-                        if (_1743 == 4.0)
+                        if (_1730)
                         {
-                            _2174 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
+                            _2855 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
                             break;
                         }
-                        _2174 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                        _2855 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
                         break;
                     } while(false);
-                    float _2177 = 0.5 - (dot(_2174, in.in_var_POSITION) * 0.00297619053162634372711181640625);
-                    float _2182 = precise::max(abs(_2154), abs(_2156));
-                    bool _2187;
-                    if ((isunordered(_2177, 0.0) || _2177 >= 0.0))
+                    float _2858 = 0.5 - (dot(_2855, in.in_var_POSITION) * 0.00297619053162634372711181640625);
+                    float2 _2863 = float4(dot(_2816, in.in_var_POSITION) * 0.008928571827709674835205078125, dot(cross(_2833, _2816), in.in_var_POSITION) * 0.008928571827709674835205078125, _2858, 1.0).xy / float2(precise::max(0.00999999977648258209228515625, 1.0));
+                    float _2868 = precise::max(abs(_2863.x), abs(_2863.y));
+                    bool _2874;
+                    if (!(_2858 < 0.0))
                     {
-                        _2187 = _2177 >= 1.0;
+                        _2874 = _2858 >= 1.0;
                     }
                     else
                     {
-                        _2187 = true;
+                        _2874 = true;
                     }
-                    bool _2192;
-                    if (!_2187)
+                    bool _2879;
+                    if (!_2874)
                     {
-                        _2192 = _2182 >= 0.9900000095367431640625;
+                        _2879 = _2868 >= 0.9900000095367431640625;
                     }
                     else
                     {
-                        _2192 = true;
+                        _2879 = true;
                     }
-                    if (_2192)
+                    if (_2879)
                     {
-                        _2310 = 1.0;
+                        _2993 = 1.0;
                         break;
                     }
-                    float3 _2212;
+                    float3 _2898;
                     do
                     {
-                        if (_1744)
+                        if (_1735)
                         {
-                            _2212 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                            _2898 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
                             break;
                         }
-                        if (_1743 == 2.0)
+                        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
                         {
-                            _2212 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                            _2898 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
                             break;
                         }
-                        if (_1743 == 3.0)
+                        if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
                         {
-                            _2212 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                            _2898 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
                             break;
                         }
-                        if (_1743 == 4.0)
+                        if (_1730)
                         {
-                            _2212 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
+                            _2898 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
                             break;
                         }
-                        _2212 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                        _2898 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
                         break;
                     } while(false);
-                    float _2223 = _2177 - (((0.670000016689300537109375 + (2.5 * (1.0 - fast::clamp(dot(_2212, _1734), 0.0, 1.0)))) * (224.0 / (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y)) * 0.00297619053162634372711181640625);
-                    float2 _2227 = (((float4(_2154, _2156, _2177, 1.0).xy * float2(0.5, -0.5)) + float2(0.5)) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y) - float2(0.5);
-                    int2 _2229 = int2(floor(_2227));
-                    float2 _2230 = fract(_2227);
-                    float2 _2233 = float2(1.0) - abs(-_2230);
-                    uint _2239 = uint(_2110 - 1.0);
-                    float2 _2253 = float2(1.0) - abs(float2(1.0, 0.0) - _2230);
-                    float2 _2272 = float2(1.0) - abs(float2(0.0, 1.0) - _2230);
-                    float2 _2291 = float2(1.0) - abs(float2(1.0) - _2230);
-                    _2310 = mix(((((float(int(textures[_2239].tex.read(uint2(int3(_2229, 0).xy), 0).x >= _2223)) * _2233.x) * _2233.y) + ((float(int(textures[_2239].tex.read(uint2(int3(_2229 + int2(1, 0), 0).xy), 0).x >= _2223)) * _2253.x) * _2253.y)) + ((float(int(textures[_2239].tex.read(uint2(int3(_2229 + int2(0, 1), 0).xy), 0).x >= _2223)) * _2272.x) * _2272.y)) + ((float(int(textures[_2239].tex.read(uint2(int3(_2229 + int2(1), 0).xy), 0).x >= _2223)) * _2291.x) * _2291.y), 1.0, smoothstep(0.87000000476837158203125, 0.9900000095367431640625, _2182));
+                    float _2909 = _2858 - (((0.670000016689300537109375 + (2.5 * (1.0 - fast::clamp(dot(_2898, _1722), 0.0, 1.0)))) * (224.0 / (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y)) * 0.00297619053162634372711181640625);
+                    float2 _2913 = (((_2863 * float2(0.5, -0.5)) + float2(0.5)) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y) - float2(0.5);
+                    int2 _2915 = int2(floor(_2913));
+                    float2 _2916 = fract(_2913);
+                    float2 _2919 = float2(1.0) - abs(-_2916);
+                    uint _2925 = uint(_2794 - 1.0);
+                    float2 _2939 = float2(1.0) - abs(float2(1.0, 0.0) - _2916);
+                    float2 _2957 = float2(1.0) - abs(float2(0.0, 1.0) - _2916);
+                    float2 _2975 = float2(1.0) - abs(float2(1.0) - _2916);
+                    _2993 = mix(((((float(int(textures[_2925].tex.read(uint2(int3(_2915, 0).xy), 0).x >= _2909)) * _2919.x) * _2919.y) + ((float(int(textures[_2925].tex.read(uint2(int3(_2915 + int2(1, 0), 0).xy), 0).x >= _2909)) * _2939.x) * _2939.y)) + ((float(int(textures[_2925].tex.read(uint2(int3(_2915 + int2(0, 1), 0).xy), 0).x >= _2909)) * _2957.x) * _2957.y)) + ((float(int(textures[_2925].tex.read(uint2(int3(_2915 + int2(1), 0).xy), 0).x >= _2909)) * _2975.x) * _2975.y), 1.0, smoothstep(0.87000000476837158203125, 0.9900000095367431640625, _2868));
                     break;
                 } while(false);
-                float _2451;
-                do
+                float _3001 = _2785.x;
+                float _3008 = _2785.y;
+                float3 _3167;
+                float3 _3168;
+                if (_1672)
                 {
-                    if (_2111)
+                    int _3106 = clamp(int((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.x), 0, 4);
+                    float2 _3109 = float2(0.100000001490116119384765625, -0.100000001490116119384765625) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z;
+                    uint _3110 = uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.y);
+                    float4 _3115 = textures[_3110].tex.sample(samplers[0].samp, (in.in_var_TEXCOORD + _3109));
+                    float4 _3119 = textures[_3110].tex.sample(samplers[0].samp, (in.in_var_TEXCOORD - _3109));
+                    float _3124 = fast::clamp((_3115.x + (_3119.y * 1.5)) * 0.4000000059604644775390625, 0.0, 1.0);
+                    bool _3127 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.y > 0.5;
+                    float3 _3135;
+                    if (_3127)
                     {
-                        _2451 = 1.0;
-                        break;
-                    }
-                    float3 _2318 = in.in_var_POSITION - (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.xyz;
-                    float _2319 = _2318.y;
-                    float _2320 = -_2319;
-                    float _2324 = ((-0.5) - _2319) * 1.00523555278778076171875;
-                    float2 _2331 = float4(_2318.xz * 0.3300000131130218505859375, _2324, _2320).xy / float2(precise::max(0.00999999977648258209228515625, _2320));
-                    float _2336 = precise::max(abs(_2331.x), abs(_2331.y));
-                    bool _2341;
-                    if ((isunordered(_2324, 0.0) || _2324 >= 0.0))
-                    {
-                        _2341 = _2324 >= _2320;
+                        _3135 = _424[_3106];
                     }
                     else
                     {
-                        _2341 = true;
+                        _3135 = _413[_3106];
                     }
-                    bool _2346;
-                    if (!_2341)
+                    float3 _3143;
+                    if (_3127)
                     {
-                        _2346 = _2336 >= 0.9900000095367431640625;
-                    }
-                    else
-                    {
-                        _2346 = true;
-                    }
-                    if (_2346)
-                    {
-                        _2451 = 1.0;
-                        break;
-                    }
-                    float _2362 = (_2320 - ((0.670000016689300537109375 + (2.5 * (1.0 - fast::clamp(dot(fast::normalize((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.xyz - in.in_var_POSITION), _1734), 0.0, 1.0)))) * (_2320 * (6.0606060028076171875 / (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y)))) * 0.010416666977107524871826171875;
-                    float2 _2368 = ((((_2331 * float2(0.5, -0.5)) + float2(0.5)) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y) + float2((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y, 0.0)) - float2(0.5);
-                    int2 _2370 = int2(floor(_2368));
-                    float2 _2371 = fract(_2368);
-                    float2 _2374 = float2(1.0) - abs(-_2371);
-                    uint _2380 = uint(_2110 - 1.0);
-                    float2 _2394 = float2(1.0) - abs(float2(1.0, 0.0) - _2371);
-                    float2 _2413 = float2(1.0) - abs(float2(0.0, 1.0) - _2371);
-                    float2 _2432 = float2(1.0) - abs(float2(1.0) - _2371);
-                    _2451 = mix(((((float(int(textures[_2380].tex.read(uint2(int3(_2370, 0).xy), 0).x >= _2362)) * _2374.x) * _2374.y) + ((float(int(textures[_2380].tex.read(uint2(int3(_2370 + int2(1, 0), 0).xy), 0).x >= _2362)) * _2394.x) * _2394.y)) + ((float(int(textures[_2380].tex.read(uint2(int3(_2370 + int2(0, 1), 0).xy), 0).x >= _2362)) * _2413.x) * _2413.y)) + ((float(int(textures[_2380].tex.read(uint2(int3(_2370 + int2(1), 0).xy), 0).x >= _2362)) * _2432.x) * _2432.y), 1.0, smoothstep(0.87000000476837158203125, 0.9900000095367431640625, _2336));
-                    break;
-                } while(false);
-                float3 _2462 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.xyz - in.in_var_POSITION;
-                float3 _2463 = _2462 * float3(0.3846153914928436279296875);
-                float _2472 = _2463.y;
-                _2463.y = _2472 * mix(1.0, 0.7599999904632568359375, smoothstep(5.0, 11.0, _2472));
-                float _2478 = precise::max(dot(_2463, _2463), 9.9999997473787516355514526367188e-05);
-                float _2496 = fast::clamp(_1734.y, 0.0, 1.0);
-                float3 _2508 = _1481.xyz * (float3(0.660000026226043701171875) + (_1481.xyz * 0.3400000035762786865234375));
-                bool _2520 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 21.0;
-                float3 _2642;
-                if (_2520)
-                {
-                    bool _2531 = _1743 == 2.0;
-                    bool _2532 = _1743 == 3.0;
-                    bool _2533 = _1743 == 4.0;
-                    bool _2537;
-                    if (_2532)
-                    {
-                        _2537 = in.in_var_POSITION.y > 0.07999999821186065673828125;
+                        _3143 = _429[_3106];
                     }
                     else
                     {
-                        _2537 = false;
+                        _3143 = _419[_3106];
                     }
-                    if (_2537)
-                    {
-                        bool _2548;
-                        if (dot(in.in_var_POSITION.xz, in.in_var_POSITION.xz) > 2139.0625)
-                        {
-                            _2548 = dot(in.in_var_POSITION.xz, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.xz - in.in_var_POSITION.xz) > (-1.0);
-                        }
-                        else
-                        {
-                            _2548 = false;
-                        }
-                        if (_2548)
-                        {
-                            discard_fragment();
-                        }
-                    }
-                    float3 _2560;
-                    if (_2533)
-                    {
-                        _2560 = float3(0.117646999657154083251953125, 0.117646999657154083251953125, 0.1764709949493408203125);
-                    }
-                    else
-                    {
-                        float3 _2559;
-                        if (_2532)
-                        {
-                            _2559 = float3(0.0, 0.17254899442195892333984375, 0.3176470100879669189453125);
-                        }
-                        else
-                        {
-                            _2559 = select(float3(0.231000006198883056640625, 0.3219999969005584716796875, 0.624000012874603271484375), float3(0.2290000021457672119140625, 0.2800000011920928955078125, 0.287000000476837158203125), bool3(_2531));
-                        }
-                        _2560 = _2559;
-                    }
-                    float3 _2566;
-                    if (_2533)
-                    {
-                        _2566 = float3(0.014999999664723873138427734375, 0.02199999988079071044921875, 0.0460000000894069671630859375);
-                    }
-                    else
-                    {
-                        _2566 = select(float3(0.0280000008642673492431640625, 0.0390000008046627044677734375, 0.0719999969005584716796875), float3(0.02999999932944774627685546875, 0.0419999994337558746337890625, 0.085000000894069671630859375), bool3(_2532));
-                    }
-                    float _2582;
-                    if (_2533)
-                    {
-                        _2582 = (1.0 + (0.046999998390674591064453125 * sin((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z * 9.3999996185302734375))) + (0.02099999971687793731689453125 * sin((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z * 16.200000762939453125));
-                    }
-                    else
-                    {
-                        _2582 = 1.0;
-                    }
-                    float _2583 = fast::clamp(_2104, 0.0, 1.0);
-                    float _2597;
-                    if (_2533)
-                    {
-                        _2597 = 0.62000000476837158203125;
-                    }
-                    else
-                    {
-                        float _2596;
-                        if (_2532)
-                        {
-                            _2596 = 0.7599999904632568359375;
-                        }
-                        else
-                        {
-                            _2596 = (_2531 ? 0.829999983310699462890625 : 0.75) * (1.0 - (0.20000000298023223876953125 * (1.0 - smoothstep(0.17000000178813934326171875, 0.920000016689300537109375, _1734.y))));
-                        }
-                        _2597 = _2596;
-                    }
-                    float3 _2616;
-                    do
-                    {
-                        if (_1744)
-                        {
-                            _2616 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
-                            break;
-                        }
-                        if (_2531)
-                        {
-                            _2616 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
-                            break;
-                        }
-                        if (_2532)
-                        {
-                            _2616 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
-                            break;
-                        }
-                        if (_2533)
-                        {
-                            _2616 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
-                            break;
-                        }
-                        _2616 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
-                        break;
-                    } while(false);
-                    float3 _2622 = ((((_2105 * mix(0.4199999868869781494140625, 0.959999978542327880859375, _2310)) * _2597) + (in.in_var_COLOR0 * _2582)) + _2566) + (((_2560 * fast::clamp(dot(_1734, _2616), 0.0, 1.0)) * _2583) * _2310);
-                    float3 _2629;
-                    if (_2531)
-                    {
-                        _2629 = _2622 + (((float3(0.056000001728534698486328125, 0.101000003516674041748046875, 0.1640000045299530029296875) * _2496) * _2310) * _2583);
-                    }
-                    else
-                    {
-                        _2629 = _2622;
-                    }
-                    float _2638;
-                    if (_2531)
-                    {
-                        _2638 = 0.3599999845027923583984375;
-                    }
-                    else
-                    {
-                        float _2637;
-                        if (_2533)
-                        {
-                            _2637 = 0.4799999892711639404296875;
-                        }
-                        else
-                        {
-                            _2637 = _2532 ? 0.2799999713897705078125 : 0.1599999964237213134765625;
-                        }
-                        _2638 = _2637;
-                    }
-                    _2642 = _2629 / (float3(1.0) + (_2629 * _2638));
+                    _3167 = ((_2778 * _2789) * 0.569999992847442626953125) + ((precise::max(float3(0.0), mix(_3135, _3143, float3(_2788 * _2788))) * (0.0439999997615814208984375 + (0.086000002920627593994140625 * _3124))) * (0.4000000059604644775390625 + (0.60000002384185791015625 * _3001)));
+                    _3168 = _1477.xyz * ((0.810000002384185791015625 + (0.23999999463558197021484375 * _2993)) + ((_3008 * ((_3106 == 3) ? 1.0 : 3.0)) * (0.23999999463558197021484375 + (0.439999997615814208984375 * _3124))));
                 }
                 else
                 {
-                    _2642 = ((((_2105 * mix(0.4900000095367431640625, 1.0, _2310)) + ((_1763 * _2104) * _2310)) + in.in_var_COLOR0) + float3(0.037000000476837158203125, 0.054999999701976776123046875, 0.0719999969005584716796875)) + (((float3(0.90588200092315673828125, 0.866666972637176513671875, 0.647059023380279541015625) * ((_2496 * (1.0 - smoothstep(2.0, 12.0, abs(in.in_var_POSITION.y)))) * (1.0 - smoothstep(8.0, 63.0, length(in.in_var_POSITION.xz))))) * (0.310000002384185791015625 + (0.4699999988079071044921875 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w))) * mix(0.36000001430511474609375, 1.0, _2310));
-                }
-                float3 _2644 = select(((((mix(float3(2.8235299587249755859375, 2.3647060394287109375, 1.4705879688262939453125), float3(5.717648029327392578125, 3.2000000476837158203125, 2.941176891326904296875) * ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.x * 0.3333333432674407958984375), float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w)) * fast::clamp(dot(_2463, _1734) * rsqrt(_2478), 0.0, 1.0)) * (1.0 - smoothstep(3.0, 15.0, sqrt(_2478)))) + (((float3(0.839999973773956298828125, 0.589999973773956298828125, 0.2899999916553497314453125) * (0.14000000059604644775390625 + (0.86000001430511474609375 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w))) * (1.0 - smoothstep(5.0, 32.0, length(_2463)))) * (0.2800000011920928955078125 + (0.7200000286102294921875 * _2496)))) * mix(0.13500000536441802978515625, 1.0, _2451)) * mix(0.819999992847442626953125, 1.0, _2310), float3(0.0), bool3(_2520));
-                float3 _2651 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.xyz - in.in_var_POSITION;
-                float _2653 = precise::max(dot(_2651, _2651), 0.001000000047497451305389404296875);
-                float _2658 = fast::clamp(1.0 - (_2653 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.z), 0.0, 1.0);
-                float3 _2660 = _2651 * rsqrt(_2653);
-                float3 _2662 = reflect(-_1739, _1734);
-                float _2664 = fast::clamp(dot(_2662, _2660), 0.0, 1.0);
-                float _2665 = _2664 * _2664;
-                float _2666 = _2665 * _2665;
-                float3 _2686 = (_2508 * (_2642 + _2644)) + (((_2508 + float3(0.0719999969005584716796875)) * (((float3(1.0, 0.624000012874603271484375, 0.08200000226497650146484375) * (0.07500000298023223876953125 + (0.925000011920928955078125 * fast::clamp(dot(_1734, _2660), 0.0, 1.0)))) + ((float3(0.87999999523162841796875, 0.660000026226043701171875, 0.23000000417232513427734375) * _2666) * _2666)) * ((((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.w * _2658) * _2658) / (1.0 + (0.02300000004470348358154296875 * _2653))))) * (_2520 ? 0.2199999988079071044921875 : 1.0));
-                float3 _2714;
-                if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z > 0.0)
-                {
-                    float4 _2697 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z)].tex.sample(samplers[0].samp, in.in_var_TEXCOORD);
-                    float3 _2698 = _2697.xyz;
-                    float _2710;
-                    if (_1743 == 4.0)
+                    float3 _3101;
+                    float3 _3102;
+                    if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.y < 0.0)
                     {
-                        _2710 = 1.53999996185302734375;
-                    }
-                    else
-                    {
-                        float _2709;
-                        if (_1743 == 3.0)
+                        bool _3023 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0;
+                        float3 _3029;
+                        if (_1735)
                         {
-                            _2709 = 1.43999993801116943359375;
+                            _3029 = float3(0.0, -1.0, 0.0);
                         }
                         else
                         {
-                            _2709 = (_1743 > 0.0) ? 1.37999999523162841796875 : 1.89999997615814208984375;
+                            _3029 = select(float3(0.5, -1.0, -2.0), float3(0.100000001490116119384765625, -0.60000002384185791015625, -0.300000011920928955078125), bool3(_3023));
                         }
-                        _2710 = _2709;
+                        float3 _3035;
+                        if (_1735)
+                        {
+                            _3035 = float3(0.0, 1.5, 1.5);
+                        }
+                        else
+                        {
+                            _3035 = select(float3(-1.0, 1.0, 2.0), float3(-0.60000002384185791015625, 0.699999988079071044921875, 0.60000002384185791015625), bool3(_3023));
+                        }
+                        float2 _3041;
+                        if (_1735)
+                        {
+                            _3041 = float2(0.5, 1.0);
+                        }
+                        else
+                        {
+                            _3041 = select(float2(2.0, 0.5), float2(2.5, 0.800000011920928955078125), bool2(_3023));
+                        }
+                        float2 _3047;
+                        if (_1735)
+                        {
+                            _3047 = float2(1.5, 4.0);
+                        }
+                        else
+                        {
+                            _3047 = select(float2(1.0, 2.0), float2(5.0, 0.800000011920928955078125), bool2(_3023));
+                        }
+                        float2 _3052 = select(float2(0.100000001490116119384765625, -0.100000001490116119384765625), float2(-0.00999999977648258209228515625), bool2(_1735)) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z;
+                        uint _3054 = uint(-(*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.y);
+                        float4 _3059 = textures[_3054].tex.sample(samplers[0].samp, (in.in_var_TEXCOORD + _3052));
+                        float4 _3063 = textures[_3054].tex.sample(samplers[0].samp, (in.in_var_TEXCOORD - _3052));
+                        float _3070 = dot(_3047, float2(_3059.x, _3063.y)) / (_3047.x + _3047.y);
+                        float _3094;
+                        if (_1735)
+                        {
+                            _3094 = 1.19999992847442626953125;
+                        }
+                        else
+                        {
+                            _3094 = _3023 ? 3.0 : 3.5;
+                        }
+                        _3101 = ((_2778 * _2789) * 0.64999997615814208984375) + ((precise::max(float3(0.0), mix(_3029, _3035, float3(fast::clamp(_3041.x * powr(_2788, _3041.y), 0.0, 1.0)))) * (0.064999997615814208984375 + (0.14000000059604644775390625 * _3070))) * (0.25 + (0.75 * _3001)));
+                        _3102 = _1477.xyz * ((0.800000011920928955078125 + (0.2599999904632568359375 * _2993)) + ((_3008 * _3094) * (0.23000000417232513427734375 + (0.37999999523162841796875 * _3070))));
                     }
-                    _2714 = _2686 + ((_2698 * _2698) * _2710);
-                }
-                else
-                {
-                    _2714 = _2686;
-                }
-                float3 _2724 = _2714 + ((_2644 * ((0.2599999904632568359375 * powr(fast::clamp(dot(_2662, fast::normalize(_2462 + float3(0.0, 0.001000000047497451305389404296875, 0.0))), 0.0, 1.0), 12.0)) + 0.0350000001490116119384765625)) * _2496);
-                float3 _2751;
-                if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 15.0)
-                {
-                    float3 _2745;
-                    do
+                    else
                     {
-                        if (_1744)
-                        {
-                            _2745 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
-                            break;
-                        }
-                        if (_1743 == 2.0)
-                        {
-                            _2745 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
-                            break;
-                        }
-                        if (_1743 == 3.0)
-                        {
-                            _2745 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
-                            break;
-                        }
-                        if (_1743 == 4.0)
-                        {
-                            _2745 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
-                            break;
-                        }
-                        _2745 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
-                        break;
-                    } while(false);
-                    _2751 = _2724 + (float3(0.07999999821186065673828125, 0.14000000059604644775390625, 0.20000000298023223876953125) * powr(fast::clamp(dot(_2662, _2745), 0.0, 1.0), 25.0));
+                        _3101 = ((_2778 * 0.829999983310699462890625) + float3(0.0500000007450580596923828125, 0.14000000059604644775390625, 0.2199999988079071044921875)) * _2789;
+                        _3102 = _1477.xyz * ((0.839999973773956298828125 + (0.680000007152557373046875 * _3008)) + (0.2899999916553497314453125 * _2993));
+                    }
+                    _3167 = _3101;
+                    _3168 = _3102;
+                }
+                float3 _3176 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.xyz - in.in_var_POSITION;
+                float _3178 = precise::max(dot(_3176, _3176), 0.001000000047497451305389404296875);
+                float _3183 = fast::clamp(1.0 - (_3178 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.z), 0.0, 1.0);
+                float3 _3185 = _3176 * rsqrt(_3178);
+                float _3187 = fast::clamp(dot(_2740, _3185), 0.0, 1.0);
+                float _3188 = _3187 * _3187;
+                float _3189 = _3188 * _3188;
+                float3 _3214 = (((((_2778 * ((0.5299999713897705078125 + (0.4799999892711639404296875 * _3001)) + (0.319999992847442626953125 * _2993))) + _3168) + _3167) + (((float3(0.0460000000894069671630859375, 0.05900000035762786865234375, 0.104999996721744537353515625) + (_1753 * _2993)) + float3(0.07999999821186065673828125 * precise::max(0.0, _1722.y))) * 0.2199999988079071044921875)) + ((((float3(1.0, 0.624000012874603271484375, 0.08200000226497650146484375) * (0.07500000298023223876953125 + (0.925000011920928955078125 * fast::clamp(dot(_1722, _3185), 0.0, 1.0)))) + ((float3(0.87999999523162841796875, 0.660000026226043701171875, 0.23000000417232513427734375) * _3189) * _3189)) * ((((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.w * _3183) * _3183) / (1.0 + (0.02300000004470348358154296875 * _3178)))) * (float3(0.17000000178813934326171875) + (_1477.xyz * 0.2800000011920928955078125)))) + (float3(1.0, 0.64999997615814208984375, 0.25) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.w);
+                float3 _3247;
+                if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w > 0.0)
+                {
+                    float3 _3222 = in.in_var_POSITION - (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.xyz;
+                    _3222.y = _3222.y * 1.5;
+                    float _3235 = ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w * exp2((-dot(_3222, _3222)) / (6.0 + (12.0 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w)))) * (0.439999997615814208984375 + (0.560000002384185791015625 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w));
+                    _3247 = mix(_3214, float3(0.699999988079071044921875, 0.189999997615814208984375, 0.008000000379979610443115234375) * (1.0 + _3008), float3(fast::clamp(_3235 * 1.5, 0.0, 1.0))) + ((float3(2.2999999523162841796875, 1.46000003814697265625, 0.12999999523162841796875) * _3235) + ((float3(2.2999999523162841796875, 2.099999904632568359375, 1.559999942779541015625) * _3235) * _3235));
                 }
                 else
                 {
-                    _2751 = _2724;
+                    _3247 = _3214;
                 }
-                _2752 = _2751;
+                _3248 = _3247;
             }
             else
             {
-                float _1989;
-                do
+                bool _1766;
+                if (!((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 2.0))
                 {
-                    float _1789 = abs((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.w);
-                    if (_1789 <= 1.0)
+                    _1766 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 14.0;
+                }
+                else
+                {
+                    _1766 = true;
+                }
+                bool _1771;
+                if (!_1766)
+                {
+                    _1771 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 15.0;
+                }
+                else
+                {
+                    _1771 = true;
+                }
+                bool _1776;
+                if (!_1771)
+                {
+                    _1776 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 21.0;
+                }
+                else
+                {
+                    _1776 = true;
+                }
+                float3 _2738;
+                if (_1776)
+                {
+                    float _2098;
+                    float3 _2099;
+                    if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.x > 0.0)
                     {
-                        _1989 = 1.0;
-                        break;
-                    }
-                    float3 _1810;
-                    do
-                    {
-                        if (_1744)
-                        {
-                            _1810 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
-                            break;
-                        }
-                        if (_1743 == 2.0)
-                        {
-                            _1810 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
-                            break;
-                        }
-                        if (_1743 == 3.0)
-                        {
-                            _1810 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
-                            break;
-                        }
-                        if (_1743 == 4.0)
-                        {
-                            _1810 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
-                            break;
-                        }
-                        _1810 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
-                        break;
-                    } while(false);
-                    float3 _1812 = fast::normalize(cross(float3(0.0, 1.0, 0.0), _1810));
-                    float3 _1830;
-                    do
-                    {
-                        if (_1744)
-                        {
-                            _1830 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
-                            break;
-                        }
-                        if (_1743 == 2.0)
-                        {
-                            _1830 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
-                            break;
-                        }
-                        if (_1743 == 3.0)
-                        {
-                            _1830 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
-                            break;
-                        }
-                        if (_1743 == 4.0)
-                        {
-                            _1830 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
-                            break;
-                        }
-                        _1830 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
-                        break;
-                    } while(false);
-                    float _1833 = dot(_1812, in.in_var_POSITION) * 0.008928571827709674835205078125;
-                    float _1835 = dot(cross(_1830, _1812), in.in_var_POSITION) * 0.008928571827709674835205078125;
-                    float3 _1853;
-                    do
-                    {
-                        if (_1744)
-                        {
-                            _1853 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
-                            break;
-                        }
-                        if (_1743 == 2.0)
-                        {
-                            _1853 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
-                            break;
-                        }
-                        if (_1743 == 3.0)
-                        {
-                            _1853 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
-                            break;
-                        }
-                        if (_1743 == 4.0)
-                        {
-                            _1853 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
-                            break;
-                        }
-                        _1853 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
-                        break;
-                    } while(false);
-                    float _1856 = 0.5 - (dot(_1853, in.in_var_POSITION) * 0.00297619053162634372711181640625);
-                    float _1861 = precise::max(abs(_1833), abs(_1835));
-                    bool _1866;
-                    if ((isunordered(_1856, 0.0) || _1856 >= 0.0))
-                    {
-                        _1866 = _1856 >= 1.0;
+                        float4 _2092 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.x)].tex.sample(samplers[0].samp, in.in_var_TEXCOORD1);
+                        float3 _2093 = _2092.xyz;
+                        _2098 = _2092.w;
+                        _2099 = _2093 * (float3(0.579999983310699462890625) + (_2093 * 0.4199999868869781494140625));
                     }
                     else
                     {
-                        _1866 = true;
+                        _2098 = 0.660000026226043701171875;
+                        _2099 = float3(0.032999999821186065673828125, 0.04500000178813934326171875, 0.06599999964237213134765625);
                     }
-                    bool _1871;
-                    if (!_1866)
-                    {
-                        _1871 = _1861 >= 0.9900000095367431640625;
-                    }
-                    else
-                    {
-                        _1871 = true;
-                    }
-                    if (_1871)
-                    {
-                        _1989 = 1.0;
-                        break;
-                    }
-                    float3 _1891;
+                    float _2104;
+                    bool _2105;
+                    float _2303;
                     do
                     {
-                        if (_1744)
+                        _2104 = abs((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.w);
+                        _2105 = _2104 <= 1.0;
+                        if (_2105)
                         {
-                            _1891 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                            _2303 = 1.0;
                             break;
                         }
-                        if (_1743 == 2.0)
+                        float3 _2124;
+                        do
                         {
-                            _1891 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                            if (_1735)
+                            {
+                                _2124 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
+                            {
+                                _2124 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
+                            {
+                                _2124 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                                break;
+                            }
+                            if (_1730)
+                            {
+                                _2124 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
+                                break;
+                            }
+                            _2124 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                            break;
+                        } while(false);
+                        float3 _2126 = fast::normalize(cross(float3(0.0, 1.0, 0.0), _2124));
+                        float3 _2143;
+                        do
+                        {
+                            if (_1735)
+                            {
+                                _2143 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
+                            {
+                                _2143 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
+                            {
+                                _2143 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                                break;
+                            }
+                            if (_1730)
+                            {
+                                _2143 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
+                                break;
+                            }
+                            _2143 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                            break;
+                        } while(false);
+                        float3 _2165;
+                        do
+                        {
+                            if (_1735)
+                            {
+                                _2165 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
+                            {
+                                _2165 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
+                            {
+                                _2165 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                                break;
+                            }
+                            if (_1730)
+                            {
+                                _2165 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
+                                break;
+                            }
+                            _2165 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                            break;
+                        } while(false);
+                        float _2168 = 0.5 - (dot(_2165, in.in_var_POSITION) * 0.00297619053162634372711181640625);
+                        float2 _2173 = float4(dot(_2126, in.in_var_POSITION) * 0.008928571827709674835205078125, dot(cross(_2143, _2126), in.in_var_POSITION) * 0.008928571827709674835205078125, _2168, 1.0).xy / float2(precise::max(0.00999999977648258209228515625, 1.0));
+                        float _2178 = precise::max(abs(_2173.x), abs(_2173.y));
+                        bool _2184;
+                        if (!(_2168 < 0.0))
+                        {
+                            _2184 = _2168 >= 1.0;
+                        }
+                        else
+                        {
+                            _2184 = true;
+                        }
+                        bool _2189;
+                        if (!_2184)
+                        {
+                            _2189 = _2178 >= 0.9900000095367431640625;
+                        }
+                        else
+                        {
+                            _2189 = true;
+                        }
+                        if (_2189)
+                        {
+                            _2303 = 1.0;
                             break;
                         }
-                        if (_1743 == 3.0)
+                        float3 _2208;
+                        do
                         {
-                            _1891 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                            if (_1735)
+                            {
+                                _2208 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
+                            {
+                                _2208 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
+                            {
+                                _2208 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                                break;
+                            }
+                            if (_1730)
+                            {
+                                _2208 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
+                                break;
+                            }
+                            _2208 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
                             break;
-                        }
-                        if (_1743 == 4.0)
-                        {
-                            _1891 = fast::normalize(float3(-0.33399999141693115234375, 0.885999977588653564453125, 0.3210000097751617431640625));
-                            break;
-                        }
-                        _1891 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                        } while(false);
+                        float _2219 = _2168 - (((0.670000016689300537109375 + (2.5 * (1.0 - fast::clamp(dot(_2208, _1722), 0.0, 1.0)))) * (224.0 / (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y)) * 0.00297619053162634372711181640625);
+                        float2 _2223 = (((_2173 * float2(0.5, -0.5)) + float2(0.5)) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y) - float2(0.5);
+                        int2 _2225 = int2(floor(_2223));
+                        float2 _2226 = fract(_2223);
+                        float2 _2229 = float2(1.0) - abs(-_2226);
+                        uint _2235 = uint(_2104 - 1.0);
+                        float2 _2249 = float2(1.0) - abs(float2(1.0, 0.0) - _2226);
+                        float2 _2267 = float2(1.0) - abs(float2(0.0, 1.0) - _2226);
+                        float2 _2285 = float2(1.0) - abs(float2(1.0) - _2226);
+                        _2303 = mix(((((float(int(textures[_2235].tex.read(uint2(int3(_2225, 0).xy), 0).x >= _2219)) * _2229.x) * _2229.y) + ((float(int(textures[_2235].tex.read(uint2(int3(_2225 + int2(1, 0), 0).xy), 0).x >= _2219)) * _2249.x) * _2249.y)) + ((float(int(textures[_2235].tex.read(uint2(int3(_2225 + int2(0, 1), 0).xy), 0).x >= _2219)) * _2267.x) * _2267.y)) + ((float(int(textures[_2235].tex.read(uint2(int3(_2225 + int2(1), 0).xy), 0).x >= _2219)) * _2285.x) * _2285.y), 1.0, smoothstep(0.87000000476837158203125, 0.9900000095367431640625, _2178));
                         break;
                     } while(false);
-                    float _1902 = _1856 - (((0.670000016689300537109375 + (2.5 * (1.0 - fast::clamp(dot(_1891, _1734), 0.0, 1.0)))) * (224.0 / (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y)) * 0.00297619053162634372711181640625);
-                    float2 _1906 = (((float4(_1833, _1835, _1856, 1.0).xy * float2(0.5, -0.5)) + float2(0.5)) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y) - float2(0.5);
-                    int2 _1908 = int2(floor(_1906));
-                    float2 _1909 = fract(_1906);
-                    float2 _1912 = float2(1.0) - abs(-_1909);
-                    uint _1918 = uint(_1789 - 1.0);
-                    float2 _1932 = float2(1.0) - abs(float2(1.0, 0.0) - _1909);
-                    float2 _1951 = float2(1.0) - abs(float2(0.0, 1.0) - _1909);
-                    float2 _1970 = float2(1.0) - abs(float2(1.0) - _1909);
-                    _1989 = mix(((((float(int(textures[_1918].tex.read(uint2(int3(_1908, 0).xy), 0).x >= _1902)) * _1912.x) * _1912.y) + ((float(int(textures[_1918].tex.read(uint2(int3(_1908 + int2(1, 0), 0).xy), 0).x >= _1902)) * _1932.x) * _1932.y)) + ((float(int(textures[_1918].tex.read(uint2(int3(_1908 + int2(0, 1), 0).xy), 0).x >= _1902)) * _1951.x) * _1951.y)) + ((float(int(textures[_1918].tex.read(uint2(int3(_1908 + int2(1), 0).xy), 0).x >= _1902)) * _1970.x) * _1970.y), 1.0, smoothstep(0.87000000476837158203125, 0.9900000095367431640625, _1861));
-                    break;
-                } while(false);
-                float3 _1995 = ((float3(0.25) * mix(0.62000000476837158203125, 1.0, _1989)) + (_1763 * _1989)) + (in.in_var_COLOR0 * 0.37999999523162841796875);
-                float _2012 = 1.0 - fast::clamp(abs(dot(_1734, _1739)), 0.0, 1.0);
-                float3 _2016 = ((_1481.xyz * (float3(0.449999988079071044921875) + (_1481.xyz * 0.550000011920928955078125))) * ((_1995 + float3(0.23999999463558197021484375)) + float3(0.2800000011920928955078125 * fast::clamp((_1734.y * 0.60000002384185791015625) + 0.4000000059604644775390625, 0.0, 1.0)))) + ((float3(0.3499999940395355224609375, 0.25, 0.0500000007450580596923828125) * powr(_2012, 5.0)) * 2.0);
-                float3 _2060;
-                if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z > 0.0)
-                {
-                    float4 _2027 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z)].tex.sample(samplers[0].samp, in.in_var_TEXCOORD);
-                    float3 _2028 = _2027.xyz;
-                    float3 _2046 = (((_1481.xyz * (float3(0.100000001490116119384765625) + (_1995 * 0.2599999904632568359375))) + ((float3(0.5, 0.25, 1.0) * powr(_2012, 7.0)) * 2.099999904632568359375)) + ((float3(0.5, 0.1500000059604644775390625, 0.4099999964237213134765625) * _2012) * _2012)) + (((_2028 * (float3(0.20000000298023223876953125) + (_2028 * 0.800000011920928955078125))) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.x) * float3(1.86000001430511474609375, 1.46000003814697265625, 1.37000000476837158203125));
-                    bool _2051;
-                    if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x != 18.0)
+                    float _2442;
+                    do
                     {
-                        _2051 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 19.0;
+                        if (_2105)
+                        {
+                            _2442 = 1.0;
+                            break;
+                        }
+                        float3 _2311 = in.in_var_POSITION - (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.xyz;
+                        float _2312 = _2311.y;
+                        float _2313 = -_2312;
+                        float _2317 = ((-0.5) - _2312) * 1.00523555278778076171875;
+                        float2 _2324 = float4(_2311.xz * 0.3300000131130218505859375, _2317, _2313).xy / float2(precise::max(0.00999999977648258209228515625, _2313));
+                        float _2329 = precise::max(abs(_2324.x), abs(_2324.y));
+                        bool _2335;
+                        if (!(_2317 < 0.0))
+                        {
+                            _2335 = _2317 >= _2313;
+                        }
+                        else
+                        {
+                            _2335 = true;
+                        }
+                        bool _2340;
+                        if (!_2335)
+                        {
+                            _2340 = _2329 >= 0.9900000095367431640625;
+                        }
+                        else
+                        {
+                            _2340 = true;
+                        }
+                        if (_2340)
+                        {
+                            _2442 = 1.0;
+                            break;
+                        }
+                        float _2356 = (_2313 - ((0.670000016689300537109375 + (2.5 * (1.0 - fast::clamp(dot(fast::normalize((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.xyz - in.in_var_POSITION), _1722), 0.0, 1.0)))) * (_2313 * (6.0606060028076171875 / (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y)))) * 0.010416666977107524871826171875;
+                        float2 _2362 = ((((_2324 * float2(0.5, -0.5)) + float2(0.5)) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y) + float2((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y, 0.0)) - float2(0.5);
+                        int2 _2364 = int2(floor(_2362));
+                        float2 _2365 = fract(_2362);
+                        float2 _2368 = float2(1.0) - abs(-_2365);
+                        uint _2374 = uint(_2104 - 1.0);
+                        float2 _2388 = float2(1.0) - abs(float2(1.0, 0.0) - _2365);
+                        float2 _2406 = float2(1.0) - abs(float2(0.0, 1.0) - _2365);
+                        float2 _2424 = float2(1.0) - abs(float2(1.0) - _2365);
+                        _2442 = mix(((((float(int(textures[_2374].tex.read(uint2(int3(_2364, 0).xy), 0).x >= _2356)) * _2368.x) * _2368.y) + ((float(int(textures[_2374].tex.read(uint2(int3(_2364 + int2(1, 0), 0).xy), 0).x >= _2356)) * _2388.x) * _2388.y)) + ((float(int(textures[_2374].tex.read(uint2(int3(_2364 + int2(0, 1), 0).xy), 0).x >= _2356)) * _2406.x) * _2406.y)) + ((float(int(textures[_2374].tex.read(uint2(int3(_2364 + int2(1), 0).xy), 0).x >= _2356)) * _2424.x) * _2424.y), 1.0, smoothstep(0.87000000476837158203125, 0.9900000095367431640625, _2329));
+                        break;
+                    } while(false);
+                    float3 _2453 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.xyz - in.in_var_POSITION;
+                    float3 _2454 = _2453 * float3(0.3846153914928436279296875);
+                    float _2463 = _2454.y;
+                    _2454.y = _2463 * mix(1.0, 0.7599999904632568359375, smoothstep(5.0, 11.0, _2463));
+                    float _2469 = precise::max(dot(_2454, _2454), 9.9999997473787516355514526367188e-05);
+                    float _2487 = fast::clamp(_1722.y, 0.0, 1.0);
+                    float3 _2499 = _1477.xyz * (float3(0.660000026226043701171875) + (_1477.xyz * 0.3400000035762786865234375));
+                    bool _2510 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 21.0;
+                    float3 _2631;
+                    if (_2510)
+                    {
+                        bool _2521 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0;
+                        bool _2522 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0;
+                        bool _2526;
+                        if (_2522)
+                        {
+                            _2526 = in.in_var_POSITION.y > 0.07999999821186065673828125;
+                        }
+                        else
+                        {
+                            _2526 = false;
+                        }
+                        if (_2526)
+                        {
+                            bool _2537;
+                            if (dot(in.in_var_POSITION.xz, in.in_var_POSITION.xz) > 2139.0625)
+                            {
+                                _2537 = dot(in.in_var_POSITION.xz, (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.xz - in.in_var_POSITION.xz) > (-1.0);
+                            }
+                            else
+                            {
+                                _2537 = false;
+                            }
+                            if (_2537)
+                            {
+                                discard_fragment();
+                            }
+                        }
+                        float3 _2549;
+                        if (_1730)
+                        {
+                            _2549 = float3(0.117646999657154083251953125, 0.117646999657154083251953125, 0.1764709949493408203125);
+                        }
+                        else
+                        {
+                            float3 _2548;
+                            if (_2522)
+                            {
+                                _2548 = float3(0.0, 0.17254899442195892333984375, 0.3176470100879669189453125);
+                            }
+                            else
+                            {
+                                _2548 = select(float3(0.231000006198883056640625, 0.3219999969005584716796875, 0.624000012874603271484375), float3(0.2290000021457672119140625, 0.2800000011920928955078125, 0.287000000476837158203125), bool3(_2521));
+                            }
+                            _2549 = _2548;
+                        }
+                        float3 _2555;
+                        if (_1730)
+                        {
+                            _2555 = float3(0.014999999664723873138427734375, 0.02199999988079071044921875, 0.0460000000894069671630859375);
+                        }
+                        else
+                        {
+                            _2555 = select(float3(0.0280000008642673492431640625, 0.0390000008046627044677734375, 0.0719999969005584716796875), float3(0.02999999932944774627685546875, 0.0419999994337558746337890625, 0.085000000894069671630859375), bool3(_2522));
+                        }
+                        float _2571;
+                        if (_1730)
+                        {
+                            _2571 = (1.0 + (0.046999998390674591064453125 * sin((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z * 9.3999996185302734375))) + (0.02099999971687793731689453125 * sin((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.z * 16.200000762939453125));
+                        }
+                        else
+                        {
+                            _2571 = 1.0;
+                        }
+                        float _2572 = fast::clamp(_2098, 0.0, 1.0);
+                        float _2586;
+                        if (_1730)
+                        {
+                            _2586 = 0.62000000476837158203125;
+                        }
+                        else
+                        {
+                            float _2585;
+                            if (_2522)
+                            {
+                                _2585 = 0.7599999904632568359375;
+                            }
+                            else
+                            {
+                                _2585 = (_2521 ? 0.829999983310699462890625 : 0.75) * (1.0 - (0.20000000298023223876953125 * (1.0 - smoothstep(0.17000000178813934326171875, 0.920000016689300537109375, _1722.y))));
+                            }
+                            _2586 = _2585;
+                        }
+                        float3 _2605;
+                        do
+                        {
+                            if (_1735)
+                            {
+                                _2605 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                                break;
+                            }
+                            if (_2521)
+                            {
+                                _2605 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                                break;
+                            }
+                            if (_2522)
+                            {
+                                _2605 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                                break;
+                            }
+                            if (_1730)
+                            {
+                                _2605 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
+                                break;
+                            }
+                            _2605 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                            break;
+                        } while(false);
+                        float3 _2611 = ((((_2099 * mix(0.4199999868869781494140625, 0.959999978542327880859375, _2303)) * _2586) + (in.in_var_COLOR0 * _2571)) + _2555) + (((_2549 * fast::clamp(dot(_1722, _2605), 0.0, 1.0)) * _2572) * _2303);
+                        float3 _2618;
+                        if (_2521)
+                        {
+                            _2618 = _2611 + (((float3(0.056000001728534698486328125, 0.101000003516674041748046875, 0.1640000045299530029296875) * _2487) * _2303) * _2572);
+                        }
+                        else
+                        {
+                            _2618 = _2611;
+                        }
+                        float _2627;
+                        if (_2521)
+                        {
+                            _2627 = 0.3599999845027923583984375;
+                        }
+                        else
+                        {
+                            float _2626;
+                            if (_1730)
+                            {
+                                _2626 = 0.4799999892711639404296875;
+                            }
+                            else
+                            {
+                                _2626 = _2522 ? 0.2799999713897705078125 : 0.1599999964237213134765625;
+                            }
+                            _2627 = _2626;
+                        }
+                        _2631 = _2618 / (float3(1.0) + (_2618 * _2627));
                     }
                     else
                     {
-                        _2051 = true;
+                        _2631 = ((((_2099 * mix(0.4900000095367431640625, 1.0, _2303)) + ((_1753 * _2098) * _2303)) + in.in_var_COLOR0) + float3(0.037000000476837158203125, 0.054999999701976776123046875, 0.0719999969005584716796875)) + (((float3(0.90588200092315673828125, 0.866666972637176513671875, 0.647059023380279541015625) * ((_2487 * (1.0 - smoothstep(2.0, 12.0, abs(in.in_var_POSITION.y)))) * (1.0 - smoothstep(8.0, 63.0, length(in.in_var_POSITION.xz))))) * (0.310000002384185791015625 + (0.4699999988079071044921875 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w))) * mix(0.36000001430511474609375, 1.0, _2303));
                     }
-                    float3 _2059;
-                    if (_2051)
+                    float3 _2633 = select(((((mix(float3(2.8235299587249755859375, 2.3647060394287109375, 1.4705879688262939453125), float3(5.717648029327392578125, 3.2000000476837158203125, 2.941176891326904296875) * ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.x * 0.3333333432674407958984375), float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w)) * fast::clamp(dot(_2454, _1722) * rsqrt(_2469), 0.0, 1.0)) * (1.0 - smoothstep(3.0, 15.0, sqrt(_2469)))) + (((float3(0.839999973773956298828125, 0.589999973773956298828125, 0.2899999916553497314453125) * (0.14000000059604644775390625 + (0.86000001430511474609375 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w))) * (1.0 - smoothstep(5.0, 32.0, length(_2454)))) * (0.2800000011920928955078125 + (0.7200000286102294921875 * _2487)))) * mix(0.13500000536441802978515625, 1.0, _2442)) * mix(0.819999992847442626953125, 1.0, _2303), float3(0.0), bool3(_2510));
+                    float3 _2640 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.xyz - in.in_var_POSITION;
+                    float _2642 = precise::max(dot(_2640, _2640), 0.001000000047497451305389404296875);
+                    float _2647 = fast::clamp(1.0 - (_2642 * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.z), 0.0, 1.0);
+                    float3 _2649 = _2640 * rsqrt(_2642);
+                    float3 _2651 = reflect(-_1727, _1722);
+                    float _2653 = fast::clamp(dot(_2651, _2649), 0.0, 1.0);
+                    float _2654 = _2653 * _2653;
+                    float _2655 = _2654 * _2654;
+                    float3 _2675 = (_2499 * (_2631 + _2633)) + (((_2499 + float3(0.0719999969005584716796875)) * (((float3(1.0, 0.624000012874603271484375, 0.08200000226497650146484375) * (0.07500000298023223876953125 + (0.925000011920928955078125 * fast::clamp(dot(_1722, _2649), 0.0, 1.0)))) + ((float3(0.87999999523162841796875, 0.660000026226043701171875, 0.23000000417232513427734375) * _2655) * _2655)) * ((((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).heroLight.w * _2647) * _2647) / (1.0 + (0.02300000004470348358154296875 * _2642))))) * (_2510 ? 0.2199999988079071044921875 : 1.0));
+                    float3 _2701;
+                    if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z > 0.0)
                     {
-                        _2059 = _2046;
+                        float4 _2685 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z)].tex.sample(samplers[0].samp, in.in_var_TEXCOORD);
+                        float3 _2686 = _2685.xyz;
+                        float _2697;
+                        if (_1730)
+                        {
+                            _2697 = 1.53999996185302734375;
+                        }
+                        else
+                        {
+                            float _2696;
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
+                            {
+                                _2696 = 1.43999993801116943359375;
+                            }
+                            else
+                            {
+                                _2696 = ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w > 0.0) ? 1.37999999523162841796875 : 1.89999997615814208984375;
+                            }
+                            _2697 = _2696;
+                        }
+                        _2701 = _2675 + ((_2686 * _2686) * _2697);
                     }
                     else
                     {
-                        _2059 = mix(_2016, _2046, float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w));
+                        _2701 = _2675;
                     }
-                    _2060 = _2059;
+                    float3 _2711 = _2701 + ((_2633 * ((0.2599999904632568359375 * powr(fast::clamp(dot(_2651, fast::normalize(_2453 + float3(0.0, 0.001000000047497451305389404296875, 0.0))), 0.0, 1.0), 12.0)) + 0.0350000001490116119384765625)) * _2487);
+                    float3 _2737;
+                    if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 15.0)
+                    {
+                        float3 _2731;
+                        do
+                        {
+                            if (_1735)
+                            {
+                                _2731 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
+                            {
+                                _2731 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
+                            {
+                                _2731 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                                break;
+                            }
+                            if (_1730)
+                            {
+                                _2731 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
+                                break;
+                            }
+                            _2731 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                            break;
+                        } while(false);
+                        _2737 = _2711 + (float3(0.07999999821186065673828125, 0.14000000059604644775390625, 0.20000000298023223876953125) * powr(fast::clamp(dot(_2651, _2731), 0.0, 1.0), 25.0));
+                    }
+                    else
+                    {
+                        _2737 = _2711;
+                    }
+                    _2738 = _2737;
                 }
                 else
                 {
-                    _2060 = _2016;
+                    float _1983;
+                    do
+                    {
+                        float _1784 = abs((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).eye.w);
+                        if (_1784 <= 1.0)
+                        {
+                            _1983 = 1.0;
+                            break;
+                        }
+                        float3 _1804;
+                        do
+                        {
+                            if (_1735)
+                            {
+                                _1804 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
+                            {
+                                _1804 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
+                            {
+                                _1804 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                                break;
+                            }
+                            if (_1730)
+                            {
+                                _1804 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
+                                break;
+                            }
+                            _1804 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                            break;
+                        } while(false);
+                        float3 _1806 = fast::normalize(cross(float3(0.0, 1.0, 0.0), _1804));
+                        float3 _1823;
+                        do
+                        {
+                            if (_1735)
+                            {
+                                _1823 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
+                            {
+                                _1823 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
+                            {
+                                _1823 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                                break;
+                            }
+                            if (_1730)
+                            {
+                                _1823 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
+                                break;
+                            }
+                            _1823 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                            break;
+                        } while(false);
+                        float3 _1845;
+                        do
+                        {
+                            if (_1735)
+                            {
+                                _1845 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
+                            {
+                                _1845 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
+                            {
+                                _1845 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                                break;
+                            }
+                            if (_1730)
+                            {
+                                _1845 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
+                                break;
+                            }
+                            _1845 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                            break;
+                        } while(false);
+                        float _1848 = 0.5 - (dot(_1845, in.in_var_POSITION) * 0.00297619053162634372711181640625);
+                        float2 _1853 = float4(dot(_1806, in.in_var_POSITION) * 0.008928571827709674835205078125, dot(cross(_1823, _1806), in.in_var_POSITION) * 0.008928571827709674835205078125, _1848, 1.0).xy / float2(precise::max(0.00999999977648258209228515625, 1.0));
+                        float _1858 = precise::max(abs(_1853.x), abs(_1853.y));
+                        bool _1864;
+                        if (!(_1848 < 0.0))
+                        {
+                            _1864 = _1848 >= 1.0;
+                        }
+                        else
+                        {
+                            _1864 = true;
+                        }
+                        bool _1869;
+                        if (!_1864)
+                        {
+                            _1869 = _1858 >= 0.9900000095367431640625;
+                        }
+                        else
+                        {
+                            _1869 = true;
+                        }
+                        if (_1869)
+                        {
+                            _1983 = 1.0;
+                            break;
+                        }
+                        float3 _1888;
+                        do
+                        {
+                            if (_1735)
+                            {
+                                _1888 = fast::normalize(float3(-0.22990000247955322265625, 0.972899973392486572265625, 0.02199999988079071044921875));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 2.0)
+                            {
+                                _1888 = fast::normalize(float3(-0.517000019550323486328125, 0.808000028133392333984375, 0.282000005245208740234375));
+                                break;
+                            }
+                            if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.w == 3.0)
+                            {
+                                _1888 = fast::normalize(float3(-0.6940000057220458984375, 0.504000008106231689453125, -0.513999998569488525390625));
+                                break;
+                            }
+                            if (_1730)
+                            {
+                                _1888 = fast::normalize(float3(-0.3343536555767059326171875, 0.885992228984832763671875, 0.32128703594207763671875));
+                                break;
+                            }
+                            _1888 = float3(-0.6740620136260986328125, 0.728823006153106689453125, 0.12023399770259857177734375);
+                            break;
+                        } while(false);
+                        float _1899 = _1848 - (((0.670000016689300537109375 + (2.5 * (1.0 - fast::clamp(dot(_1888, _1722), 0.0, 1.0)))) * (224.0 / (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y)) * 0.00297619053162634372711181640625);
+                        float2 _1903 = (((_1853 * float2(0.5, -0.5)) + float2(0.5)) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.y) - float2(0.5);
+                        int2 _1905 = int2(floor(_1903));
+                        float2 _1906 = fract(_1903);
+                        float2 _1909 = float2(1.0) - abs(-_1906);
+                        uint _1915 = uint(_1784 - 1.0);
+                        float2 _1929 = float2(1.0) - abs(float2(1.0, 0.0) - _1906);
+                        float2 _1947 = float2(1.0) - abs(float2(0.0, 1.0) - _1906);
+                        float2 _1965 = float2(1.0) - abs(float2(1.0) - _1906);
+                        _1983 = mix(((((float(int(textures[_1915].tex.read(uint2(int3(_1905, 0).xy), 0).x >= _1899)) * _1909.x) * _1909.y) + ((float(int(textures[_1915].tex.read(uint2(int3(_1905 + int2(1, 0), 0).xy), 0).x >= _1899)) * _1929.x) * _1929.y)) + ((float(int(textures[_1915].tex.read(uint2(int3(_1905 + int2(0, 1), 0).xy), 0).x >= _1899)) * _1947.x) * _1947.y)) + ((float(int(textures[_1915].tex.read(uint2(int3(_1905 + int2(1), 0).xy), 0).x >= _1899)) * _1965.x) * _1965.y), 1.0, smoothstep(0.87000000476837158203125, 0.9900000095367431640625, _1858));
+                        break;
+                    } while(false);
+                    float3 _1989 = ((float3(0.25) * mix(0.62000000476837158203125, 1.0, _1983)) + (_1753 * _1983)) + (in.in_var_COLOR0 * 0.37999999523162841796875);
+                    float _2006 = 1.0 - fast::clamp(abs(dot(_1722, _1727)), 0.0, 1.0);
+                    float3 _2010 = ((_1477.xyz * (float3(0.449999988079071044921875) + (_1477.xyz * 0.550000011920928955078125))) * ((_1989 + float3(0.23999999463558197021484375)) + float3(0.2800000011920928955078125 * fast::clamp((_1722.y * 0.60000002384185791015625) + 0.4000000059604644775390625, 0.0, 1.0)))) + ((float3(0.3499999940395355224609375, 0.25, 0.0500000007450580596923828125) * powr(_2006, 5.0)) * 2.0);
+                    float3 _2054;
+                    if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z > 0.0)
+                    {
+                        float4 _2020 = textures[uint((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.z)].tex.sample(samplers[0].samp, in.in_var_TEXCOORD);
+                        float3 _2021 = _2020.xyz;
+                        float3 _2039 = (((_1477.xyz * (float3(0.100000001490116119384765625) + (_1989 * 0.2599999904632568359375))) + ((float3(0.5, 0.25, 1.0) * powr(_2006, 7.0)) * 2.099999904632568359375)) + ((float3(0.5, 0.1500000059604644775390625, 0.4099999964237213134765625) * _2006) * _2006)) + (((_2021 * (float3(0.20000000298023223876953125) + (_2021 * 0.800000011920928955078125))) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).lightParams.x) * float3(1.86000001430511474609375, 1.46000003814697265625, 1.37000000476837158203125));
+                        bool _2045;
+                        if (!((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 18.0))
+                        {
+                            _2045 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 19.0;
+                        }
+                        else
+                        {
+                            _2045 = true;
+                        }
+                        float3 _2053;
+                        if (_2045)
+                        {
+                            _2053 = _2039;
+                        }
+                        else
+                        {
+                            _2053 = mix(_2010, _2039, float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotTex.w));
+                        }
+                        _2054 = _2053;
+                    }
+                    else
+                    {
+                        _2054 = _2010;
+                    }
+                    float3 _2064;
+                    if (_1430)
+                    {
+                        _2064 = mix(_2054, _1477.xyz * (float3(0.63999998569488525390625) + (_1989 * 0.3499999940395355224609375)), float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.w));
+                    }
+                    else
+                    {
+                        _2064 = _2054;
+                    }
+                    bool _2070;
+                    if (!((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 3.0))
+                    {
+                        _2070 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 18.0;
+                    }
+                    else
+                    {
+                        _2070 = true;
+                    }
+                    bool _2075;
+                    if (!_2070)
+                    {
+                        _2075 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 19.0;
+                    }
+                    else
+                    {
+                        _2075 = true;
+                    }
+                    float3 _2082;
+                    if (_2075)
+                    {
+                        _2082 = _2064 + (float3(1.0, 0.680000007152557373046875, 0.310000002384185791015625) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.w);
+                    }
+                    else
+                    {
+                        _2082 = _2064;
+                    }
+                    _2738 = _2082;
                 }
-                float3 _2070;
-                if (_1434)
-                {
-                    _2070 = mix(_2060, _1481.xyz * (float3(0.63999998569488525390625) + (_1995 * 0.3499999940395355224609375)), float3((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.w));
-                }
-                else
-                {
-                    _2070 = _2060;
-                }
-                bool _2075;
-                if ((*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x != 3.0)
-                {
-                    _2075 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 18.0;
-                }
-                else
-                {
-                    _2075 = true;
-                }
-                bool _2080;
-                if (!_2075)
-                {
-                    _2080 = (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).param.x == 19.0;
-                }
-                else
-                {
-                    _2080 = true;
-                }
-                float3 _2087;
-                if (_2080)
-                {
-                    _2087 = _2070 + (float3(1.0, 0.680000007152557373046875, 0.310000002384185791015625) * (*reinterpret_cast<const device type_frame*>(addresses.vertexAddress)).shotCurve.w);
-                }
-                else
-                {
-                    _2087 = _2070;
-                }
-                _2752 = _2087;
+                _3248 = _2738;
             }
-            _3271 = _2752;
+            _3632 = _3248;
         }
-        _3287 = float4(mix(_3271, float3(0.00999999977648258209228515625), float3(fast::clamp(1.0 - exp(precise::max(length(_1738 * float3(0.3846153914928436279296875, 0.666666686534881591796875, 0.3846153914928436279296875)) - 100.0, 0.0) * (-0.009100000374019145965576171875)), 0.0, 1.0))), _1481.w);
+        _3648 = float4(mix(_3632, float3(0.00999999977648258209228515625), float3(fast::clamp(1.0 - exp(precise::max(length(_1726 * float3(0.3846153914928436279296875, 0.666666686534881591796875, 0.3846153914928436279296875)) - 100.0, 0.0) * (-0.009100000374019145965576171875)), 0.0, 1.0))), _1477.w);
         break;
     } while(false);
-    out.out_var_SV_Target = _3287;
+    out.out_var_SV_Target = _3648;
     return out;
 }

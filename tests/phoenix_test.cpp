@@ -791,7 +791,7 @@ static void checkGuardianCourt()
     }
     // Holding a strafe or boost, switching sides during the wind-up, and
     // a normal half-second backstep must all stay within the attack lock.
-    for(M move:{M::Hammer,M::Leap,M::Fist,M::Charge,M::Storm}){
+    for(M move:{M::Hammer,M::Leap,M::Fist,M::Charge}){
         for(int motion=0;motion<4;motion++){
             Fight b{};
             b.startTrial(8);b.phase=Phase::Orbit;
@@ -799,7 +799,7 @@ static void checkGuardianCourt()
             b.cityBegin(move);
             int steps=0;
             while(++steps<400 && b.health==100){
-                const int remaining=(move==M::Storm?120:b.cityContact())-b.city.t;
+                const int remaining=b.cityContact()-b.city.t;
                 const int before=b.city.t;
                 Pad p{};
                 if(motion==0){p.x=1;p.held=Boost;}
@@ -813,18 +813,59 @@ static void checkGuardianCourt()
             assert(steps<400 && b.health<100);
         }
     }
+    // Equal seeds must yield the same fixed warnings, regardless of
+    // Sonic's position or steering. Even the first bolt is random.
     Fight storm{};
-    storm.startTrial(8);storm.phase=Phase::Orbit;
+    storm.startTrial(8);storm.phase=Phase::Orbit;storm.look=Z;
+    storm.sonic=Y*10.f+Z*12.f;
+    storm.charges=3;storm.pendingFinish=true;storm.queued=1;
     storm.cityBegin(M::Storm);
-    for(int t=1;t<=110;++t){
-        storm.advance({1,0});
-        if(t>=68 && t<=94)assert(len(storm.city.marks[0].p-flat(storm.sonic))<.001f);
+    Fight other=storm;
+    other.sonic=Y*10.f-Z*24.f;
+    auto marks=storm.city.marks;
+    for(int t=1;t<Fight::StormTicks;++t){
+        storm.advance(edge(t%2?Triangle:Cross));
+        other.advance({1,0});
+        assert(storm.guardianShielded() && !storm.close());
+        assert(storm.comboDamage==0 && storm.charges==3 && !storm.pendingFinish && !storm.queued);
+        assert(storm.pose<0 && !storm.hitFlash && storm.phase==Phase::Orbit);
+        assert(len(storm.look-Z)<.001f && len(storm.bird-other.bird)<.001f);
+        if(t==68)marks=storm.city.marks;
+        if(t>=68)for(int j=0;j<23;++j){
+            auto &m=marks[j];
+            assert(m.at>0 && m.radius==6.8f);
+            assert(std::abs(m.p.x)+m.radius<=Fight::CourtX && std::abs(m.p.z)+m.radius<=Fight::CourtZ);
+            assert(len(m.p-other.city.marks[j].p)<.001f && len(m.p-storm.city.marks[j].p)<.001f);
+        }
+        if(t==119){
+            Fight hit=storm;
+            hit.sonic=marks[0].p+Y*10.f;
+            hit.advance({});
+            assert(hit.health==76);
+            Fight safe=storm;
+            safe.city.marks={};
+            safe.advance({});
+            assert(safe.health==100);
+        }
     }
-    Vec mark=storm.city.marks[0].p;
-    assert(len(mark-flat(storm.sonic))>1.f);
-    for(int t=111;t<120;++t){
-        storm.advance({1,0});
-        assert(len(mark-storm.city.marks[0].p)<.001f);
+    storm.advance({});
+    assert(!storm.guardianShielded() && storm.city.move==M::Charge);
+    for(M m:{M::Hammer,M::Fist,M::Leap,M::Charge,M::Storm}){
+        for(float x:{-1.f,1.f})for(float z:{-1.f,1.f}){
+            Fight b{};
+            b.startTrial(8);b.phase=Phase::Orbit;
+            Vec corner{Fight::CourtX*x,0,Fight::CourtZ*z};
+            b.bird=Fight::guardianPlant(corner)+Y*b.cityHeight();
+            b.sonic=Fight::bounds(corner+Y*10.f,false);
+            b.look=unit(flat(b.sonic-b.bird));
+            b.cityBegin(m);
+            for(int t=0;t<225 && b.city.move==m;++t){
+                b.advance({});
+                assert(len(flat(b.sonic-b.bird))>=b.guardianClearance()-.001f);
+                assert(len(Fight::bounds(b.sonic,false)-b.sonic)<.001f);
+                if(t==210)assert(false);
+            }
+        }
     }
     Fight retreat{};
     retreat.startTrial(8);retreat.sonic.z=23.f;retreat.cityCycle();
