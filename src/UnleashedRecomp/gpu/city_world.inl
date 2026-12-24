@@ -797,9 +797,9 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
             if(dt>=0 && (mage||q.connected))s.glow(pt,5*w,white.alpha(.97f*w),"duel/eff_common_hitshock00",.1f*dt);
         }
     }
-    if(b.guardianShielded()){
+    if(b.electrified()){
         float u=.48f+.52f*Phoenix::ease(t/34.f)*Phoenix::ease((Fight::StormTicks-t)/34.f);
-        circle("duel/eff_boss_col_shockwave00",b.bird,Fight::BodyGap,{.43f,.64f,1,.89f*u},.019f*t);
+        circle("duel/eff_boss_col_shockwave00",b.bird,Fight::ShockRange,{.43f,.64f,1,.89f*u},.019f*t);
         for(int j=0;j<9;++j){
             float a=j*2.4f+t*.042f;
             Vec pt=b.bird+radial(a)*6.3f+Y*(6.6f*std::sin(a*1.63f)+4.3f);

@@ -817,18 +817,43 @@ static void checkGuardianCourt()
     // Sonic's position or steering. Even the first bolt is random.
     Fight storm{};
     storm.startTrial(8);storm.phase=Phase::Orbit;storm.look=Z;
-    storm.sonic=Y*10.f+Z*12.f;
-    storm.charges=3;storm.pendingFinish=true;storm.queued=1;
+    storm.sonic=Y*10.f+Z*30.f;
+
     storm.cityBegin(M::Storm);
+    // Armor gives damage back after the hit has scored. Contact and
+    // a punch on the same tick cannot cost two life deductions.
+    for(float gap:{13.5f,14.5f,19.f}){
+        Fight touch=storm;
+        touch.sonic=touch.bird+Z*gap;
+        Fight punch=touch;
+        touch.advance({});
+        assert(touch.health==(gap<=Fight::ShockRange?88:100));
+        punch.links=1;
+        punch.pose=TitanFlight::Combat::Contact[0]-1;
+        punch.combo({});
+        punch.stormContact(false);
+        assert(punch.comboDamage==(gap<15?1:0));
+        assert(punch.health==(gap<15?88:100));
+        assert(punch.city.move==M::Storm);
+    }
+    Fight swing=storm;
+    swing.sonic=swing.bird+Z*14.5f;
+    swing.advance(edge(Cross));
+    assert(swing.pose>=0 && swing.health==100);
+    Fight finish=storm;
+    finish.sonic=finish.bird+Z*14.5f;
+    finish.charges=3;finish.pendingFinish=true;
+    finish.combo({});
+    assert(finish.phase==Phase::Rush && finish.health==88);
     Fight other=storm;
     other.sonic=Y*10.f-Z*24.f;
     auto marks=storm.city.marks;
     for(int t=1;t<Fight::StormTicks;++t){
-        storm.advance(edge(t%2?Triangle:Cross));
+        storm.advance({});
         other.advance({1,0});
-        assert(storm.guardianShielded() && !storm.close());
-        assert(storm.comboDamage==0 && storm.charges==3 && !storm.pendingFinish && !storm.queued);
-        assert(storm.pose<0 && !storm.hitFlash && storm.phase==Phase::Orbit);
+        assert(storm.electrified());
+        assert(storm.phase==Phase::Orbit);
+
         assert(len(storm.look-Z)<.001f && len(storm.bird-other.bird)<.001f);
         if(t==68)marks=storm.city.marks;
         if(t>=68)for(int j=0;j<23;++j){
@@ -843,13 +868,13 @@ static void checkGuardianCourt()
             hit.advance({});
             assert(hit.health==76);
             Fight safe=storm;
-            safe.city.marks={};
+            safe.city.marks={};safe.sonic=safe.bird+Z*30.f;
             safe.advance({});
             assert(safe.health==100);
         }
     }
     storm.advance({});
-    assert(!storm.guardianShielded() && storm.city.move==M::Charge);
+    assert(!storm.electrified() && storm.city.move==M::Charge);
     for(M m:{M::Hammer,M::Fist,M::Leap,M::Charge,M::Storm}){
         for(float x:{-1.f,1.f})for(float z:{-1.f,1.f}){
             Fight b{};

@@ -712,7 +712,7 @@ struct Fight : TitanFlight::Combat
     Vec meleeTarget() const { return bird + Y*bodyLift(); }
     bool close() const
     {
-        return !guardianShielded() && len(sonic-meleeTarget()) <= (trial ? trialRadius()+5.5f : Reach);
+        return len(sonic-meleeTarget()) <= (trial ? trialRadius()+5.5f : Reach);
     }
     Hover hover() const
     {
@@ -1244,7 +1244,7 @@ struct Fight : TitanFlight::Combat
     }
     void combo(Pad p)
     {
-        if (hurt || parry || guardianShielded() || !canFight(phase))
+        if (hurt || parry || !canFight(phase))
         {
             clearCombo(false);
             return;
@@ -1255,7 +1255,8 @@ struct Fight : TitanFlight::Combat
         const Action action = advanceCombat(tick,inReach && !flame,parryAnim);
         if (action == Finish)
         {
-            enter(Phase::Rush);
+            stormContact(true);
+            if(health)enter(Phase::Rush);
             return;
         }
         if (action != None)
@@ -1284,6 +1285,7 @@ struct Fight : TitanFlight::Combat
         staggerPower = beat<2 ? .39f : .63f;
         cue(beat<2 ? "impactS" : "impactL", .52f);
         if (gained) cue(charged() ? "bird/damage2" : "bird/damage1", .53f);
+        stormContact(true);
     }
     Vec point(int i) const
     {
@@ -2237,7 +2239,16 @@ struct Fight : TitanFlight::Combat
     static constexpr float CourtX=42.f, CourtZ=50.28f, PlayerInset=.85f;
     static constexpr float GuardianStride=14.54f, WalkSpeed=GuardianStride/26.f;
     bool guardian() const { return cityTrial && trial==2; }
-    bool guardianShielded() const { return guardian() && city.move==Move::Storm; }
+    static constexpr float ShockRange=14.f;
+    bool electrified() const {
+        return guardian() && phase==Phase::Orbit && city.move==Move::Storm;
+    }
+    void stormContact(bool connected){
+        // Share the ordinary hurt cooldown with bolts and contact. This
+        // also covers a hit that connects on the same tick as a touch.
+        if(electrified() && (connected || len(sonic-bird)<=ShockRange))
+            damage(BodyDamage,bird);
+    }
     static constexpr int StormTicks=195;
     // A vertical capsule protects the feet, chest and head through a
     // follow-through. Leave the air above the head open to flight.
@@ -2323,7 +2334,6 @@ struct Fight : TitanFlight::Combat
         }
         if(next==Move::Storm){
             ++q.stormCount;q.marks={};q.launch=q.origin;
-            clearCombo(false);hitFlash=0;
         }
         if(next==Move::Staff)guards=0;
         if(next==Move::Dizzy){
@@ -3037,6 +3047,7 @@ struct Fight : TitanFlight::Combat
         }
         if(wizard())look=unit(lerp(look,unit(flat(sonic-bird),look),.15f),look);
         combo(p);
+        stormContact(false);
         if(phase==Phase::Rush)cityFinish();
     }
 
