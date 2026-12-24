@@ -3276,7 +3276,7 @@ diff --git a/UnleashedRecomp/patches/player_patches.cpp b/UnleashedRecomp/patche
 index cce0a58..d126722 100644
 --- a/UnleashedRecomp/patches/player_patches.cpp
 +++ b/UnleashedRecomp/patches/player_patches.cpp
-@@ -4,20 +4,182 @@
+@@ -4,20 +4,241 @@
  #include <os/logger.h>
  #include <app.h>
  #include <sdl_events.h>
@@ -3426,6 +3426,65 @@ index cce0a58..d126722 100644
 +#endif
 +}
 +
++// XP uses a separate collection path from score, rings and boost.
++// The stage enemy table misses scripted boss rewards such as Egg Beetle.
++PPC_FUNC_IMPL(__imp__sub_8291FB40);
++PPC_FUNC(sub_8291FB40)
++{
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    // CExperienceObjectManager's spawn loop consumes a positive amount in r4.
++    ctx.r4.s32 = 0;
++#endif
++    __imp__sub_8291FB40(ctx, base);
++}
++
++PPC_FUNC_IMPL(__imp__sub_8251A510);
++PPC_FUNC(sub_8251A510)
++{
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    // The native XP adder updates progression + 0x85DC. Ignore awards
++    // while preserving any progress in a pre-existing save.
++    if (ctx.r4.s32 > 0)
++        return;
++#endif
++    __imp__sub_8251A510(ctx, base);
++}
++
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++static void HideArcadeXP(uint32_t address)
++{
++    if (!address)
++        return;
++    auto hud = reinterpret_cast<SWA::CHudSonicStage*>(g_memory.Translate(address));
++    if (hud && hud->m_rcExpCount)
++        hud->m_rcExpCount->SetHideFlag(true);
++}
++#endif
++
++PPC_FUNC_IMPL(__imp__sub_824D6418);
++PPC_FUNC(sub_824D6418)
++{
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    // Both the direct reward message and the frame update use this scene.
++    HideArcadeXP(ctx.r3.u32);
++#else
++    __imp__sub_824D6418(ctx, base);
++#endif
++}
++
++PPC_FUNC_IMPL(__imp__sub_824D7100);
++PPC_FUNC(sub_824D7100)
++{
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    const uint32_t hudAddress = ctx.r3.u32;
++#endif
++    __imp__sub_824D7100(ctx, base);
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    // Visibility messages can re-enable the scene after the boss cutaway.
++    HideArcadeXP(hudAddress);
++#endif
++}
++
 +void ArcadeHideLivesMidAsmHook(PPCRegister& r31)
 +{
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
@@ -3460,7 +3519,7 @@ index cce0a58..d126722 100644
          return;
  
      if (auto pGameDocument = SWA::CGameDocument::GetInstance())
-@@ -29,22 +191,44 @@ PPC_FUNC(sub_82624308)
+@@ -29,22 +250,44 @@ PPC_FUNC(sub_82624308)
      }
  }
  
