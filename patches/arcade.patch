@@ -3276,7 +3276,7 @@ diff --git a/UnleashedRecomp/patches/player_patches.cpp b/UnleashedRecomp/patche
 index cce0a58..d126722 100644
 --- a/UnleashedRecomp/patches/player_patches.cpp
 +++ b/UnleashedRecomp/patches/player_patches.cpp
-@@ -4,20 +4,241 @@
+@@ -4,20 +4,314 @@
  #include <os/logger.h>
  #include <app.h>
  #include <sdl_events.h>
@@ -3461,6 +3461,78 @@ index cce0a58..d126722 100644
 +}
 +#endif
 +
++// Boss defeat and scripted drops post messages even when the enemy
++// table contains zero XP. Consume just those messages at the manager.
++// Preserve the original dispatcher's success return for both senders.
++PPC_FUNC_IMPL(__imp__sub_82921158);
++PPC_FUNC(sub_82921158)
++{
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    // MsgGenerateExperienceObject. The manager already owns the message.
++    return;
++#else
++    __imp__sub_82921158(ctx, base);
++#endif
++}
++
++PPC_FUNC_IMPL(__imp__sub_8291F8E8);
++PPC_FUNC(sub_8291F8E8)
++{
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    // MsgPlayExperienceObjectGettingEffect is independent of the XP total.
++    return;
++#else
++    __imp__sub_8291F8E8(ctx, base);
++#endif
++}
++
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++static void DisableArcadeXPScene(uint8_t* base, uint32_t hud)
++{
++    // CHudSonicStage's scene mask is shared by scene creation, visibility
++    // changes and the per-frame update. Keep the ring and boost bits intact.
++    if (hud)
++        PPC_STORE_U32(hud + 0x1B4, PPC_LOAD_U32(hud + 0x1B4) & ~0x20u);
++}
++#endif
++
++PPC_FUNC_IMPL(__imp__sub_824D78F0);
++PPC_FUNC(sub_824D78F0)
++{
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    // The third-index case creates exp_count and starts its animation even
++    // when there is no XP to credit. Stop before it allocates the scene.
++    if (ctx.r4.u32 && PPC_LOAD_U32(ctx.r4.u32 + 0x18) == 3)
++    {
++        DisableArcadeXPScene(base, ctx.r3.u32);
++        return;
++    }
++#endif
++    __imp__sub_824D78F0(ctx, base);
++}
++
++PPC_FUNC_IMPL(__imp__sub_824D7EE8);
++PPC_FUNC(sub_824D7EE8)
++{
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    DisableArcadeXPScene(base, ctx.r3.u32);
++#endif
++    __imp__sub_824D7EE8(ctx, base);
++}
++
++PPC_FUNC_IMPL(__imp__sub_824D8540);
++PPC_FUNC(sub_824D8540)
++{
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    const uint32_t address = ctx.r3.u32;
++#endif
++    __imp__sub_824D8540(ctx, base);
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    DisableArcadeXPScene(base, address);
++    HideArcadeXP(address);
++#endif
++}
++
 +PPC_FUNC_IMPL(__imp__sub_824D6418);
 +PPC_FUNC(sub_824D6418)
 +{
@@ -3477,6 +3549,7 @@ index cce0a58..d126722 100644
 +{
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
 +    const uint32_t hudAddress = ctx.r3.u32;
++    DisableArcadeXPScene(base, hudAddress);
 +#endif
 +    __imp__sub_824D7100(ctx, base);
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
@@ -3519,7 +3592,7 @@ index cce0a58..d126722 100644
          return;
  
      if (auto pGameDocument = SWA::CGameDocument::GetInstance())
-@@ -29,22 +250,44 @@ PPC_FUNC(sub_82624308)
+@@ -29,22 +323,44 @@ PPC_FUNC(sub_82624308)
      }
  }
  
@@ -4342,7 +4415,7 @@ diff --git a/UnleashedRecomp/user/config.cpp b/UnleashedRecomp/user/config.cpp
 index a5824b6..aac1fc0 100644
 --- a/UnleashedRecomp/user/config.cpp
 +++ b/UnleashedRecomp/user/config.cpp
-@@ -829,6 +829,18 @@ void Config::Load()
+@@ -829,6 +829,20 @@ void Config::Load()
      {
          LOGFN_ERROR("Failed to parse configuration: {}", err.what());
      }
@@ -4353,6 +4426,8 @@ index a5824b6..aac1fc0 100644
 +    SkipIntroLogos = true;
 +    ControllerIcons = EControllerIcons::PlayStation;
 +    Subtitles = false;
++    Hints = false;
++    ControlTutorial = false;
 +    ChannelConfiguration = EChannelConfiguration::Surround;
 +    UIAlignmentMode = EUIAlignmentMode::Edge;
 +    CutsceneAspectRatio = ECutsceneAspectRatio::Original;
@@ -4371,12 +4446,12 @@ index 80eb29c..e8e0852 100644
  CONFIG_DEFINE_ENUM_LOCALISED("System", EVoiceLanguage, VoiceLanguage, EVoiceLanguage::English);
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
 +CONFIG_DEFINE_LOCALISED("System", bool, Subtitles, false);
++CONFIG_DEFINE_LOCALISED("System", bool, Hints, false);
++CONFIG_DEFINE_LOCALISED("System", bool, ControlTutorial, false);
 +#else
  CONFIG_DEFINE_LOCALISED("System", bool, Subtitles, true);
-+#endif
  CONFIG_DEFINE_LOCALISED("System", bool, Hints, true);
  CONFIG_DEFINE_LOCALISED("System", bool, ControlTutorial, true);
-+#if !defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
  CONFIG_DEFINE_LOCALISED("System", bool, AchievementNotifications, true);
 +#endif
  CONFIG_DEFINE_ENUM_LOCALISED("System", ETimeOfDayTransition, TimeOfDayTransition, ETimeOfDayTransition::Xbox);
