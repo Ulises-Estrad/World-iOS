@@ -731,7 +731,7 @@ static void checkGuardianCourt()
             int steps=0;
             while(b.city.t<b.cityContact() && ++steps<400){
                 int remaining=b.cityContact()-b.city.t;
-                int lead=move==M::Charge?Fight::RunIn:move==M::Fist?5:6;
+                int lead=move==M::Fist?5:6;
                 Pad p{};
                 if(mode==1 && remaining<=lead){p.x=1;p.held=Boost;}
                 if(mode==2 && remaining==3)p=edge(Guard);
@@ -789,20 +789,45 @@ static void checkGuardianCourt()
             assert(b.health<100 && b.city.connected);
         }
     }
+    // Holding a strafe or boost, switching sides during the wind-up, and
+    // a normal half-second backstep must all stay within the attack lock.
+    for(M move:{M::Hammer,M::Leap,M::Fist,M::Charge,M::Storm}){
+        for(int motion=0;motion<4;motion++){
+            Fight b{};
+            b.startTrial(8);b.phase=Phase::Orbit;
+            b.sonic=Z*24.f+Y*10.f;
+            b.cityBegin(move);
+            int steps=0;
+            while(++steps<400 && b.health==100){
+                const int remaining=(move==M::Storm?120:b.cityContact())-b.city.t;
+                const int before=b.city.t;
+                Pad p{};
+                if(motion==0){p.x=1;p.held=Boost;}
+                if(motion==1)p.x=remaining>7?1.f:-1.f;
+                if(motion==2 && remaining<=30)p.y=-1;
+                if(motion==3 && remaining<=14)p.x=1;
+                b.advance(p);
+                assert(b.city.move==move && b.city.t==before+1);
+                if(remaining==1)break;
+            }
+            assert(steps<400 && b.health<100);
+        }
+    }
     Fight storm{};
     storm.startTrial(8);storm.phase=Phase::Orbit;
     storm.cityBegin(M::Storm);
-    for(int t=1;t<=106;++t){
+    for(int t=1;t<=110;++t){
         storm.advance({1,0});
-        if(t>=68)assert(len(storm.city.marks[0].p-flat(storm.sonic))<.001f);
+        if(t>=68 && t<=94)assert(len(storm.city.marks[0].p-flat(storm.sonic))<.001f);
     }
     Vec mark=storm.city.marks[0].p;
-    for(int t=107;t<120;++t){
+    assert(len(mark-flat(storm.sonic))>1.f);
+    for(int t=111;t<120;++t){
         storm.advance({1,0});
         assert(len(mark-storm.city.marks[0].p)<.001f);
     }
     Fight retreat{};
-    retreat.startTrial(8);retreat.sonic.z=29.f;retreat.cityCycle();
+    retreat.startTrial(8);retreat.sonic.z=23.f;retreat.cityCycle();
     for(int i=0;i<16;++i)retreat.advance({});
     assert(!retreat.city.approach);
     retreat.sonic.z=46;
@@ -818,7 +843,7 @@ static void checkGuardianCourt()
         arrival.advance({});
         if(i>=112)assert(std::abs(arrival.bird.z-Fight::EntryAdvance)<.001f);
     }
-    assert(arrival.phase==Phase::Orbit && !arrival.city.approach);
+    assert(arrival.phase==Phase::Orbit && arrival.city.approach);
     assert(std::abs(arrival.sonic.z-arrival.bird.z-29.f)<.001f);
     Fight track{};
     track.startTrial(8);track.phase=Phase::Orbit;

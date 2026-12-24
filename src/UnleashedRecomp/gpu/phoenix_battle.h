@@ -2218,9 +2218,9 @@ struct Fight : TitanFlight::Combat
     bool copies() const {return city.move==Move::Fire || city.move==Move::Thunder || city.move==Move::Merge;}
     bool heavy() const {return city.move==Move::Hammer || city.move==Move::Leap || city.move==Move::Fist;}
     static constexpr int ChargeWindup=47, RunIn=14;
-    // The leading armor is 8.8 units forward on the strike key. Leave
-    // room for Sonic on the near side of it, including on a parry.
-    static constexpr float ShoulderReach=8.8f+.8f;
+    // The leading armor is 8.8 units forward on the strike key.
+    // The contact sweep already accounts for the player radius.
+    static constexpr float ShoulderReach=8.8f;
     static constexpr float FireRadius=3.35f;
     static constexpr int CastTime=360, MergeTime=70, EnterTime=278;
     float spread() const {
@@ -2497,14 +2497,32 @@ struct Fight : TitanFlight::Combat
         // Maximum engagement distance, weapon limits and combined
         // contact radius. There is no minimum-distance retreat.
         switch(city.move){
-        case Move::Fist:   return {25.f,10.35f,31.f,3.35f};
+        case Move::Fist:   return {25.f,10.35f,45.f,3.35f};
         case Move::Leap:   return {48.f,12.f,35.f,5.6f};
-        case Move::Charge: return {45.f,ShoulderReach,49.f,4.1f};
-        default:           return {31.5f,11.65f,33.f,4.9f};
+        case Move::Charge: return {40.f,ShoulderReach,54.f,4.1f};
+        default:           return {24.f,11.65f,33.5f,4.9f};
         }
     }
-    void faceGuardian(float maxTurn){
-        Vec to=unit(flat(sonic-bird),look);
+    Vec guardianAim(Vec old,float ticks,bool charge=false) const {
+        // Predict from the motion already seen, never from the next input.
+        // Normal flight circles the boss. A free camera travels in a line.
+        Vec v=flat(sonic-old);
+        float speed=len(v);
+        if(speed<.001f || ticks<=0 || hurt)return sonic;
+        float lead=charge?ticks:ticks*std::lerp(.48f,1.f,sat((speed-.43f)/.7f));
+        v=v*std::min(1.f,1.13f/speed);
+        Vec rel=flat(old-bird);
+        if(view.manual || len(rel)<5.f)
+            return bounds(sonic+v*lead,false);
+        Vec axis=unit(rel),side=cross(Y,axis);
+        float turn=std::atan2(dot(v,side),len(rel)+dot(v,axis));
+        Vec now=unit(flat(sonic-bird),axis);
+        float radius=std::max(cityRadius()-1.5f,len(flat(sonic-bird))+lead*dot(v,axis));
+        Vec future=now*std::cos(turn*lead)+cross(Y,now)*std::sin(turn*lead);
+        return bounds(flat(bird)+future*radius+Y*sonic.y,false);
+    }
+    void turnGuardian(Vec target,float maxTurn){
+        Vec to=unit(flat(target-bird),look);
         float a=std::atan2(dot(cross(look,to),Y),dot(look,to));
         float yaw=std::clamp(a,-maxTurn,maxTurn);
         look=unit(look*std::cos(yaw)+cross(Y,look)*std::sin(yaw),Z);
@@ -2518,7 +2536,7 @@ struct Fight : TitanFlight::Combat
     void stepGuardian(){
         auto &q=city;
         q.stepTicks=q.t;
-        faceGuardian(.16f);
+        turnGuardian(sonic,.19f);
         Vec delta=flat(sonic-bird);
         float gap=len(delta)-guardianRange().engage;
         float alignment=sat((dot(look,unit(delta,look))-.68f)/.32f);
@@ -2543,24 +2561,25 @@ struct Fight : TitanFlight::Combat
         auto &q=city;int t=q.t;
         const int contact=cityContact(),d=t-contact;
         if(q.move==Move::Guarded){
-            faceGuardian(.12f);
+            turnGuardian(sonic,.16f);
             if(t>=59)cityBegin(q.resume);
             return;
         }
         if(q.move==Move::Storm){
             // Keep the storm's pivot fixed. Track Sonic with the leading
             // warning circle until the final dodge window, then discharge.
-            if(t<64 || t>144)faceGuardian(.112f);
+            if(t<64 || t>144)turnGuardian(sonic,.16f);
             if(t==18)cue("trial/g15",.62f);
             if(t==68)cityWave(23,6.8f,52,true);
-            if(t>68 && t<=106)q.marks[0].p=flat(sonic);
+            if(t>68 && t<=110)
+                q.marks[0].p=flat(guardianAim(old,10.f*ease((t-94.f)/16.f)));
             if(t==120 && len(sonic-bird)<23.f)damage(26,bird);
             if(t>=195)cityBegin(Move::Charge);
             return;
         }
         const bool rush=q.move==Move::Charge,fist=q.move==Move::Fist,leap=q.move==Move::Leap;
         const int action=t-q.stepTicks;
-        const int lock=rush?RunIn:fist?5:6;
+        const int lock=fist?5:6;
         if(q.approach){
             // Resolve body overlap before the last facing check.
             const float pad=cityRadius()-1.5f;
@@ -2572,17 +2591,18 @@ struct Fight : TitanFlight::Combat
         // The move owns the clock once it starts. Track aggressively,
         // then freeze the aim just before contact. Neither chasing nor
         // spacing corrections can replace an active attack or its recovery.
-        if(d<=-lock)faceGuardian(.145f);
+        if(d<=-(rush?RunIn:lock)){
+            float lead=lock*ease((d+lock+12.f)/12.f);
+            q.launch=guardianAim(old,lead);
+            turnGuardian(q.launch,.225f);
+        }
         if(rush){
             if(action==3)cue("trial/g24",.66f);
-            if(d==-RunIn){
-                cue("trial/g01",.74f);
-                // Commit to a straight line. Stop the body short of the target.
-                // Lead a circling target over the short run. A late change
-                // of direction can evade it without diverting the run.
-                Vec lead=flat(sonic-old)*float(RunIn);
-                lead=unit(lead)*std::min(len(lead),6.1f);
-                q.launch=flat(bounds(sonic+lead,false));
+            if(d==-RunIn)cue("trial/g01",.74f);
+            if(d>=-RunIn && d<=-lock && !q.connected){
+                // Steer the run toward the intercept without restarting it.
+                // Commit the last few ticks so a new dodge still matters.
+                q.launch=flat(guardianAim(old,float(-d),true));
                 Vec delta=q.launch-q.origin;
                 float distance=std::clamp(len(delta)-zone.shortest,0.f,zone.longest);
                 Vec dir=unit(delta,look);
@@ -2604,7 +2624,13 @@ struct Fight : TitanFlight::Combat
             if(d>=-RunIn && d<=0 && !q.connected){
                 float u=sat((RunIn+d)/float(RunIn));
                 Vec previous=flat(bird)+look*5.85f+Y*9.9f;
-                bird=lerp(q.origin,q.plant,u*u*(2.f-u))+Y*cityHeight();
+                // Advance only the remaining fraction of the path. Reapplying
+                // a new endpoint to elapsed travel would pull the body sideways.
+                auto path=[](float s){return s*s*(2.f-s);};
+                float prev=path(std::max(0.f,u-1.f/RunIn));
+                float weight=(path(u)-prev)/(1.f-prev);
+                if(dot(q.plant-flat(bird),q.forward)>0.f)
+                    bird=lerp(flat(bird),q.plant,weight)+Y*cityHeight();
                 // Rotate the plate toward the locked point, never the live player.
                 Vec face=unit(q.launch-q.plant,q.forward);
                 look=unit(lerp(q.forward,face,ease(u)),face);
@@ -2626,13 +2652,12 @@ struct Fight : TitanFlight::Combat
                 if(key<=62.f){
                     // One forward jump. Choose its landing at takeoff.
                     // Tracking the target rotates the swing, never the path.
-                    float advance=std::clamp(len(flat(sonic)-q.origin)-23.f,0.f,38.f);
+                    float advance=std::clamp(len(flat(sonic)-q.origin)-18.f,0.f,44.f);
                     q.plant=guardianPlant(q.origin+look*advance);
                 }else{
                     bird=lerp(q.origin,q.plant,ease((key-62.f)/42.f))+Y*cityHeight();
                 }
             }
-            if(d<=-lock)q.launch=sonic;
             if(d<0)q.strike=guardianImpactAt(q.launch);
             if(!d){
                 if(!fist)raiseDust(q.strike,leap?.78f:.53f);
