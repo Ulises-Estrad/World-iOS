@@ -731,7 +731,7 @@ static void checkGuardianCourt()
             int steps=0;
             while(b.city.t<b.cityContact() && ++steps<400){
                 int remaining=b.cityContact()-b.city.t;
-                int lead=move==M::Charge?Fight::RunIn:move==M::Fist?8:10;
+                int lead=move==M::Charge?Fight::RunIn:move==M::Fist?5:6;
                 Pad p{};
                 if(mode==1 && remaining<=lead){p.x=1;p.held=Boost;}
                 if(mode==2 && remaining==3)p=edge(Guard);
@@ -766,20 +766,67 @@ static void checkGuardianCourt()
         while(b.health==100 && ++ticks<600)b.advance({});
         assert(b.health<100 && b.city.connected && b.city.move==move);
     }
+    // Ordinary circling must remain targetable up close and at range.
+    // Once winding up, movement alone can never restart the same move.
+    for(M move:{M::Hammer,M::Leap,M::Fist,M::Charge}){
+        for(float range:{9.f,24.f,40.f}){
+            Fight b{};
+            b.startTrial(8);b.phase=Phase::Orbit;
+            b.sonic=Z*range+Y*10.f;
+            b.cityBegin(move);
+            bool attacking=false;
+            for(int t=0;t<470 && b.health==100;t++){
+                const int before=b.city.t;
+                const Vec pos=b.bird;
+                attacking|=!b.city.approach;
+                b.advance({1,0});
+                if(!attacking)assert(dot(flat(b.bird-pos),flat(b.sonic-pos))>=-.001f);
+                else {
+                    assert(b.city.t==before+1 && !b.city.approach && b.city.move==move);
+                    if(move==M::Hammer||move==M::Fist)assert(len(b.bird-pos)<.001f);
+                }
+            }
+            assert(b.health<100 && b.city.connected);
+        }
+    }
+    Fight storm{};
+    storm.startTrial(8);storm.phase=Phase::Orbit;
+    storm.cityBegin(M::Storm);
+    for(int t=1;t<=106;++t){
+        storm.advance({1,0});
+        if(t>=68)assert(len(storm.city.marks[0].p-flat(storm.sonic))<.001f);
+    }
+    Vec mark=storm.city.marks[0].p;
+    for(int t=107;t<120;++t){
+        storm.advance({1,0});
+        assert(len(mark-storm.city.marks[0].p)<.001f);
+    }
     Fight retreat{};
-    retreat.startTrial(8);retreat.cityCycle();
+    retreat.startTrial(8);retreat.sonic.z=29.f;retreat.cityCycle();
     for(int i=0;i<16;++i)retreat.advance({});
     assert(!retreat.city.approach);
     retreat.sonic.z=46;
     retreat.advance({});
-    assert(retreat.city.approach && retreat.health==100);
+    assert(!retreat.city.approach && retreat.city.t==17 && retreat.health==100);
+    assert(len(flat(retreat.bird))<.001f);
+    const int beat=retreat.cityContact();
+    while(retreat.city.t<beat)retreat.advance({});
+    assert(!retreat.city.connected && retreat.health==100);
+    Fight arrival{};
+    arrival.startTrial(8);
+    for(int i=1;i<=Fight::EnterTime;++i){
+        arrival.advance({});
+        if(i>=112)assert(std::abs(arrival.bird.z-Fight::EntryAdvance)<.001f);
+    }
+    assert(arrival.phase==Phase::Orbit && !arrival.city.approach);
+    assert(std::abs(arrival.sonic.z-arrival.bird.z-29.f)<.001f);
     Fight track{};
     track.startTrial(8);track.phase=Phase::Orbit;
     track.sonic={0,10,-30};track.cityBegin(M::Hammer);
-    while(track.city.t<track.cityContact()-10)track.advance({});
+    while(track.city.t<track.cityContact()-6)track.advance({});
     assert(dot(track.look,unit(flat(track.sonic-track.bird)))>.999f);
     Vec axis=track.look;
-    for(int i=0;i<10;i++){
+    for(int i=0;i<6;i++){
         track.advance({1,0});
         assert(len(axis-track.look)<.0001f);
     }

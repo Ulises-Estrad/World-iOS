@@ -55,6 +55,16 @@ struct Runtime
             for(size_t k=0;k<take.size();k+=rig.N)
                 apply(take.data()+k,float(2*(k/rig.N)));
         };
+        keys("enter",[&](Pose *p,float t){
+            // The model's linear return to zero is an export offset. The
+            // Reference track supplies the fall, then the fight supplies
+            // world travel from touchdown through the single forward step.
+            p[0].p.z=t<34.f?-40.8048f/size:-p[ref].p.z;
+        });
+        // The start clip ends crouched over the hammer. Use the actual
+        // lift and re-grip instead of dissolving directly to the idle pose.
+        rig.clips["introRecover"]=rig.clips.at("hammer");
+        keys("introRecover",[&](Pose *p,float){p[0].p.z=-p[ref].p.z;});
         keys("walk",[&](Pose *p,float){
             // The world root travels this distance in stepGuardian.
             p[ref].p.z=-p[0].p.z;

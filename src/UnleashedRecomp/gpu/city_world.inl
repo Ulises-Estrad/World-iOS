@@ -41,6 +41,8 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
             const float framing=Phoenix::ease((t-16)/18.f);
             const float dodge=Fight::guardianSidestep(t);
             focus.x+=4.2f*framing+1.3f*dodge;
+            lens+=Z*Fight::guardianEntryZ(t);
+            focus+=Z*Fight::guardianEntryZ(t);
             fov+=(high*6+6*Phoenix::ease((t-70)/35.f)+3*framing+3.5f*dodge)*(1-handoff);
         }
         eye=lerp(lens,eye,handoff);target=lerp(focus,target,handoff);
@@ -147,7 +149,11 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
     const float air=28.f*(1-descent)*(1-.12f*descent-.88f*descent*descent);
     float altitude=mage?2.25f+.40f*std::sin(b.tick*.052f):0;
     if(enter){
-        if(!mage)clip("enter",t,1-Phoenix::ease((t-163)/48.f));
+        if(!mage){
+            float lift=Phoenix::ease((t-142.f)/16.f);
+            clip("enter",t,1.f-lift);
+            clip("introRecover",116.f+std::max(0.f,t-158.f),lift*(1-Phoenix::ease((t-207.f)/16.f)));
+        }
         if(mage){
             float f=t<129?t*.76f:98.04f+(t-129)*1.48f;
             clip("enter",f,1-Phoenix::ease((t-201)/36.f));
@@ -298,7 +304,7 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
     if(!mage && enter && t>=110.f){
         // The animation includes a small clearance between hammer and floor.
         V head=rig.pos("Hammer_Sub");
-        float lock=Phoenix::ease((t-110)/2)*(1-Phoenix::ease((t-163)/15.f));
+        float lock=Phoenix::ease((t-110)/2)*(1-Phoenix::ease((t-142)/16.f));
         rig.bend("Hammer_Main","Hammer_Sub",head-v(0,.67f/size,0),lock);
     }
     if(!mage && b.heavy() && t>=beat-6.f && t<beat+16.f){
@@ -321,22 +327,42 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
             float rest=std::min(.8f,9.f/(size*std::max(.01f,XMVectorGetX(XMVector3Length(goal-pivot)))));
             goal=pivot+(goal-pivot)*std::lerp(rest,1.f,extension);
         }
-        rig.bend(arm,endJoint,goal,weight);
-        // Distribute the reach over the extendible links without scaling
-        // the hand or rotating the hammer out of its grip. The socket and
-        // the simulation's hit volume coincide exactly at contact.
-        V shoulder=rig.pos(arm),ray=rig.pos(endJoint)-shoulder;
-        float n=XMVectorGetX(XMVector3LengthSq(ray));
-        if(n>.001f && weight>0){
-            V adjust=(goal-rig.pos(endJoint))*weight;
-            int root=rig.id.at(arm),tip=rig.id.at(fist?"ForeArm4_R":endJoint);
-            // Stop distributing at the wrist to keep all fingers rigid.
-            V span=rig.world[tip].r[3]-shoulder;
-            float span2=std::max(.001f,XMVectorGetX(XMVector3LengthSq(span)));
+        if(weight>0){
+            // Match the grip before aiming the head. Near Sonic the arm
+            // folds to the side instead of compressing into the chest.
+            const char *joint=fist?"ForeArm4_R":"Hammer_Main";
+            V pivot=rig.pos(arm),reach=goal-pivot,forearm=rig.pos(joint)-pivot;
+            float d=std::max(.001f,XMVectorGetX(XMVector3Length(reach)));
+            float armSpan=XMVectorGetX(XMVector3Length(forearm));
+            float endSpan=XMVectorGetX(XMVector3Length(rig.pos(endJoint)-rig.pos(joint)));
+            // Preserve the knuckles and the solid part of the shaft. Only
+            // the authored telescoping portions change their extension.
+            if(fist)armSpan=std::min(armSpan,std::max(.94f,d-endSpan+.10f));
+            else endSpan=std::min(endSpan,std::max(1.53f,d-armSpan+.06f));
+            endSpan=std::min(endSpan,d+armSpan-.025f);
+            armSpan=std::clamp(armSpan,std::abs(d-endSpan)+.002f,d+endSpan-.002f);
+            float along=(d*d+armSpan*armSpan-endSpan*endSpan)/(2.f*d);
+            float lift=std::sqrt(std::max(0.f,armSpan*armSpan-along*along));
+            V axis=XMVector3Normalize(reach);
+            V pole=fist?v(-1,-.22f,0):v(.58f,1,0);
+            V lateral=pole-axis*XMVectorGetX(XMVector3Dot(pole,axis));
+            if(XMVectorGetX(XMVector3LengthSq(lateral))<.00001f)lateral=v(0,0,1);
+            V grip=pivot+axis*along+XMVector3Normalize(lateral)*lift;
+            rig.bend(arm,joint,grip,weight);
+            int root=rig.id.at(arm),wrist=rig.id.at(joint);
+            V span=rig.pos(joint)-pivot;
+            float n=std::max(.001f,XMVectorGetX(XMVector3LengthSq(span)));
+            V correction=(grip-rig.pos(joint))*weight;
             for(int i=root+1;i<rig.N;i++)if(rig.child(i,root)){
-                V offset=rig.world[i].r[3]-shoulder;
-                float f=rig.child(i,tip)?1.f:Phoenix::sat(XMVectorGetX(XMVector3Dot(offset,span))/span2);
-                rig.world[i].r[3]+=adjust*f;
+                V offset=rig.world[i].r[3]-pivot;
+                float f=rig.child(i,wrist)?1.f:Phoenix::sat(XMVectorGetX(XMVector3Dot(offset,span))/n);
+                rig.world[i].r[3]+=correction*f;
+            }
+            rig.bend(joint,endJoint,goal,weight);
+            if(!fist){
+                int tip=rig.id.at(endJoint);
+                V adjust=(goal-rig.pos(endJoint))*weight;
+                for(int i=tip;i<rig.N;i++)if(rig.child(i,tip))rig.world[i].r[3]+=adjust;
             }
         }
     }
