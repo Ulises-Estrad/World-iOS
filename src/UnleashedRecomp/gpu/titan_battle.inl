@@ -748,16 +748,14 @@ struct Battle
             V start = hydra(i), dir = unit(pos - start);
             float pace = random(105, 147) * .01f;
             seekers.push_back({start, dir * pace, start});
-            seekers.back().coastTicks = 9 + 2*(i % 3);
             float pan = clamp(dot3(start - eye, right) * .05f, -.62f, .62f);
             a.play(fired & 1 ? "hydraA" : "hydraB", spray ? .165f : .20f, pan);
         }
         for (auto &shot : seekers)
         {
             V old = shot.pos;
-            shot.steer(pos,stun ? v() : pos-prev);
+            shot.pos = shot.advance(pos,pos-prev);
             shot.trail = mix(shot.trail, old, .23f);
-            shot.pos += shot.speed;
             ++shot.age;
             passBy(a, old - prev, shot.pos - pos, 12.f, shot.passed, false);
             if (sweep(old - prev, shot.pos - pos, v(), shot.radius + PlayerRadius))
