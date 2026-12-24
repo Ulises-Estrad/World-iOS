@@ -46,7 +46,7 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
         eye=lerp(lens,eye,handoff);target=lerp(focus,target,handoff);
     }
     if(step==C::Staff||step==C::Leap||step==C::Storm){
-        float w=Phoenix::ease(t/34.f)*(1-Phoenix::ease((t-(step==C::Staff?b.secondContact():step==C::Storm?125:beat))/38));
+        float w=Phoenix::ease((t-q.stepTicks)/34.f)*(1-Phoenix::ease((t-(step==C::Staff?b.secondContact():step==C::Storm?125:beat))/38));
         eye=eye-forward*(1.6f*w);
         target+=Y*(step==C::Storm?-.38f:1.10f)*w;
         fov+=w*7;
@@ -167,33 +167,34 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
         float lift=Phoenix::ease((t-a-37)/47)*(1-Phoenix::ease((t-d)/26.f));
         altitude+=(std::max(0.f,q.strike.y-9.29f)-altitude)*lift;
     }else if(b.heavy()||step==C::Charge){
-        float key=step==C::Hammer?105.55f:step==C::Leap?107.5f:step==C::Fist?80.7f:83;
-        float action=std::max(0.f,t-q.stepTicks);
+        const float action=std::max(0.f,t-q.stepTicks);
         if(step==C::Charge){
-            // The last two wind-up keys reverse the forearm and stamp a
-            // duplicate stride at the loop seam. Blend on the advancing
-            // lead shoulder and resample the eight distinct stride keys.
-            float go=beat-Fight::RunIn;
-            at=t<go?38.f*t/go:t<beat?38.f+45.f*(t-go)/Fight::RunIn:83.f+1.285714f*(t-beat);
-            float lean=Phoenix::ease((at-39)/30);
-            float run=62.f+std::fmod(std::max(0.f,at-52.f),16.f);
-            float wind=std::min(at,54.f);
-            float leave=Phoenix::ease((at-93)/28);
-            float reset=1-Phoenix::ease((at-115)/22);
-            if(reset>0){
-                if(lean<1)clip("charge",wind,Phoenix::ease(t/8.f));
-                clip("charge",run,lean*reset);
-                clip("charge",116.f+.46f*std::max(0.f,at-97.f),leave*reset);
-            }
+            // Planted anticipation, the airborne shoulder take and its
+            // authored recovery. Blend out before returning to guard.
+            const float go=beat-Fight::RunIn;
+            float launch=Phoenix::ease((t-go+5.f)/8.f);
+            float recover=Phoenix::ease((t-beat)/20.f);
+            float end=Phoenix::ease((t-beat-14.f)/12.f);
+            clip("charge",std::min(54.f,54.f*action/(go-q.stepTicks)),(1-end)*Phoenix::ease(action/9.f));
+            clip("charge",60.f+std::fmod(std::max(0.f,t-go),16.f),launch*(1-recover));
+            clip("charge",124.f+16.f*recover,recover*(1-end));
+            // The launch pose is airborne even on its first key. Keep the
+            // hips and legs in their weight-bearing stance until liftoff.
+            const auto &base=rig.clips.at("guard");
+            const int left=rig.id.at("Thigh1_L"),rightLeg=rig.id.at("Thigh1_R");
+            float off=launch*(1-recover);
+            for(int i=0;i<rig.N;i++)
+                if(i==rig.id.at("Hips")||rig.child(i,left)||rig.child(i,rightLeg))
+                    rig.pose[i]=Rig::interpolate(base[i],rig.pose[i],off);
         }else{
+            const float key=step==C::Fist?80.f:104.f;
             at=t<beat?key*action/(beat-q.stepTicks):key+(t-beat)*1.04f;
             clip(step==C::Hammer?"hammer":step==C::Leap?"leap":"fist",at,
-                 1-Phoenix::ease((at-(step==C::Fist?115:158))/22.f));
+                 1-Phoenix::ease((at-(step==C::Fist?114:158))/22.f));
         }
         if(q.stepTicks && action<10){
-            float walk=std::min(t,float(q.stepTicks))*(30.f/19);
-            if(dot(q.plant-q.origin,q.forward)<0)walk=q.stepCount*60.f-walk;
-            rig.layer("walk",walk/60.f,1-Phoenix::ease(action/10),true);
+            float cycles=q.stride/Fight::GuardianStride;
+            rig.layer("walk",cycles-std::floor(cycles),q.walkWeight*(1-Phoenix::ease(action/10)),true);
         }
     }else if(step==C::Storm)clip("storm",t);
     else if(step==C::Guarded)clip("block",std::min(48.f,t*1.73f),1-Phoenix::ease((t-48)/13));
@@ -300,15 +301,44 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
         float lock=Phoenix::ease((t-110)/2)*(1-Phoenix::ease((t-163)/15.f));
         rig.bend("Hammer_Main","Hammer_Sub",head-v(0,.67f/size,0),lock);
     }
-    if(!mage && b.heavy() && std::abs(t-beat)<14.f){
-        // Aim the striking arm at the flight plane during the contact portion.
-        // The feet, the original windup and the follow-through stay authored.
-        bool fist=step==C::Fist;
-        float angle=Phoenix::ease(1.f-std::abs(t-beat)/(t<beat?10.f:14.f));
-        Vec mark=(t<beat?b.sonic:q.strike)-flat(b.bird);
-        Vec front=unit(flat(b.look),Z);
-        V goal=v(dot(mark,cross(Y,front))/size,mark.y/size,dot(mark,front)/size);
-        rig.bend(fist?"UpperArm1_R":"UpperArm1_L",fist?"Finger_B1_R":"Hammer_Sub",goal,angle);
+    if(!mage && b.heavy() && t>=beat-6.f && t<beat+16.f){
+        // Turn only the final downswing. The hammer stays behind the back
+        // on the wind-up, and the fist no longer points through the chest.
+        const bool fist=step==C::Fist;
+        const char *arm=fist?"UpperArm1_R":"UpperArm1_L";
+        const char *endJoint=fist?"Finger_B1_R":"Hammer_Sub";
+        const float dt=t-beat;
+        const float weight=fist ? Phoenix::ease((dt+6.f)/3.f)*(1-Phoenix::ease((dt-8.f)/5.f))
+                                : Phoenix::ease(1.f-std::abs(dt)/(dt<0?2.f:16.f));
+        Vec mark=q.strike-flat(b.bird);
+        V goal=v(dot(mark,cross(Y,b.look))/size,mark.y/size,dot(mark,b.look)/size);
+        if(fist && dt!=0){
+            // Scale the authored extension as a whole. Correcting just
+            // the impact key makes the fist overshoot twice on short jabs.
+            V pivot=rig.pos(arm);
+            float reach=XMVectorGetX(XMVector3Length(rig.pos(endJoint)-pivot))*size;
+            float extension=Phoenix::sat((reach-9.f)/27.95f);
+            float rest=std::min(.8f,9.f/(size*std::max(.01f,XMVectorGetX(XMVector3Length(goal-pivot)))));
+            goal=pivot+(goal-pivot)*std::lerp(rest,1.f,extension);
+        }
+        rig.bend(arm,endJoint,goal,weight);
+        // Distribute the reach over the extendible links without scaling
+        // the hand or rotating the hammer out of its grip. The socket and
+        // the simulation's hit volume coincide exactly at contact.
+        V shoulder=rig.pos(arm),ray=rig.pos(endJoint)-shoulder;
+        float n=XMVectorGetX(XMVector3LengthSq(ray));
+        if(n>.001f && weight>0){
+            V adjust=(goal-rig.pos(endJoint))*weight;
+            int root=rig.id.at(arm),tip=rig.id.at(fist?"ForeArm4_R":endJoint);
+            // Stop distributing at the wrist to keep all fingers rigid.
+            V span=rig.world[tip].r[3]-shoulder;
+            float span2=std::max(.001f,XMVectorGetX(XMVector3LengthSq(span)));
+            for(int i=root+1;i<rig.N;i++)if(rig.child(i,root)){
+                V offset=rig.world[i].r[3]-shoulder;
+                float f=rig.child(i,tip)?1.f:Phoenix::sat(XMVectorGetX(XMVector3Dot(offset,span))/span2);
+                rig.world[i].r[3]+=adjust*f;
+            }
+        }
     }
     static constexpr Color colors[]={{1,.29f,.041f},{.32f,.61f,1},{1,.16f,.50f},{.71f,.30f,1},{.23f,1,.48f}};
     Color ink=mage?colors[q.form]:Color{.38f,.65f,1};
@@ -469,7 +499,7 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
                     float h=ground;
                     if(grounded>0 && a.p.y<1.0f)h=pad(a.p);
                     float raw=a.p.y+dy;
-                    if(!mage && step==C::Charge)raw-=.83f*(1-Phoenix::ease((t-beat)/29))*Phoenix::ease(t/17);
+
                     a.p.y=std::max(h,raw);
                     seen=std::min(seen,a.p.y);
                     if(!staff && grounded>.95f && a.p.y<1.6f){
@@ -682,7 +712,7 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
             }
             if(s.sourceEffects && !mage && step!=C::Fist)
                 s.glow(sockets[0],4.f+3.f*w,{.59f,.74f,1.f,.72f*w},"source/eff_common_enargy1",dt*.19f);
-            if(dt>=0)s.glow(pt,5*w,white.alpha(.97f*w),"duel/eff_common_hitshock00",.1f*dt);
+            if(dt>=0 && (mage||q.connected))s.glow(pt,5*w,white.alpha(.97f*w),"duel/eff_common_hitshock00",.1f*dt);
         }
     }
     if(step==C::Storm&&t>18&&t<154){

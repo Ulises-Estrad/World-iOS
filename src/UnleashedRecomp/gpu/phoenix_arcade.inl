@@ -43,6 +43,55 @@ struct Runtime
     {
         return route >= 4 ? "SoloGaia/Duel.bin" : "SoloGaia/Night.bin";
     }
+    // Duel.bin contains the original actor and Reference translations.
+    // Prepare only Petra, once, so blending always sees continuous local keys.
+    static void prepareGuardian(Rig &rig)
+    {
+        using Phoenix::ease;
+        constexpr float size=Phoenix::Fight::GuardianSize;
+        const int ref=rig.id.at("Reference"),hip=rig.id.at("Hips");
+        auto keys=[&](const char *name,auto apply){
+            auto &take=rig.clips.at(name);
+            for(size_t k=0;k<take.size();k+=rig.N)
+                apply(take.data()+k,float(2*(k/rig.N)));
+        };
+        keys("walk",[&](Pose *p,float){
+            // The world root travels this distance in stepGuardian.
+            p[ref].p.z=-p[0].p.z;
+        });
+        keys("charge",[&](Pose *p,float){
+            // The wind-up ends nine units behind the loop's local origin.
+            p[ref].p.z=-p[0].p.z;
+        });
+        keys("storm",[&](Pose *p,float t){
+            // The spin starts at a fresh origin. Carry the previous stance
+            // through the splice and recenter only during the airborne turn.
+            if(t>=64.f)p[0].p.z-=6.10f*(1-ease((t-64.f)/46.f))/size;
+            if(t>=144.f)p[ref].p.z=-p[0].p.z;
+            else if(t>120.f)p[0].p.z-=(p[0].p.z+p[ref].p.z)*ease((t-120.f)/24.f);
+        });
+        keys("hammer",[&](Pose *p,float t){
+            if(t>=92.f)p[0].p.z-=1.94f*(1-ease((t-92.f)/10.f))/size;
+        });
+        keys("leap",[&](Pose *p,float t){
+            if(t<62.f)return;
+            // Takeoff, somersault and landing were authored in three
+            // coordinate systems. Fit their pelvis to one ballistic arc.
+            // Keep every local rotation, including the rotation of the flip.
+            if(t>=104.f){
+                p[ref].p.y=-p[0].p.y;
+                return;
+            }
+            float u=(t-62.f)/42.f;
+            float h=std::lerp(4.6f,3.92f,u)+4.f*21.5f*u*(1-u);
+            p[ref].p.y=h/size-p[0].p.y-p[hip].p.y;
+            // Keep horizontal travel on the simulated launch/landing path.
+            float drift=std::lerp(2.5f,2.38f,u);
+            p[ref].p.z=drift/size-p[0].p.z-p[hip].p.z;
+            float across=std::lerp(1.22f,-4.82f,ease(u));
+            p[ref].p.x=across/size-p[0].p.x-p[hip].p.x;
+        });
+    }
     void loadTrials(unsigned route)
     {
         if (!route || (route & (route-1)) || route > 8)
@@ -65,6 +114,7 @@ struct Runtime
                 auto &rig=minions[i];
                 rig.read(clips);
                 rig.readClips(clips);
+                if(i==3)prepareGuardian(rig);
                 if (city ? !rig.clips.contains("enter") :
                     (!rig.id.contains("Hips") || !rig.clips.contains("guard") || !rig.clips.contains("strike")))
                     throw runtime_error("Incomplete trial motion");

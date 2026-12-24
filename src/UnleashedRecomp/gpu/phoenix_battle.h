@@ -1030,7 +1030,8 @@ struct Fight : TitanFlight::Combat
             hitOrigin = sonic;
             // Move radially out from the actual impact, including off-axis
             // hits. Never knock Sonic across the boss to reach the far wall.
-            knock = unit(flat(sonic),unit(flat(look),Z));
+            knock = guardian() ? unit(flat(sonic-from),unit(flat(sonic-bird),look))
+                               : unit(flat(sonic),unit(flat(look),Z));
         }
         fx(Effect::Hurt, sonic);
         if (!health)
@@ -1218,12 +1219,12 @@ struct Fight : TitanFlight::Combat
             TitanFlight::boost(dash,blend);
             float speed = .43f + .70f*blend;
             view.velocity += (input * speed - view.velocity) * TitanFlight::Acceleration;
-            Vec next = limit(sonic + view.velocity);
+            Vec next = flightBounds(sonic + view.velocity);
             view.velocity = next - sonic;
             sonic = next;
         }
         else
-            sonic = limit(sonic + input * (dash ? 1.13f : .43f) + Y * ((level - sonic.y) * .032f));
+            sonic = flightBounds(sonic + input * (dash ? 1.13f : .43f) + Y * ((level - sonic.y) * .032f));
         const float rim = trial ? trialRadius() : 8.5f;
         if (vulnerable() && distance() < rim)
             sonic = bird + unit(sonic - bird, axis) * rim;
@@ -2203,8 +2204,10 @@ struct Fight : TitanFlight::Combat
         Move move=Move::Enter, resume=Move::Hammer;
         int t=0, wait=0, wait2=0, prior=-1, form=2, cast=0, cycle=0, volley=0, burst=0;
         int lastAggro=-100, pressure=0, shieldReady=0, stormCount=0;
-        int stepTicks=0,stepCount=0,staggerAt=-1,order=0, healCount=0, buffCount=0, release=-200;
-        bool fireFirst=false, empowered=false;
+        int stepTicks=0,staggerAt=-1,order=0, healCount=0, buffCount=0, release=-200;
+        bool fireFirst=false, empowered=false, connected=false;
+        bool approach=false;
+        float stride=0, walkWeight=0;
         Vec plant{},forward=Z, launch{},origin{},collision{},strike{},returnPoint{};
         float angle=Pi, restored=0;
     } city;
@@ -2229,25 +2232,38 @@ struct Fight : TitanFlight::Combat
         Vec p=radial(city.angle+2*Pi*i/3.f);
         return p*(36.8f*s) + Y*((cityHeight()+s*std::sin(city.angle*2+i)*2.35f));
     }
+    // Shamar's central ptrboss_ground_hh_stone00 paving ends at
+    // x = -41.99/+42.05 and z = +/-50.28 after the stage transform.
+    static constexpr float CourtX=42.f, CourtZ=50.28f, PlayerInset=.85f;
+    static constexpr float GuardianStride=14.54f, WalkSpeed=GuardianStride/30.f;
+    bool guardian() const { return cityTrial && trial==2; }
+    static Vec courtPoint(Vec p,float margin){
+        return {std::clamp(p.x,margin-CourtX,CourtX-margin),p.y,
+                std::clamp(p.z,margin-CourtZ,CourtZ-margin)};
+    }
+    // The feet need clearance for a planted turn. Leave enough room
+    // to reach a player at the diagonal limit of the court.
+    static constexpr float FootInset=6.4f;
+    static Vec guardianPlant(Vec p){return flat(courtPoint(p,FootInset));}
+    Vec flightBounds(Vec p) const {
+        // Applying the shared 60-unit disk first clips all four corners.
+        return guardian()?bounds(p,false):limit(p);
+    }
     static Vec bounds(Vec p,bool mage) {
         if(mage)return limit(p,45.f);
-        return {std::clamp(p.x,-55.f,55.f),std::clamp(p.y,4.5f,32.f),std::clamp(p.z,-33.5f,33.5f)};
+        p.y=std::clamp(p.y,4.5f,32.f);
+        return courtPoint(p,PlayerInset);
     }
     void cityBegin(Move next){
         auto &q=city;
         q.move=next;q.t=0;q.origin=flat(bird);q.wait=q.wait2=0;
         q.launch=sonic;q.forward=unit(flat(sonic-bird),look);
-        q.stepTicks=q.stepCount=0;
+        q.stepTicks=0;q.stride=q.walkWeight=0;q.connected=q.approach=false;
         q.staggerAt=-1;
-        // Petra's full authored two-step stride covers 14.5 world units.
-        if(next==Move::Fist||next==Move::Hammer){
-            float reach=next==Move::Fist?18.8f:28.6f;
-            q.plant=flat(bounds(sonic-q.forward*reach,false));
-            float gap=len(q.plant-q.origin);
-            if(gap>2.6f){
-                q.stepCount=std::max(1,int(gap/7.24f+.5f));
-                q.stepTicks=q.stepCount*19;
-            }
+        if(guardian()){
+            q.forward=unit(flat(look),Z);
+            q.plant=q.origin;
+            q.approach=(heavy()||next==Move::Charge) && !guardianReady();
         }
         if(heavy()||next==Move::Charge||next==Move::Staff) {
             q.prior=q.wait=timing.pick(1,25,q.prior);
@@ -2293,9 +2309,9 @@ struct Fight : TitanFlight::Combat
         switch(city.move){
         case Move::Staff:return city.wait+149;
         case Move::Hammer:return city.stepTicks+city.wait+104;
-        case Move::Leap:return city.wait+117;
+        case Move::Leap:return city.stepTicks+city.wait+117;
         case Move::Fist:return city.stepTicks+city.wait+80;
-        case Move::Charge:return city.wait+ChargeWindup+RunIn;
+        case Move::Charge:return city.stepTicks+city.wait+ChargeWindup+RunIn;
         default:return -1000;
         }
     }
@@ -2326,7 +2342,7 @@ struct Fight : TitanFlight::Combat
     }
     void cityHurt(const ArenaCollision *arena=nullptr){
         float u=sat(float(HurtTicks-hurt)/RimFlight);
-        Vec out=knock*(wizard()?44.f:57.f);
+        Vec out=wizard()?knock*44.f:courtPoint(flat(hitOrigin)+knock*27.f,PlayerInset);
         Vec next=bounds(lerp(flat(hitOrigin),out,u*(2-u))+Y*(hitOrigin.y+2.2f*std::sin(Pi*u)),wizard());
         // Ordinary hurt takes a shorter flight within the court. Sweep each
         // step, including high-speed movement across a thin railing.
@@ -2346,7 +2362,10 @@ struct Fight : TitanFlight::Combat
             for(int k=0;k<16;k++){
                 if(!i) at=flat(sonic);
                 else if(wizard())at=radial(timing.pick(0,628)*.01f)*std::sqrt(float(timing.pick(9,1980)));
-                else at={timing.pick(-52,52)*1.f,0,timing.pick(-31,31)*1.f};
+                else {
+                    int x=int(CourtX-radius),z=int(CourtZ-radius);
+                    at={float(timing.pick(-x,x)),0,float(timing.pick(-z,z))};
+                }
                 bool open=true;
                 for(auto &other:q.marks)
                     if(other.at>tick-16 && len(at-other.p)<radius*1.77f)open=false;
@@ -2464,84 +2483,204 @@ struct Fight : TitanFlight::Combat
             if(t>b+69)cityCycle();
         }
     }
-    void guardianCycle(){
+    struct AttackRange {
+        float inner,outer,stance,shortest,longest,radius;
+    };
+    AttackRange guardianRange() const {
+        // Starting range, preferred spacing, weapon travel and combined
+        // contact radius. Leaps and tackles cover the remaining distance
+        // only after Petra has reached the launch band.
+        switch(city.move){
+        case Move::Fist:   return {17.f,25.f,20.f,15.f,31.f,3.35f};
+        case Move::Leap:   return {20.f,48.f,30.5f,26.f,35.f,5.6f};
+        case Move::Charge: return {16.f,45.f,31.f,ShoulderReach,49.f,4.1f};
+        default:           return {26.f,31.5f,29.f,24.f,33.f,4.9f};
+        }
+    }
+    // Rotate at a bounded rate, including when Sonic crosses directly behind.
+    void turnGuardian(Vec to,float maxTurn){
+        float a=std::atan2(dot(cross(look,to),Y),dot(look,to));
+        float yaw=std::clamp(a,-maxTurn,maxTurn);
+        look=unit(look*std::cos(yaw)+cross(Y,look)*std::sin(yaw),Z);
+        city.forward=look;
+    }
+    void faceGuardian(float maxTurn){
+        turnGuardian(unit(flat(sonic-bird),look),maxTurn);
+    }
+    bool guardianReady() const {
+        const auto r=guardianRange();
+        Vec delta=flat(sonic-bird);
+        float range=len(delta);
+        return range>=r.inner && range<=r.outer && dot(delta,look)>.989f*range;
+    }
+    Vec guardianStance(Vec toward,float range) const {
+        // Usually a direct approach or backstep. When trapped at the rim
+        // choose a clear spot around Sonic without walking through him.
+        Vec goal=flat(sonic)-toward*range;
+        if(len(guardianPlant(goal)-goal)<.01f)return goal;
+        Vec best=guardianPlant(goal);
+        float score=1.e6f;
+        for(int i=0;i<32;i++){
+            Vec p=flat(sonic)+radial(i*(2.f*Pi/32.f))*range;
+            if(len(guardianPlant(p)-p)>.01f)continue;
+            Vec delta=p-flat(bird);
+            float cost=len(delta)+.6f*len(p-goal);
+            if(swept(flat(bird-sonic),p-flat(sonic),7.5f))cost+=100.f;
+            if(cost<score){score=cost;best=p;}
+        }
+        return best;
+    }
+    void stepGuardian(){
+        auto &q=city;
+        q.stepTicks=q.t;
+        const auto r=guardianRange();
+        Vec delta=flat(sonic-bird);
+        float range=len(delta);
+        Vec toward=unit(delta,look);
+        if(range>=r.inner && range<=r.outer){
+            faceGuardian(.078f);
+            q.walkWeight=std::max(0.f,q.walkWeight-.16f);
+        }else{
+            // Re-evaluate the destination on every tick, not a fixed
+            // number of strides to the player's old position.
+            Vec path=guardianStance(toward,r.stance)-flat(bird);
+            Vec dir=unit(path,toward);
+            float sign=range<r.inner?-1.f:1.f;
+            turnGuardian(dir*sign,.078f);
+            float alignment=sat((sign*dot(look,dir)-.75f)*4.f);
+            float speed=WalkSpeed*ease(q.t/9.f)*alignment;
+            Vec next=guardianPlant(bird+look*(sign*std::min(len(path),speed)));
+            Vec moved=next-flat(bird);
+            // Advance the authored stride only by the distance traveled,
+            // including reverse steps and wall-clipped final steps.
+            q.stride+=dot(moved,look);
+            q.walkWeight=std::clamp(q.walkWeight+(len(moved)>.01f?.18f:-.14f),0.f,1.f);
+            bird=next+Y*cityHeight();
+        }
+        q.origin=q.plant=flat(bird);
+        q.approach=!guardianReady();
+    }
+    Vec guardianImpactAt(Vec aim) const {
+        const auto r=guardianRange();
+        float reach=std::clamp(dot(flat(aim-bird),look),r.shortest,r.longest);
+        return flat(bird)+look*reach+Y*std::clamp(aim.y,5.f,city.move==Move::Fist?14.f:15.f);
+    }
+    void guardianCycle(Vec old){
         auto &q=city;int t=q.t;
-        int contact=cityContact(),d=t-contact;
+        const int contact=cityContact(),d=t-contact;
         if(q.move==Move::Guarded){
+            faceGuardian(.052f);
             if(t>=59)cityBegin(q.resume);
             return;
         }
         if(q.move==Move::Storm){
+            if(t<56)faceGuardian(.043f);
             if(t==18)cue("trial/g15",.62f);
             if(t==68)cityWave(23,6.8f,52,true);
-            // The storm launches Petra. Only gain distance while the feet
-            // are off the ground, after the area hit has been resolved.
-            constexpr int discharge=120, landing=148;
+            // Recoil ends at the authored landing, before weight transfers.
+            constexpr int discharge=120, landing=144;
             if(t==discharge){
                 if(len(sonic-bird)<23.f)damage(26,bird);
                 q.launch=sonic;
-                q.forward=unit(flat(look),Z);
-                Vec away=unit(q.origin-flat(q.launch),q.forward*(-1.f));
-                q.plant=flat(bounds(q.origin+away*StormRecoil,false));
+                Vec away=unit(q.origin-flat(q.launch),-look);
+                q.plant=guardianPlant(q.origin+away*StormRecoil);
             }
             if(t>=discharge && t<=landing){
-                float u=ease(float(t-discharge)/(landing-discharge));
-                bird=lerp(q.origin,q.plant,u)+Y*cityHeight();
-                Vec aim=unit(flat(q.launch)-q.plant,q.forward);
-                float turn=std::atan2(dot(cross(q.forward,aim),Y),dot(q.forward,aim))*u;
-                look=unit(q.forward*std::cos(turn)+cross(Y,q.forward)*std::sin(turn),aim);
+                bird=lerp(q.origin,q.plant,ease(float(t-discharge)/(landing-discharge)))+Y*cityHeight();
+                faceGuardian(.067f);
             }
             if(t>=195)cityBegin(Move::Charge);
             return;
         }
-        bool rush=q.move==Move::Charge;
-        int action=t-q.stepTicks;
+        const bool rush=q.move==Move::Charge,fist=q.move==Move::Fist,leap=q.move==Move::Leap;
+        const int action=t-q.stepTicks;
+        const int lock=rush?RunIn:fist?8:10;
+        if(q.approach){stepGuardian();return;}
+        const auto zone=guardianRange();
+        // An early retreat cancels the wind-up. Once the swing, takeoff
+        // or charge has committed, let the player evade it.
+        const float gap=len(flat(sonic-bird));
+        if(d<-(leap?58:rush?22:17) &&
+           (gap>zone.outer+3.f || gap<zone.inner-3.f)){
+            cityBegin(q.move);
+            return;
+        }
+        if(d<=-lock)faceGuardian(leap?.061f:.052f);
         if(rush){
-            if(t==3)cue("trial/g24",.66f);
-            if(d==-RunIn)cue("trial/g01",.74f);
-        } else {
-            if(action==5)cue(q.move==Move::Hammer?"trial/g06":q.move==Move::Leap?"trial/g08":"trial/g12",.56f);
-            if(d==-12)cue(q.move==Move::Hammer?"trial/g09":q.move==Move::Leap?"trial/g18":"trial/g13",.64f);
-        }
-        if(d<=0){
-            if(q.stepTicks&&action<=0){
-                bird=lerp(q.origin,q.plant,float(t)/q.stepTicks)+Y*cityHeight();
-            }else if(rush){
-                if(d<=-RunIn){
-                    Vec towards=unit(flat(sonic)-q.origin,q.forward);
-                    q.forward=unit(lerp(q.forward,towards,.19f),towards);
-                }else{
-                    // Track the shoulder on the locked launch axis. If Sonic
-                    // closes in, preserve progress, not an obsolete endpoint.
-                    float u=sat((RunIn+d)/float(RunIn));
-                    Vec delta=flat(sonic)-q.origin;
-                    float projected=dot(delta,q.forward);
-                    float covered=dot(flat(bird)-q.origin,q.forward);
-                    float lead=std::max(covered,(projected-ShoulderReach)*u*(.94f+.06f*u));
-                    Vec lateral=delta-q.forward*projected;
-                    Vec at=q.origin+q.forward*lead+lateral*ease(u);
-                    bird=flat(bounds(at,false))+Y*cityHeight();
+            if(action==3)cue("trial/g24",.66f);
+            if(d==-RunIn){
+                cue("trial/g01",.74f);
+                // Commit to a straight line. Stop the body short of the target.
+                q.launch=flat(sonic);
+                Vec delta=q.launch-q.origin;
+                float distance=std::clamp(len(delta)-zone.shortest,0.f,zone.longest);
+                Vec dir=unit(delta,look);
+                q.plant=guardianPlant(q.origin+dir*distance);
+                // At a wall the direct endpoint may put one foot outside.
+                // Slide the endpoint along that edge to the intersection
+                // with the original reach circle, before launching.
+                if(distance<zone.longest && len(q.launch-q.plant)>zone.shortest+.001f){
+                    Vec nearPoint=guardianPlant(q.launch);
+                    Vec along=q.plant-nearPoint;
+                    Vec gap=q.launch-nearPoint;
+                    Vec edge=unit(along,dir);
+                    float projection=dot(gap,edge);
+                    float room=projection+std::sqrt(std::max(0.f,
+                        projection*projection+zone.shortest*zone.shortest-dot(gap,gap)));
+                    q.plant=nearPoint+edge*std::clamp(room,0.f,len(along));
                 }
-            }else if(q.move==Move::Leap){
-                Vec face=unit(flat(sonic)-q.origin,q.forward);
-                q.forward=unit(lerp(q.forward,face,.16f),face);
-                float key=107.5f*t/contact;
-                if(key<=102)q.plant=flat(bounds(sonic-q.forward*27.4f,false));
-                bird=lerp(q.origin,q.plant,ease((key-70.f)/32.f))+Y*cityHeight();
             }
-            q.strike=sonic;
+            if(d>=-RunIn && d<=0 && !q.connected){
+                float u=sat((RunIn+d)/float(RunIn));
+                Vec previous=flat(bird)+look*5.85f+Y*9.9f;
+                bird=lerp(q.origin,q.plant,u*u*(2.f-u))+Y*cityHeight();
+                // Rotate the plate toward the locked point, never the live player.
+                Vec face=unit(q.launch-q.plant,q.forward);
+                look=unit(lerp(q.forward,face,ease(u)),face);
+                // The front plate reaches 8.8 from the pivot. Sweep its
+                // volume relative to Sonic, including a boost through the run.
+                Vec plate=look*5.85f+Y*9.9f;
+                q.strike=flat(bird)+plate;
+                if(d>-RunIn && swept(previous-old,q.strike-sonic,zone.radius)){
+                    q.connected=true;
+                    if(!parry||hurt)cue("trial/g21",.63f);
+                    cityStrike();
+                }
+            }
+        }else{
+            if(action==5)cue(fist?"trial/g12":leap?"trial/g08":"trial/g06",.56f);
+            if(d==-12)cue(fist?"trial/g13":leap?"trial/g18":"trial/g09",.64f);
+            if(leap && d<=0){
+                float key=104.f*action/(contact-q.stepTicks);
+                if(key<=62.f){
+                    Vec dest=flat(sonic)-look*zone.stance-q.origin;
+                    q.plant=guardianPlant(q.origin+unit(dest)*std::min(len(dest),43.f));
+                }
+                if(key>62.f){
+                    // Correct the landing in flight, then keep the feet fixed.
+                    if(d<=-lock){
+                        Vec adjust=guardianPlant(flat(sonic)-look*zone.stance)-q.plant;
+                        q.plant+=unit(adjust)*std::min(len(adjust),.74f);
+                    }
+                    bird=lerp(q.origin,q.plant,ease((key-62.f)/42.f))+Y*cityHeight();
+                }
+            }
+            if(d<=-lock)q.launch=sonic;
+            if(d<0)q.strike=guardianImpactAt(q.launch);
+            if(!d){
+                if(!fist)raiseDust(q.strike,leap?.78f:.53f);
+                q.connected=swept(old-q.strike,sonic-q.strike,zone.radius);
+                if(!q.connected||!parry||hurt)
+                    cue(leap?"trial/g19":fist?"trial/g13":"trial/g10",.63f);
+                if(q.connected)cityStrike();
+            }
         }
-        if(!d){
-            if(!parry||hurt)
-                cue(rush?"trial/g21":q.move==Move::Leap?"trial/g19":q.move==Move::Hammer?"trial/g10":"impactL",.63f);
-            if(!rush && q.move!=Move::Fist)raiseDust(q.strike,q.move==Move::Leap?.78f:.53f);
-            cityStrike();
-            if(phase!=Phase::Orbit)return;
-        }
-        if(d>=(rush?78:q.move==Move::Fist?54:74)){
+        if(phase!=Phase::Orbit)return;
+        if(!d && !q.connected)guards=0;
+        if(d>=(rush?78:fist?54:74)){
             if(rush){q.order=0;cityBegin(Move::Hammer);}
             else if(q.move==Move::Hammer)cityBegin(Move::Leap);
-            else if(q.move==Move::Leap)cityBegin(Move::Fist);
+            else if(leap)cityBegin(Move::Fist);
             else cityBegin(Move::Storm);
         }
     }
@@ -2811,7 +2950,7 @@ struct Fight : TitanFlight::Combat
             cityHazards(old);
             if(phase!=Phase::Orbit)return;
             if(q.staggerAt>=0 && q.t>=q.staggerAt)cityBegin(Move::Dizzy);
-            else if(wizard())mageCycle();else guardianCycle();
+            else if(wizard())mageCycle();else guardianCycle(old);
         }else if(vulnerable()){
             if(q.t==8)cue(wizard()?"trial/m23":"trial/g26",.60f);
             if(wizard())bird.y=cityHeight()-4.65f*ease(q.t/30.f);
@@ -2823,9 +2962,7 @@ struct Fight : TitanFlight::Combat
         if(phase==Phase::Fall)return;
         if(!hurt && !copies() && distance()<cityRadius()-1.5f)
             sonic=bounds(bird+unit(sonic-bird,look)*(cityRadius()-1.5f),wizard());
-        if(!wizard() && (heavy()||q.move==Move::Charge))look=unit(lerp(look,q.forward,.23f),q.forward);
-        else if(!wizard() && (q.move==Move::Dizzy||q.move==Move::Guarded||q.move==Move::Storm)){}
-        else look=unit(lerp(look,unit(flat(sonic-bird),look),.15f),look);
+        if(wizard())look=unit(lerp(look,unit(flat(sonic-bird),look),.15f),look);
         combo(p);
         if(phase==Phase::Rush)cityFinish();
     }

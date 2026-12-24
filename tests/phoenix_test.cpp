@@ -696,8 +696,104 @@ static void checkGuardianRun()
     assert(len(b.impactPath(Fight::GuardianContact) - b.guardianCenter(Fight::GuardianContact)) < .001f);
 }
 
+static void checkGuardianCourt()
+{
+    using M=Fight::Move;
+    for(float x:{-1.f,1.f})for(float z:{-1.f,1.f}){
+        Fight b{};
+        b.startTrial(8);
+        b.phase=Phase::Orbit;
+        const Vec corner{(Fight::CourtX-Fight::PlayerInset)*x,10.f,(Fight::CourtZ-Fight::PlayerInset)*z};
+        assert(len(flat(corner))>60.f);
+        b.view.manual=true;
+        Pad stick{};stick.x=x;stick.y=-z;stick.held=Boost;
+        for(int i=0;i<330;++i)b.move(stick);
+        assert(len(b.sonic-corner)<.001f);
+        assert(len(b.view.velocity)<.001f);
+        b.cityBegin(M::Storm);
+        b.cityWave(23,6.8f,52,true);
+        for(const auto &mark:b.city.marks)if(mark.at>0){
+            assert(std::abs(mark.p.x)<=Fight::CourtX && std::abs(mark.p.z)<=Fight::CourtZ);
+        }
+        b.sonic=corner-Vec{x*4,0,z*6};
+        b.damage(5,b.sonic-Vec{x*4,0,z*6});
+        b.hurt=1;b.cityHurt();
+        assert(len(flat(b.sonic-corner))<.001f);
+    }
+    for(M move:{M::Hammer,M::Leap,M::Fist,M::Charge}){
+        for(int mode=0;mode<4;mode++){
+            Fight b{};
+            b.startTrial(8);b.phase=Phase::Orbit;
+            b.sonic={0,10,29};
+            b.cityBegin(move);
+            // Start moving at commitment. The same strike must miss a
+            // boosting player but connect with one who stays in its lane.
+            int steps=0;
+            while(b.city.t<b.cityContact() && ++steps<400){
+                int remaining=b.cityContact()-b.city.t;
+                int lead=move==M::Charge?Fight::RunIn:move==M::Fist?8:10;
+                Pad p{};
+                if(mode==1 && remaining<=lead){p.x=1;p.held=Boost;}
+                if(mode==2 && remaining==3)p=edge(Guard);
+                if(mode==3 && remaining==lead-1)b.sonic.y=31;
+                auto before=b.bird;
+                b.advance(p);
+                if(b.city.t<=b.city.stepTicks)
+                    assert(len(b.bird-before)<=Fight::WalkSpeed+.001f);
+                assert(std::abs(b.bird.x)<=Fight::CourtX-Fight::FootInset+.001f && std::abs(b.bird.z)<=Fight::CourtZ-Fight::FootInset+.001f);
+            }
+            assert(steps<400);
+            assert(b.city.connected==(mode==0||mode==2));
+            assert((b.health<100)==(mode==0));
+            assert((b.guards==1)==(mode==2));
+        }
+    }
+    // Approach from the opposite end of the court. A wall must not
+    // shorten the charge, and the windup stays paused until in range.
+    for(M move:{M::Hammer,M::Leap,M::Fist,M::Charge}){
+        Fight b{};
+        b.startTrial(8);b.phase=Phase::Orbit;
+        b.bird={-31.f,b.cityHeight(),43.f};
+        b.sonic={41.15f,10,-49.43f};
+        b.cityBegin(move);
+        assert(b.city.approach);
+        int ticks=0;
+        while(b.city.approach && ++ticks<400){
+            assert(b.city.t==b.city.stepTicks && b.health==100);
+            b.advance({});
+        }
+        assert(b.guardianReady() && ticks>60 && ticks<400);
+        while(b.health==100 && ++ticks<600)b.advance({});
+        assert(b.health<100 && b.city.connected && b.city.move==move);
+    }
+    Fight retreat{};
+    retreat.startTrial(8);retreat.cityCycle();
+    for(int i=0;i<16;++i)retreat.advance({});
+    assert(!retreat.city.approach);
+    retreat.sonic.z=46;
+    retreat.advance({});
+    assert(retreat.city.approach && retreat.health==100);
+    Fight track{};
+    track.startTrial(8);track.phase=Phase::Orbit;
+    track.sonic={0,10,-30};track.cityBegin(M::Hammer);
+    while(track.city.t<track.cityContact()-10)track.advance({});
+    assert(dot(track.look,unit(flat(track.sonic-track.bird)))>.999f);
+    Vec axis=track.look;
+    for(int i=0;i<10;i++){
+        track.advance({1,0});
+        assert(len(axis-track.look)<.0001f);
+    }
+    // The three parries must still open the normal stagger/finisher window.
+    Fight round{};
+    round.startTrial(8);round.cityCycle();
+    for(int t=0;t<1000 && !round.vulnerable();++t)
+        round.advance(round.city.t+3==round.cityContact()?edge(Guard):Pad{});
+    assert(round.vulnerable() && round.health==100);
+}
+
 int main()
 {
+    checkGuardianCourt();
     checkGuardianRun();
     checkFeatherContact();
     checkWaves();
