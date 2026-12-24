@@ -855,6 +855,38 @@ static void checkGuardianCourt()
         track.advance({1,0});
         assert(len(axis-track.look)<.0001f);
     }
+    // A recovery step belongs to the court, not a temporary model offset.
+    // Steer away after contact and verify the planted position survives
+    // the transition even when the attack misses or gets parried.
+    for(M move:{M::Hammer,M::Leap,M::Fist,M::Storm,M::Charge}){
+        for(int mode=0;mode<3;++mode){
+            Fight b{};
+            b.startTrial(8);b.phase=Phase::Orbit;b.look=Z;
+            b.sonic=Y*10.f+Z*23.f;
+            b.cityBegin(move);
+            int n=0;
+            while(b.city.t<(move==M::Storm?106:b.cityContact()) && ++n<400){
+                int left=b.cityContact()-b.city.t;
+                Pad p{};
+                if(mode==1 && left>0 && left<=(move==M::Fist?5:6)){p.x=1;p.held=Boost;}
+                if(mode==2 && left==3)p=edge(Guard);
+                b.advance(p);
+            }
+            assert(n<400 && b.city.move==move);
+            Vec start=b.bird;
+            Vec step=move==M::Hammer?Z*9.1372f:move==M::Fist?Z*12.3031f:
+                     move==M::Leap?Vec{-2.2985f,0,7.589f}:move==M::Storm?Z*8.4992f:Vec{};
+            int count=0;
+            while(b.city.move==move && ++count<140){
+                Vec before=b.bird;
+                b.advance({-.85f,-.25f});
+                assert(dot(b.bird-before,step)>=-.001f);
+                if(count>=45)assert(len(b.bird-(start+step))<.003f);
+            }
+            assert(count<140 && len(b.bird-(start+step))<.003f);
+            assert(len(b.city.origin-flat(b.bird))<.003f);
+        }
+    }
     // The three parries must still open the normal stagger/finisher window.
     Fight round{};
     round.startTrial(8);round.cityCycle();

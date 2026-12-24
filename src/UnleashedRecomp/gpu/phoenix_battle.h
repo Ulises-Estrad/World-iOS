@@ -2490,6 +2490,38 @@ struct Fight : TitanFlight::Combat
             if(t>b+69)cityCycle();
         }
     }
+    // The export subtracts a linear translation to put each take back
+    // at zero. These are the differences between its impact and end
+    // keys in court units (including the leap's lateral displacement).
+    // Transfer the travel to the fight while the recovery foot steps.
+    struct FollowThrough {
+        Vec step;
+        float impact,plant;
+        float fraction(float key) const {return ease((key-impact)/(plant-impact));}
+        Vec world(Vec facing) const {return facing*step.z+cross(Y,facing)*step.x;}
+    };
+    static FollowThrough followThrough(Move move){
+        switch(move){
+        case Move::Hammer:return {{0,0,9.1372f},104,144};
+        case Move::Leap:return {{-2.2985f,0,7.5890f},104,144};
+        case Move::Fist:return {{0,0,12.3031f},80,104};
+        // The spin starts 6.097 behind the opening stance and lands
+        // 14.5962 ahead of that take's origin.
+        case Move::Storm:return {{0,0,8.4992f},106,144};
+        default:return {{},0,1};
+        }
+    }
+    static constexpr float RecoveryRate=1.04f;
+    void carryGuardian(float key){
+        const auto motion=followThrough(city.move);
+        if(key==motion.impact){
+            city.origin=flat(bird);
+            city.plant=guardianPlant(city.origin+motion.world(look));
+        }
+        // Resolve the landing once. The next move inherits this position
+        // even on a miss, a parry or a change in Sonic's direction.
+        bird=lerp(city.origin,city.plant,motion.fraction(key))+Y*cityHeight();
+    }
     struct AttackRange {
         float engage,shortest,longest,radius;
     };
@@ -2566,9 +2598,10 @@ struct Fight : TitanFlight::Combat
             return;
         }
         if(q.move==Move::Storm){
-            // Keep the storm's pivot fixed. Track Sonic with the leading
-            // warning circle until the final dodge window, then discharge.
-            if(t<64 || t>144)turnGuardian(sonic,.16f);
+            // The airborne spin owns its landing. Only the warning
+            // circle tracks Sonic during the turn.
+            if(t<64 || t>150)turnGuardian(sonic,.16f);
+            if(t>=106 && t<=144)carryGuardian(float(t));
             if(t==18)cue("trial/g15",.62f);
             if(t==68)cityWave(23,6.8f,52,true);
             if(t>68 && t<=110)
@@ -2659,6 +2692,7 @@ struct Fight : TitanFlight::Combat
                 }
             }
             if(d<0)q.strike=guardianImpactAt(q.launch);
+            else carryGuardian(followThrough(q.move).impact+RecoveryRate*d);
             if(!d){
                 if(!fist)raiseDust(q.strike,leap?.78f:.53f);
                 q.connected=swept(old-q.strike,sonic-q.strike,zone.radius);

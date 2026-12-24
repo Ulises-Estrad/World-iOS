@@ -73,12 +73,25 @@ struct Runtime
             // The wind-up ends nine units behind the loop's local origin.
             p[ref].p.z=-p[0].p.z;
         });
+        using Fight=Phoenix::Fight;
+        using Move=Fight::Move;
+        // Keep the impact's actor offset and the original animated
+        // Reference, hip and leg keys. The simulation now carries the
+        // final step, so remove just its share in local space.
+        auto carry=[&](const char *name,Move move){
+            const auto motion=Fight::followThrough(move);
+            auto anchor=rig.clips.at(name).at(int(motion.impact/2)*rig.N).p;
+            keys(name,[&](Pose *p,float t){
+                if(t<motion.impact)return;
+                auto local=motion.step*(motion.fraction(t)/size);
+                p[0].p.z=anchor.z-local.z;
+                p[0].p.x=anchor.x-local.x;
+            });
+        };
         keys("storm",[&](Pose *p,float t){
-            // The spin starts at a fresh origin. Carry the previous stance
-            // through the splice and recenter only during the airborne turn.
-            if(t>=64.f)p[0].p.z-=6.10f*(1-ease((t-64.f)/46.f))/size;
-            if(t>=144.f)p[ref].p.z=-p[0].p.z;
-            else if(t>120.f)p[0].p.z-=(p[0].p.z+p[ref].p.z)*ease((t-120.f)/24.f);
+            if(t<64.f)return;
+            auto motion=Fight::followThrough(Move::Storm);
+            p[0].p.z=(-6.097f-motion.step.z*motion.fraction(t))/size;
         });
         keys("hammer",[&](Pose *p,float t){
             if(t>=92.f)p[0].p.z-=1.94f*(1-ease((t-92.f)/10.f))/size;
@@ -101,6 +114,9 @@ struct Runtime
             float across=std::lerp(1.22f,-4.82f,ease(u));
             p[ref].p.x=across/size-p[0].p.x-p[hip].p.x;
         });
+        carry("hammer",Move::Hammer);
+        carry("leap",Move::Leap);
+        carry("fist",Move::Fist);
     }
     void loadTrials(unsigned route)
     {

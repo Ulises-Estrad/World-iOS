@@ -196,7 +196,7 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
                     rig.pose[i]=Rig::interpolate(base[i],rig.pose[i],off);
         }else{
             const float key=step==C::Fist?80.f:104.f;
-            at=t<beat?key*action/(beat-q.stepTicks):key+(t-beat)*1.04f;
+            at=t<beat?key*action/(beat-q.stepTicks):key+(t-beat)*Fight::RecoveryRate;
             clip(step==C::Hammer?"hammer":step==C::Leap?"leap":"fist",at,
                  1-Phoenix::ease((at-(step==C::Fist?114:158))/22.f));
         }
@@ -249,6 +249,21 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
         float age=t-Fight::LiftHit+2;
         float reaction=Phoenix::ease(age/8.f)*(1-Phoenix::ease((age-18)/32));
         clip("recoil",std::min(40.f,age*.72f),reaction);
+    }
+    if(!mage && b.heavy()){
+        // Near the rim, shorten the stride as the foot comes forward.
+        // Once planted, the missing part of that step must not creep
+        // back into the pose as the world position approaches the wall.
+        const auto motion=Fight::followThrough(step);
+        const float liftOff=step==C::Fist?72.f:step==C::Leap?62.f:92.f;
+        if(at>liftOff && at<motion.plant){
+            Vec base=step==C::Leap && t<beat?q.plant:q.origin;
+            Vec end=base+motion.world(b.look);
+            Vec trim=Fight::guardianPlant(end)-end;
+            float weight=Phoenix::ease((at-liftOff)/(motion.impact-liftOff))-motion.fraction(at);
+            rig.pose[0].p.x+=dot(trim,cross(Y,b.look))*weight/size;
+            rig.pose[0].p.z+=dot(trim,b.look)*weight/size;
+        }
     }
     rig.finishSample();
     if(mage){
