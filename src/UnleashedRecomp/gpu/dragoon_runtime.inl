@@ -34,6 +34,7 @@ static void line(Battle &b, Audio &a, const char *key, float gain=.58f)
 static void start(Battle &b, Audio &audio)
 {
     fight=Fight{};
+    DragoonRoute::intro=true;
     fight.timing=TitanFlight::AttackTiming::fresh();
     DragoonRoute::clearTicks=-1;
     replyAt=-1;
@@ -237,6 +238,8 @@ static void advance(Battle &b,Audio &audio,Dragoon::Input input,int releaseAt)
     bool breakSound=false;
     auto sweepHull=[&](const Fight &tick){return scene.launchContact(tick,breakSound);};
     fight.step(input,muzzle,sweepHull);
+    // Tick IntroTicks switches phases. The next step accepts flight input.
+    if (fight.tick==Fight::IntroTicks+1) DragoonRoute::intro=false;
     if (!fight.age && fight.launched()) scene.lastHull=scene.launchHull(fight);
     if (breakSound && fight.cue!=Cue::Explosion) play(audio,"explosionnaparm",.17f);
     if (fight.chimeTick==fight.tick)

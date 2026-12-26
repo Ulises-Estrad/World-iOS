@@ -34,6 +34,7 @@ enum class TitanPhase : unsigned
 };
 static std::atomic<TitanPhase> titanPhase{TitanPhase::Idle};
 static std::atomic<unsigned> titanDirector{0};
+static std::atomic<bool> titanAwaitingDirector{false};
 static std::atomic<bool> titanResults{false};
 static std::atomic<bool> titanImproved{false};
 bool TitanImprovedTime() { return titanImproved.load(); }
@@ -117,8 +118,23 @@ extern "C" void SoloTitanBegin(unsigned owner)
     titanFinishTime = -1.f;
     DragoonRoute::clearTicks = -1;
     titanResults = false;
+    titanAwaitingDirector = false;
     titanDirector = owner;
     titanPhase = TitanPhase::Pending;
+}
+// The host resets its combat before the native reload constructs the new
+// shield. Keep the handoff armed independently until that factory runs.
+void TitanExpectDirector()
+{
+    titanAwaitingDirector = titanPhase == TitanPhase::Fighting;
+}
+extern "C" void SoloTitanRebuilt(unsigned owner)
+{
+    if (owner && titanPhase == TitanPhase::Fighting && titanAwaitingDirector.exchange(false))
+    {
+        LOGFN("Titan: restart director {} -> {}", titanDirector.load(), owner);
+        titanDirector = owner;
+    }
 }
 extern "C" int SoloTitanState(unsigned owner)
 {
@@ -241,6 +257,7 @@ static bool CheckTitan()
         }
         return !TitanMenuActive();
     }
+    titanAwaitingDirector = false;
     if (TitanAborted())
     {
         titanDirector = 0;
@@ -248,7 +265,6 @@ static bool CheckTitan()
     }
     else
     {
-        titanPhase = TitanPhase::Cleared;
         if ((PhoenixRoute::selected || DragoonRoute::selected) && titanFinishTime.load()>=0)
         {
             using SuperRecords::Slot;
@@ -260,6 +276,8 @@ static bool CheckTitan()
                 LOGN_WARNING("Could not save the Super Sonic boss record.");
             titanImproved=improved;
         }
+        // Publish only after the native result packet can read the record flag.
+        titanPhase = TitanPhase::Cleared;
     }
     return false;
 }

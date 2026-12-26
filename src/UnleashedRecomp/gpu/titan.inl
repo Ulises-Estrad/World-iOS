@@ -2597,7 +2597,14 @@ bool TitanRestartCheckpoint()
     using namespace TitanNative;
     const bool native = PhoenixRoute::selected || DragoonRoute::selected;
     if (!retryRequested)
+    {
         restartBegin = native ? titanMillis() : 0;
+        if (native)
+        {
+            extern void TitanExpectDirector();
+            TitanExpectDirector();
+        }
+    }
     retryRequested = true;
     return native;
 }

@@ -13,6 +13,8 @@ inline constexpr std::string_view sequence = "GoToEggManLandBoss";
 inline std::atomic_bool selected{false}, routeLoaded{false};
 // Count only the current attempt, from control to the last jab. Share
 // the exact 60 Hz tick with the guest's time row and score conversion.
+// The native clock can advance between the host reset and the HUD draw.
+inline std::atomic_bool intro{false};
 inline std::atomic_int clearTicks{-1};
 inline constexpr auto rankLimits=SuperRecords::limits;
 inline constexpr unsigned score(int ticks) { return SuperRecords::points(ticks); }

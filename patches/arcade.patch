@@ -2995,7 +2995,7 @@ index 02f49ee..bc9aee9 100644
  };
  
  struct CsdModifier
-@@ -801,6 +954,65 @@
+@@ -801,6 +954,67 @@
              return {};
  
          path = findResult->second;
@@ -3036,6 +3036,8 @@ index 02f49ee..bc9aee9 100644
 +        }
 +        if ((TitanOnResults() || (TitanLiveActive() && (TitanMenuActive() || TitanFinishing()))) && g_titanTimePaths.contains(path))
 +            return CsdModifier{ SKIP };
++        if (DragoonRoute::selected && TitanLiveActive() && DragoonRoute::intro && g_titanTimePaths.contains(path))
++            return CsdModifier{ SKIP };
 +        if (PhoenixRoute::selected && TitanLiveActive() && PhoenixRoute::hud != PhoenixRoute::Hud::Visible &&
 +            g_titanTimePaths.contains(path))
 +        {
@@ -3061,7 +3063,7 @@ index 02f49ee..bc9aee9 100644
      }
  
      auto findResult = g_modifiers.find(path);
-@@ -931,6 +1143,9 @@
+@@ -931,6 +1145,9 @@
          modifier = g_sceneModifier.value();
      }
  
@@ -3071,7 +3073,7 @@ index 02f49ee..bc9aee9 100644
      if ((modifier.flags & SKIP) != 0)
      {
          return;
-@@ -962,6 +1177,18 @@
+@@ -962,6 +1179,18 @@
      // Tornado Defense UI is squashed at 4:3, presumably to work around an explicit translation issue.
      bool squash = Config::AspectRatio == EAspectRatio::OriginalNarrow && (modifier.flags & TORNADO_DEFENSE) != 0;
  
@@ -3090,7 +3092,7 @@ index 02f49ee..bc9aee9 100644
      uint32_t size = ctx.r5.u32 * stride;
      ctx.r1.u32 -= size;
  
-@@ -972,6 +1199,8 @@
+@@ -972,6 +1201,8 @@
          {
              return reinterpret_cast<be<float>*>(stack + index * stride);
          };
@@ -3099,7 +3101,7 @@ index 02f49ee..bc9aee9 100644
  
      // Subtract half a pixel from loading arrows to prevent transparent pixels surrounding them from leaking into the texture filtering.
      if (Video::s_viewportHeight > 720 && (modifier.flags & LOADING_ARROW) != 0 && stride == 0x14)
-@@ -1134,6 +1363,65 @@
+@@ -1134,6 +1365,65 @@
          BlackBar::g_loadingBlackBarMax = ImVec2{ position[0], position[1] };
      }
  

@@ -56,6 +56,10 @@ s=s.replace(mark,'static void SoloGaiaRank(PPCContext& ctx, uint8_t* base) {'+he
     f31.f64 = 0.0;
     """+dispatch+tail+'\n}\n\n'+mark)
 p.write_text(s)
+# Native Restart can construct a fresh shield before its first director update.
+# Use the factory's constructor return, including when the allocator reuses it.
+edit(126,'AC02C0','sub_82ABFE68(ctx, base);',"""sub_82ABFE68(ctx, base);
+    { extern void SoloTitanRebuilt(unsigned); SoloTitanRebuilt(ctx.r3.u32); }""")
 edit(126,'ABF158','// bl 0x82ab7db8',"""// The Titan controller owns the shield director from the last head through the result.
     {
         extern int SoloTitanState(unsigned);
