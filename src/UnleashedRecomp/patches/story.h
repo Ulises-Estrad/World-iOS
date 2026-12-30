@@ -7,6 +7,10 @@
 namespace Story {
 enum class Movie : unsigned { None, Fleet, Awakening, Colossus, Perfect };
 inline std::atomic<Movie> requested{Movie::None};
+// File opens can occur on a loader thread while the map or previous
+// stage still owns the screen. Only a finished loading transition may
+// release a stage movie to the presentation thread.
+inline std::atomic<Movie> nextStage{Movie::None};
 inline std::atomic_bool ranGaia{false};
 inline bool openingShown = false;
 
@@ -19,8 +23,7 @@ inline void title() {
 
 inline void select(std::string_view sequence) {
     ranGaia = false;
-    if (sequence == "GoToDarkGaia")
-        requested = Movie::Colossus;
+    nextStage = sequence == "GoToDarkGaia" ? Movie::Colossus : Movie::None;
 }
 
 // Only a run-to-shield transition belongs to Dark Gaia. The direct Super
@@ -28,8 +31,17 @@ inline void select(std::string_view sequence) {
 inline void stage(std::string_view name, bool run, bool shield) {
     if (run) ranGaia = true;
     if (shield && ranGaia.exchange(false))
-        requested = Movie::Perfect;
-    if (name == "WorldMap") ranGaia = false;
+        nextStage = Movie::Perfect;
+    if (name == "WorldMap") {
+        ranGaia = false;
+        nextStage = Movie::None;
+    }
+}
+
+inline void loadingFinished() {
+    Movie m = nextStage.load();
+    if (m == Movie::None || (m == Movie::Colossus && !ranGaia)) return;
+    if (nextStage.compare_exchange_strong(m, Movie::None)) requested = m;
 }
 
 struct SkipHold {
@@ -60,7 +72,7 @@ inline void act5Ranks(Table& table) {
     table.DRank = 60000;
 }
 
-void playPending();
-bool paint();
+Movie playPending();
+bool drawMovie();
 bool mix(float* samples, unsigned frames, unsigned channels);
 }

@@ -83,7 +83,11 @@ void upload(plm_frame_t* frame) {
 }
 
 bool mix(float* samples, unsigned frames, unsigned channels) {
-    if (!playing.load(std::memory_order_acquire)) return false;
+    if (!playing.load(std::memory_order_acquire)) {
+        if (requested.load() == Movie::None) return false;
+        std::fill_n(samples, frames * channels, 0.f);
+        return true;
+    }
     std::lock_guard lock(audioLock);
     if (!soundtrack) return false;
     std::fill_n(samples, frames * channels, 0.f);
@@ -102,14 +106,15 @@ bool mix(float* samples, unsigned frames, unsigned channels) {
     return true;
 }
 
-bool paint() {
-    if (!picture) return false;
-    auto* draw = ImGui::GetForegroundDrawList();
+bool drawMovie() {
+    // Between the old scene and the first decoded frame present the
+    // cleared movie target. Never redraw the outgoing scene or its HUD.
+    if (!picture) return requested.load() != Movie::None;
+    auto* draw = ImGui::GetBackgroundDrawList();
     const ImVec2 size = ImGui::GetIO().DisplaySize;
     const float scale = std::min(size.x / picture->width, size.y / picture->height);
     const float x = (size.x - picture->width * scale) * .5f;
     const float y = (size.y - picture->height * scale) * .5f;
-    draw->AddRectFilled({0,0}, size, IM_COL32_BLACK);
     draw->AddImage(picture, {x,y}, {size.x-x,size.y-y});
     if (ring > 0) {
         const float unit = std::max(14.f, size.y * .032f);
@@ -140,10 +145,7 @@ bool paint() {
     return true;
 }
 
-void playPending() {
-    if (requested == Movie::None || std::this_thread::get_id() != g_presentThreadId) return;
-    const Movie movie = requested.exchange(Movie::None);
-    if (movie == Movie::None) return;
+static void play(Movie movie) {
     static constexpr const char* files[] = {"", "Fleet", "Awakening", "Colossus", "Perfect"};
     const std::string name = files[unsigned(movie)];
     const auto dir = GetGamePath() / "Story";
@@ -232,6 +234,20 @@ void playPending() {
         releaseMask = skipPadButton;
     picture = nullptr;
     LOGFN("Story movie {} finished at {:.2f}, skip={}",name,elapsed,skipAt>=0);
+}
+
+Movie playPending() {
+    if (requested == Movie::None || std::this_thread::get_id() != g_presentThreadId)
+        return Movie::None;
+    // Let the native loader retire its last job under the blank movie
+    // target. Neither side of the wipe resumes after the movie.
+    const Movie next = requested.load();
+    if (App::s_isLoading && (next == Movie::Perfect || next == Movie::Colossus))
+        return Movie::None;
+    const Movie movie = requested.exchange(Movie::None);
+    if (movie != Movie::None) play(movie);
+    // A missing or unsupported stream must release the same continuation.
+    return movie;
 }
 }
 

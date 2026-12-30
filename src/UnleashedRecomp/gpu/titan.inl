@@ -825,7 +825,11 @@ struct View
         spin(halo, 1.25f, -t, XMVectorSet(1,.41f,.75f,fade));
         spin(spark, 2.94f, 2 * t, XMVectorSet(1,.86f,.98f,fade));
         if (shot > .001f)
-            spin(fog, 3.6f, -1.5f * t, XMVectorSet(1,.41f,.89f,shot * .92f));
+        {
+            spin(fog, 5.2f, -1.5f * t, XMVectorSet(1,.58f,.94f,shot));
+            spin(halo, 6.5f, -.8f * t, XMVectorSet(.86f,.54f,1,.68f * shot));
+            spin(spark, 4.4f, t, XMVectorSet(1,.88f,.98f,shot));
+        }
     }
     void beam(V from, V to, float r, V color, int mode = 4)
     {
@@ -1166,7 +1170,15 @@ void drawScene(View &g, Battle &b, bool prepare)
             // the combat cylinder, including its spin-up and final fade.
             M rays(right * (dim * g.aspect), up * dim, XMVectorSetW(forward-right*(dim*g.aspect*XMVectorGetX(jitter))-up*(dim*XMVectorGetY(jitter)), BeamReach), XMVectorSetW(source, width));
             if (width > .01f)
-                g.draw(g.eyeBeam, rays, 8, XMVectorSetW(axis,alpha));
+            {
+                // Use the shield's eff_boss_dg_laser00_00 mesh along the
+                // collision axis. Its UV track runs from 0 to 1 over keys
+                // 0..59. Fill the open end when looking inside the tube.
+                g.draw(g.eyeBeam, rays, 8, XMVectorSetW(axis,alpha*(1.f-.64f*visibility)));
+                g.shotTime = float((2-b.left)%60)/59.f;
+                g.beam(source,source+axis*BeamReach,width,
+                    XMVectorSet(1,.81f,.98f,alpha),16);
+            }
         }
     }
     if (!hydrasSubmitted)
@@ -1278,11 +1290,11 @@ static int shieldFrames = 0;
 static float shieldSlide = 0.f;
 static bool shieldWarmup = false;
 static std::atomic<bool> retryRequested{false};
-static std::atomic<std::uint64_t> restartBegin{0};
-constexpr unsigned restartDuration = 240;
+static bool restartShield = false;
+// Keep death fades separate from the game's Pause > Restart reload.
 static bool restartLoading()
 {
-    return retryRequested && (PhoenixRoute::selected || DragoonRoute::selected) && App::s_isLoading;
+    return App::s_isLoading && fighting && !leaving;
 }
 static std::atomic<bool> sharedGauge{false};
 static atomic<bool> blockPause{false};
@@ -1338,12 +1350,7 @@ static void hud(View &g, Battle &b)
 void Paint()
 {
     shieldWarmup = false;
-    if (auto start = restartBegin.load(); start && retryRequested)
-    {
-        if (current && !App::s_isLoading)
-            current->box(0,0,1280,720,0,ease(float(titanMillis()-start)/restartDuration));
-        return;
-    }
+    if (restartLoading()) return;
     if (PhoenixRoute::selected)
     {
         shieldUpdate = false;
@@ -1390,13 +1397,14 @@ void Paint()
         // reveal so it lasts just as long at 30, 60 and 120 Hz.
         if (auto start = resultFadeStart.load(); start && current)
         {
-            // Hold white until SoloTitanState consumes Cleared. The director
-            // starts the real rank screen on its own update, even at low FPS.
+            // The movie ended on black. Wait for the native results packet
+            // before revealing it, even when one guest update takes several frames.
+            const auto color = DragoonRoute::selected ? 0 : 0xffffff;
             if (dragoonAwaitingRank)
             {
                 if (!TitanOnResults() && DragoonRoute::selected && !App::s_isLoading)
                 {
-                    current->box(0,0,1280,720,0xffffff);
+                    current->box(0,0,1280,720,color);
                     return;
                 }
                 dragoonAwaitingRank = false;
@@ -1404,7 +1412,7 @@ void Paint()
             }
             float age = float(titanMillis() - start) * .001f;
             if (age < 1.25f)
-                current->box(0,0,1280,720,0xffffff,1.f-ease((age-.42f)/.83f));
+                current->box(0,0,1280,720,color,1.f-ease((age-.42f)/.83f));
             else
                 resultFadeStart = 0;
         }
@@ -2545,7 +2553,7 @@ int TitanAttempt(bool &approaching,bool &resetting)
 }
 bool TitanMenuActive()
 {
-    return TitanNative::menu.load() || (TitanNative::retryRequested && TitanNative::restartBegin);
+    return TitanNative::menu.load() || TitanNative::retryRequested;
 }
 bool TitanSharedGauge()
 {
@@ -2579,34 +2587,30 @@ void TitanUpdateExit(bool loading, const void *scene)
         return;
     }
     wiping |= loading;
-    if (wiping && (!loading || !scene || scene != outgoing))
+    if (wiping && (!loading || !scene || scene != outgoing || TitanNative::restartShield))
     {
+        TitanNative::restartShield = false;
         TitanNative::abandon = true;
         TitanNative::leaving = false;
         wiping = false;
     }
 }
-bool TitanRestartFading()
+void TitanRestartCheckpoint()
 {
-    using namespace TitanNative;
-    auto start = restartBegin.load();
-    return start && retryRequested && titanMillis()-start < restartDuration;
-}
-bool TitanRestartCheckpoint()
-{
-    using namespace TitanNative;
-    const bool native = PhoenixRoute::selected || DragoonRoute::selected;
-    if (!retryRequested)
+    // The last phase follows a playable shield. Restart that native stage
+    // and retire the duel before its replacement camera takes over. Death
+    // still uses the duel checkpoint. Standalone missions rebind instead.
+    if (!PhoenixRoute::selected && !DragoonRoute::selected)
     {
-        restartBegin = native ? titanMillis() : 0;
-        if (native)
-        {
-            extern void TitanExpectDirector();
-            TitanExpectDirector();
-        }
+        TitanNative::restartShield = true;
+        TitanAbandonStage();
+        return;
     }
-    retryRequested = true;
-    return native;
+    if (!TitanNative::retryRequested.exchange(true))
+    {
+        extern void TitanExpectDirector();
+        TitanExpectDirector();
+    }
 }
 void TitanShieldHUD()
 {
@@ -2732,8 +2736,6 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
             gauge = 100.f;
             Egg::pendingWorld = prepared = composited = false;
         }
-        else
-            b.requestRetry();
         taps = 0;
         acc = 0;
         last = Clock::now();

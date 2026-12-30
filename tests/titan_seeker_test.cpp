@@ -18,7 +18,8 @@ static float length3(V a) { return std::sqrt(dot3(a,a)); }
 static V unit(V a) { return a*(1.f/length3(a)); }
 #include "titan_seeker.inl"
 
-static bool reaches(V head,float pace,int run,int side)
+static bool reaches(V head,float pace,int run,int side,float turn=1.f,
+                    float start=9.f,float speed=TitanFlight::Boost)
 {
     V player{0,-.6f,136};
     V velocity{};
@@ -28,14 +29,15 @@ static bool reaches(V head,float pace,int run,int side)
     {
         V prev=player, old=s.pos;
         V desired=unit(V{}-player);
-        if (side && length3(player-s.pos)<pace*9.f) desired={float(side),0,0};
+        if (side && length3(player-s.pos)<pace*start)
+            desired=unit(V{side*turn,0,turn-1.f});
         if (t>=run)
         {
-            velocity=velocity+(desired*TitanFlight::Boost-velocity)*TitanFlight::Acceleration;
+            velocity=velocity+(desired*speed-velocity)*TitanFlight::Acceleration;
             player=player+velocity;
         }
         bool ballistic=s.committed;
-        s.pos=s.advance(player,player-prev);
+        s.pos=s.advance(player,player-prev,{});
         if (s.committed && !ballistic) released=s.speed;
         if (ballistic) assert(length3(released-s.speed)==0);
         assert(std::abs(length3(s.speed)-pace)<.00005f);
@@ -65,11 +67,18 @@ int main()
                -1.8f+1.6f*std::sin(wave*.75f)};
         ++cases;
         hits+=reaches(head,speed*.01f,run,0);
-        for (int side : {-1,1}) dodged+=!reaches(head,speed*.01f,run,side);
+        for (int side : {-1,1})
+        {
+            dodged+=!reaches(head,speed*.01f,run,side);
+            // Both an early bank and a gentle turn at cruising speed must
+            // work without the old single-tick acceleration threshold.
+            assert(!reaches(head,speed*.01f,run,side,.25f,26.f));
+            assert(!reaches(head,speed*.01f,run,side,.25f,16.f,TitanFlight::Cruise));
+        }
     }
     // A past or coincident target cannot turn a projectile around.
     Seeker miss{{0,0,0},{0,0,1.2f},{0,0,0}};
-    miss.advance({0,0,-1},{});
+    miss.advance({0,0,-1},{},{});
     assert(miss.committed && miss.speed.z==1.2f);
     std::printf("Hydra straight boost hits %d/%d, late breaks cleared %d/%d\n",hits,cases,dodged,2*cases);
     std::fflush(stdout);

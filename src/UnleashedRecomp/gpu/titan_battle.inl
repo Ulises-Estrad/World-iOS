@@ -43,20 +43,20 @@ static constexpr int EventStart = 116 + WinFade + WinHold - BurstTicks;
 // The Inspire scene runs from 0 through 254 at 30 Hz. Hold the last
 // completely white frame briefly while passing control to stage success.
 static constexpr int EventTicks = 254 * 2, WinRelease = EventStart + EventTicks + 12;
-// The nearest farwall is 160.2 units from the eye. Reserve space for the
-// backdrop and follow camera. Ceiling outcrops drop from 25 to 11 at the rim.
+// Reserve space for the far wall, floor and follow camera. Individual
+// ceiling outcrops are in arenaTerrain, not rings around the entire arena.
 static constexpr float Edge = 136.f, Near = 23.f, PlayerRadius = .034f;
 static constexpr float EyeRadius = 2.04f, LaserRadius = 1.4f, BeamReach = Edge + 8.f;
-static constexpr int BeamTicks = 210; // 3.5 seconds at 60 simulation ticks/s
+// Shield command 2. The charge and discharge are paced from the retail
+// stage capture. FINAL_DARKGAIA_LASER_DAMAGE comes from Boss.prm.xml.
+static constexpr int BeamCharge = 135, BeamTicks = 225, BeamDamage = 25;
 static constexpr float FlightSpeed=TitanFlight::Cruise, BoostSpeed=TitanFlight::Boost, BeamSpeed=.454f;
 static_assert(FlightSpeed < BeamSpeed && BeamSpeed < BoostSpeed);
 #include "titan_terrain.inl"
 static V insideStage(V origin, V at)
 {
     V offset=at-origin;
-    float planar=length3(XMVectorSetY(offset,0));
-    float limit=21.f - 7.f*ease((planar-46.f)/18.f) - 8.f*ease((planar-100.f)/20.f);
-    offset=XMVectorSetY(offset,clamp(XMVectorGetY(offset),-17.f,limit));
+    offset=XMVectorSetY(offset,clamp(XMVectorGetY(offset),-17.f,21.f));
     float d=length3(offset);
     if(d<.001f) return origin+v(0,0,12.5f);
     return origin+offset*(clamp(d,12.5f,Edge)/d);
@@ -538,7 +538,7 @@ struct Battle
         V wanted = stun ? mix(launchFrom, launchTo, 1 - powf(float(stun - 1) / (LaunchTicks - 1), 2.24f))
                         : pos + velocity;
         V next = insideStage(eye,wanted);
-        V slide = arenaTerrain.move(pos,next);
+        V slide = arenaTerrain.move(pos,next,PlayerRadius);
         if(!stun && length3(slide-next)>.0001f)
             velocity=slide-pos;
         pos = insideStage(eye,slide);
@@ -645,18 +645,12 @@ struct Battle
         // The arm tracks through the wind-up and almost the entire sweep.
         // The eye locks its initial line early enough to dodge the first pulse.
         flight = kind == Laser ? 10 : kind == Claw ? 3 : 0;
-        duration = left = kind == Laser   ? random(159, 193)
+        duration = left = kind == Laser   ? BeamCharge
                           : kind == Rocks ? random(94, 123)
                           : kind == Roar  ? 28
                                           : random(65, 82);
         if (kind == Laser)
-        {
-            // Keep the third close attack eligible at the original 324 ticks.
-            // Reserve full beam time and shorten only that crowded wind-up.
-            if (z <= Near && closeTicks > 0)
-                left = duration = min(duration, max(104, roarLimit() - BeamTicks - 10 - closeTicks));
             a.play("laser", .43f);
-        }
         if (kind == Rocks)
         {
             nextRockRadius = 3.05f + random(0, 86) * .01f;
@@ -673,7 +667,7 @@ struct Battle
         // Close with the nearest hand. Leave enough time to finish the
         // motion before the cumulative repulsion takes priority.
         const int room = roarLimit() - closeTicks;
-        bool laser = distant ? beat++ % 3 == 1 : (++closeMoves % 3 == 0 && room >= 114 + BeamTicks);
+        bool laser = distant ? beat++ % 3 == 1 : (++closeMoves % 3 == 0 && room >= BeamCharge + BeamTicks + 10);
         if (!distant && room < 96)
         {
             idle = room + 1;
@@ -754,7 +748,7 @@ struct Battle
         for (auto &shot : seekers)
         {
             V old = shot.pos;
-            shot.pos = shot.advance(pos,pos-prev);
+            shot.pos = shot.advance(pos,pos-prev,eye);
             shot.trail = mix(shot.trail, old, .23f);
             ++shot.age;
             passBy(a, old - prev, shot.pos - pos, 12.f, shot.passed, false);
@@ -844,7 +838,7 @@ struct Battle
                 spent = true;
                 if (!stun)
                     a.play("beamHit", .34f);
-                push(a, 23);
+                push(a, BeamDamage);
             }
         }
         else if (kind == Rocks && volley < VolleyCount && left <= -nextPair)

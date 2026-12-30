@@ -43,7 +43,7 @@ struct StageTerrain
             return b+(c-b)*((d4-d3)/max(.0000001f,d4-d3+d5-d6));
         return a+(ab*vb+ac*vc)/max(.0000001f,va+vb+vc);
     }
-    V move(V start, V end, float radius=.44f) const
+    V move(V start, V end, float radius) const
     {
         if (groups.empty()) return end;
         const int n=max(1,int(ceilf(length3(end-start)/(.45f*radius))));

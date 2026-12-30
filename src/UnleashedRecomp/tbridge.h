@@ -29,6 +29,7 @@ enum class TitanPhase : unsigned
     Idle,
     Pending,
     Fighting,
+    Cinematic,
     Cleared,
     Ranked
 };
@@ -274,11 +275,18 @@ static bool CheckTitan()
             bool improved=false;
             if (!SuperRecords::record(GetSaveFilePath(true),slot,DragoonRoute::clearTicks.load(),&improved))
                 LOGN_WARNING("Could not save the Super Sonic boss record.");
-            if (DragoonRoute::selected) Story::requested = Story::Movie::Awakening;
             titanImproved=improved;
         }
-        // Publish only after the native result packet can read the record flag.
-        titanPhase = TitanPhase::Cleared;
+        // The battle has released its actors, audio and input. Retain only
+        // the director and frozen result data until the movie relinquishes
+        // presentation. No rank request can be consumed during playback.
+        if (DragoonRoute::selected)
+        {
+            titanPhase = TitanPhase::Cinematic;
+            Story::requested = Story::Movie::Awakening;
+        }
+        else
+            titanPhase = TitanPhase::Cleared;
     }
     return false;
 }

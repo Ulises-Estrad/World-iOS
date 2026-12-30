@@ -24,18 +24,29 @@ int main() {
     ObserveBossArchive("#BossFinalDarkGaia.arl");
     assert(requested == Movie::None);
     ArcadeMusic::BeginStage(ArcadeNative::FindStage("GoToDarkGaia"));
-    assert(requested.exchange(Movie::None) == Movie::Colossus);
+    loadingFinished(); // The outgoing world map must not release this cue.
+    assert(requested == Movie::None);
     ObserveBossArchive("#BossDarkGaia1_1Run.ar.00");
+    assert(requested == Movie::None);
+    loadingFinished();
+    assert(requested.exchange(Movie::None) == Movie::Colossus);
+    loadingFinished();
+    assert(requested == Movie::None);
     ObserveBossArchive("#BossDarkGaia1_2Run.arl");
     ObserveBossArchive("#BossDarkGaia1_3Run.arl");
     ObserveBossArchive("BossFinalDarkGaia.arl"); // prefetch only
     assert(requested == Movie::None);
     ObserveBossArchive("#BossFinalDarkGaia.arl");
+    assert(requested == Movie::None);
+    loadingFinished();
     assert(requested.exchange(Movie::None) == Movie::Perfect);
+    loadingFinished();
+    assert(requested == Movie::None);
     ObserveBossArchive("#BossFinalDarkGaia.ar.00");
     ObserveBossArchive("#BossDarkGaia1_1Run.arl");
     ObserveBossArchive("#WorldMap.arl");
     ObserveBossArchive("#BossFinalDarkGaia.arl");
+    loadingFinished();
     assert(requested == Movie::None);
     struct Grades { unsigned SRank, ARank, BRank, CRank, DRank; };
     for (unsigned original : {120000,140000,155000}) {
