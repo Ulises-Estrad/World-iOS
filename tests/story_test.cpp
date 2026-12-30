@@ -39,7 +39,7 @@ int main() {
     assert(requested == Movie::None);
     struct Grades { unsigned SRank, ARank, BRank, CRank, DRank; };
     for (unsigned original : {120000,140000,155000}) {
-        Grades t{original};
+        Grades t{original,0,0,0,0};
         act5Ranks(t);
         act5Ranks(t);
         assert(t.SRank==140000 && t.ARank==120000 && t.BRank==100000 &&
@@ -49,6 +49,27 @@ int main() {
     assert(ArcadeMusic::act5Active);
     ObserveBossArchive("#ActD_MykonosAct2.arl");
     assert(!ArcadeMusic::act5Active);
+    // Leave each of the 59 selector rows unfinished in turn. Finishing a
+    // different territory or replaying any other clear cannot fill the gap.
+    constexpr std::array expectedPieces{0u,2u,1u,0u,3u,4u,5u,4u,6u};
+    static_assert(ArcadeNative::stages.size()==59);
+    for (const auto& last : ArcadeNative::stages) {
+        Checklist before, after;
+        for (const auto& stage : ArcadeNative::stages) {
+            before.include(stage.country,stage.sequence!=last.sequence);
+            after.include(stage.country,true);
+        }
+        Progress p;
+        p.read(before.complete());
+        const unsigned missing=1u<<expectedPieces[last.country];
+        assert(p.home==(all & ~missing) && p.moving==0);
+        p.read(before.complete());
+        assert(p.moving==0);
+        p.read(after.complete());
+        assert(p.home==all && p.moving==missing);
+        p.read(after.complete());
+        assert(p.moving==0);
+    }
     static_assert(completePieces(1)==0 && completePieces(9)==1);
     static_assert(completePieces(1<<5)==0 && completePieces((1<<5)|(1<<7))==16);
     static_assert(completePieces(255)==63 && completePieces(511)==all);

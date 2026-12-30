@@ -110,22 +110,28 @@ bool paint() {
     draw->AddRectFilled({0,0}, size, IM_COL32_BLACK);
     draw->AddImage(picture, {x,y}, {size.x-x,size.y-y});
     if (ring > 0) {
-        const float r = std::max(14.f, size.y * .032f);
-        const ImVec2 c{size.x-2.65f*r, size.y-2.22f*r};
+        const float unit = std::max(14.f, size.y * .032f);
+        const ImVec2 c{size.x-2.65f*unit, size.y-2.22f*unit};
         const bool ps = Config::ControllerIcons == EControllerIcons::PlayStation ||
             (Config::ControllerIcons == EControllerIcons::Auto &&
              hid::g_inputDeviceController == hid::EInputDevice::PlayStation);
         // The PlayStation cross occupies the south (A) slot in controller.dds.
         const auto [uv, atlas] = GetButtonIcon(ps ? EButtonIcon::A : EButtonIcon::X);
-        const float d = r*.79f;
-        const float width = std::max(2.f, r*.115f);
+        const float d = unit*.79f;
+        // controller.dds pads the 40px cross cell. Align the ring with
+        // the visible rim and leave a one-pixel gap at 720p.
+        const float width = std::max(2.f, unit*.115f);
+        const float r = d*.855f + width*.5f;
+        const float offset = ps ? d*.045f : 0.f;
         const auto previous = draw->Flags;
         draw->Flags |= ImDrawListFlags_AntiAliasedLines | ImDrawListFlags_AntiAliasedFill;
         draw->Flags &= ~ImDrawListFlags_AntiAliasedLinesUseTex;
         draw->AddCircleFilled(c, r+width, IM_COL32(4,8,18,136), 96);
         if (atlas)
-            draw->AddImage(atlas, {c.x-d,c.y-d}, {c.x+d,c.y+d}, std::get<0>(uv), std::get<1>(uv));
-        draw->AddCircle(c, r, IM_COL32(255,255,255,80), 96, width);
+            draw->AddImage(atlas, {c.x+offset-d,c.y+offset-d}, {c.x+offset+d,c.y+offset+d},
+                           std::get<0>(uv), std::get<1>(uv));
+        draw->PathArcTo(c, r, 0.f, 6.283185307f, 128);
+        draw->PathStroke(IM_COL32(255,255,255,80), 0, width);
         const float angle = -1.570796327f + 6.283185307f*ring;
         draw->PathArcTo(c, r, -1.570796327f, angle, std::max(2, int(std::ceil(128*ring))));
         draw->PathStroke(IM_COL32_WHITE, 0, width);

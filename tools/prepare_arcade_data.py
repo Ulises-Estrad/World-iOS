@@ -35,6 +35,8 @@ SIDELOADLY_SOUND_FILES = {
     "bgm_sys_title.csb",
     "bgm_sys_menu.csb",
     "bgm_sys_worldmap.csb",
+    "bgm_planet_restored.csb",
+    "bgm_planet_restored.cpk",
     "bgm_jingle_stgclear.csb",
     "bgm_jingle_stgclear.cpk",
     "bgm_sys_result.csb",

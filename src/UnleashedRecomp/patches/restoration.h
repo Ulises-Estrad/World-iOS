@@ -21,6 +21,18 @@ constexpr unsigned joinedPrefix(unsigned pieces) {
     for (unsigned i=0;i<7 && (pieces & (1u<<i));++i) mask|=1u<<i;
     return mask;
 }
+// Include every playable row once, even when several retail mission
+// records use its sequence. Uninstalled trials have no selector row.
+struct Checklist {
+    unsigned present=0;
+    unsigned missing=0;
+    void include(unsigned country, bool cleared) {
+        present |= 1u<<country;
+        if (!cleared) missing |= 1u<<country;
+    }
+    unsigned complete() const { return present & ~missing; }
+};
+
 struct Progress {
     unsigned home=0;
     unsigned moving=0;

@@ -234,6 +234,19 @@ PPC_FUNC(sub_82486258)
 #endif
 }
 
+// The connection event uses the fixed branch of CWorldMapCamera::Update
+// (+234). Once the list has a country target, resume its normal orbit.
+PPC_FUNC_IMPL(__imp__sub_82486188);
+PPC_FUNC(sub_82486188)
+{
+    if (orbitTarget.load(std::memory_order_relaxed).valid()) {
+        base[ctx.r3.u32 + 234] = 0;
+        sub_82486258(ctx,base);
+        return;
+    }
+    __imp__sub_82486188(ctx,base);
+}
+
 PPC_FUNC(sub_8256F1A8)
 {
 #if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
@@ -250,11 +263,14 @@ PPC_FUNC(sub_8256F1A8)
 #endif
 }
 
+namespace { void enterWorld(uint8_t* base, uint32_t owner); }
+
 PPC_FUNC(sub_8258AA08)
 {
 #if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
     orbitTarget.store({}, std::memory_order_relaxed);
     ArcadeCountryCaption::SetVisible(false);
+    enterWorld(base,ctx.r3.u32);
 #endif
     __imp__sub_8258AA08(ctx, base);
 }
@@ -404,9 +420,14 @@ namespace
 
 namespace {
 Restoration::Progress progress;
-thread_local bool inspectList=false;
-bool refreshMap=true;
-unsigned worldOwner=0;
+struct RestoreEvent {
+    uint32_t owner=0;
+    uint32_t context=0;
+    uint32_t core=0;
+    unsigned piece=0;
+    bool started=false;
+};
+RestoreEvent restoration;
 
 bool installed(const ArcadeNative::Stage& stage) {
     const auto trial = PhoenixRoute::trialFor(stage.sequence);
@@ -448,7 +469,7 @@ void readWorldProgress(uint8_t* base, uint32_t table, uint32_t save) {
         });
     }
     const auto profile=GetSaveFilePath(true);
-    unsigned present=0, missing=0;
+    Restoration::Checklist checklist;
     for (auto& stage: ArcadeNative::stages) {
         if (!installed(stage)) continue;
         bool complete=cleared[&stage-ArcadeNative::stages.data()];
@@ -460,21 +481,29 @@ void readWorldProgress(uint8_t* base, uint32_t table, uint32_t save) {
             const auto best=SuperRecords::gaiaRecord(profile);
             complete=SuperRecords::validClear(best.seconds,best.rank);
         }
-        present |= 1u<<stage.country;
-        if (!complete) missing |= 1u<<stage.country;
+        checklist.include(stage.country,complete);
     }
-    progress.read(present & ~missing);
-    refreshMap=false;
-}
+    progress.read(checklist.complete());
 }
 
-// During native list construction the stage catalogue and save are held
-// by shared pointers at +120 and +88 in the caller's guest stack frame.
-PPC_FUNC_IMPL(__imp__sub_8251B6E8);
-PPC_FUNC(sub_8251B6E8) {
-    if (inspectList && refreshMap && ctx.r3.u32==PPC_LOAD_U32(ctx.r1.u32+88))
-        readWorldProgress(base,PPC_LOAD_U32(ctx.r1.u32+120),ctx.r3.u32);
-    __imp__sub_8251B6E8(ctx,base);
+void enterWorld(uint8_t* base,uint32_t owner) {
+    restoration={};
+    const auto context=GuestToHostFunction<uint32_t>(sub_8315CF68,owner);
+    const uint32_t core=context ? PPC_LOAD_U32(context+376) : 0;
+    const auto* app=SWA::CApplicationDocument::GetInstance();
+    if (!core || !base[context+332] || !app || !app->m_pMember) return;
+    // These are the same two retained pointers used by the daytime list
+    // (sub_824EE1F8 and sub_824EE0F8). The event precedes list creation.
+    const auto member=g_memory.MapVirtual(app->m_pMember.operator->());
+    readWorldProgress(base,PPC_LOAD_U32(member+356),PPC_LOAD_U32(member+312));
+    if (!progress.moving) return;
+    const auto piece=unsigned(std::countr_zero(progress.moving));
+    LOGFN("Arcade map: restoring piece {}",piece+1);
+    // The retail entry path in 8258AA08 binds bgm_planet_restored, the
+    // piece camera and world_map_connection01..07 and enters state 4.
+    restoration={owner,context,core,piece};
+    PPC_STORE_U32(core+132,piece);
+}
 }
 
 PPC_FUNC_IMPL(__imp__sub_82572F00);
@@ -483,10 +512,6 @@ PPC_FUNC(sub_82572F00) {
     const auto first=PPC_LOAD_U32(owner+408);
     const auto end=PPC_LOAD_U32(owner+412);
     if (first && end-first==7*24) {
-        if (owner!=worldOwner) {
-            worldOwner=owner;
-            refreshMap=true;
-        }
         const auto prefix=Restoration::joinedPrefix(progress.home & ~progress.moving);
         for (unsigned i=0;i<7;i++) {
             const auto row=first+24*i;
@@ -499,12 +524,20 @@ PPC_FUNC(sub_82572F00) {
             const float resting=(prefix & bit)?0.f:.00011f;
             if (!done) distance=.10f;
             else if (!moving) distance=resting;
-            else if (!refreshMap && !App::s_isLoading && ArcadeCountryCaption::Visible()) {
-                distance=std::max(.00011f,distance-float(std::clamp(ctx.f1.f64,0.,.075))*.025f);
-                if (distance<=.00011f) progress.moving &= ~bit;
+            else if (restoration.owner && restoration.piece==i) {
+                if (!restoration.started) {
+                    distance=.10f;
+                    restoration.started=true;
+                }
+                // Run the retail motion with its own delta. Intercept only
+                // the last step so out-of-order clears cannot join a gap.
+                if (distance<=.00011f+float(ctx.f1.f64)*.025f) {
+                    progress.moving &= ~bit;
+                    distance=.00011f;
+                }
             }
             PPC_STORE_U32(row+16,std::bit_cast<uint32_t>(distance));
-            base[row+20]=0;
+            base[row+20]=(progress.moving & bit)!=0 && restoration.piece==i;
             base[row+21]=done && !moving;
         }
     }
@@ -517,7 +550,6 @@ PPC_FUNC(sub_82588E78)
     // the world-map owner at +0xA8 before entering this transition.
     const auto* sequence = GuestString(base, ctx.r3.u32 + 0xA8);
     const auto* stage = sequence ? ArcadeNative::FindStage(sequence) : nullptr;
-    refreshMap=true;
     const bool alternate = ArcadeMusic::BeginStage(stage);
     DayCheckpoint::begin(stage && !ArcadeMusic::soloGaia.load(std::memory_order_relaxed),
                          stage && stage->sequence == "GoToEggManLandAction");
@@ -637,9 +669,7 @@ PPC_FUNC(sub_8256E9F0)
 #if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
     ctx.r5.u32 = 1;
 #endif
-    inspectList=true;
     __imp__sub_8256E9F0(ctx, base);
-    inspectList=false;
 #if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
     if (country < 9) ApplyCatalog(ctx, base, owner, country);
     if (country < 9) ArcadeCountryCaption::country.store(country);
@@ -746,6 +776,20 @@ void ArcadeWorldMapUpdate(PPCContext& ctx, uint8_t* base)
         ctx.r4.u32 = 3;
         sub_82589670(ctx, base);
         LOGFN("Arcade native: opened country {} directly", country);
+    }
+    if (restoration.owner==owner && state==4 && base[restoration.context+464]) {
+        // Story mode would advance to a hub here. Arcade goes back to the
+        // same country's stage list, with the island at its resting pose.
+        base[restoration.context+464]=0;
+        PPC_STORE_U32(restoration.core+132,0xffffffffu);
+        // Restoration clears the map markers. Rebuild them on the next
+        // normal pass through CWorldMapCore::Setup (82576630).
+        base[restoration.core+157]=0;
+        progress.moving=0;
+        restoration={};
+        ctx=saved;
+        ctx.r3.u32=owner;
+        __imp__sub_8258AA08(ctx,base);
     }
     const bool browsing = PPC_LOAD_U32(owner + 0x94) == 3;
     if (browsing && mission)
