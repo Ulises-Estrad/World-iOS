@@ -157,7 +157,18 @@ namespace
             auto coord = [&](unsigned offset) { return std::bit_cast<float>(uint32_t(PPC_LOAD_U32(marker + offset))); };
             return ArcadeGlobe::direction(coord(0x10), coord(0x14), coord(0x18));
         }
-        return {};
+        // The retail marker list can omit countries locked in story mode.
+        // Arcade still offers those rows. Use the original detached/joined
+        // angles from 82576630 when the marker was not instantiated.
+        if (id >= Restoration::pieceFor.size()) return {};
+        const uint32_t globe = PPC_LOAD_U32(core + 48);
+        if (!globe) return {};
+        const uint32_t first = PPC_LOAD_U32(globe + 408);
+        if (!first || PPC_LOAD_U32(globe + 412) - first != 7 * 24) return {};
+        const bool joined = base[first + Restoration::pieceFor[id]*24 + 21] != 0;
+        const uint32_t angles = (joined ? 0x820386C8u : 0x82038680u) + id*8;
+        return {std::bit_cast<float>(uint32_t(PPC_LOAD_U32(angles))),
+                std::bit_cast<float>(uint32_t(PPC_LOAD_U32(angles + 4)))};
     }
 
     // FCO labels have separate text boxes, outside the CSD panel transforms.
@@ -239,7 +250,12 @@ PPC_FUNC(sub_82486258)
 PPC_FUNC_IMPL(__imp__sub_82486188);
 PPC_FUNC(sub_82486188)
 {
-    if (orbitTarget.load(std::memory_order_relaxed).valid()) {
+    const auto target = orbitTarget.load(std::memory_order_relaxed);
+    if (target.valid()) {
+        // The fixed camera never initialized the free camera's angles.
+        // Seed them before switching branches and integrating the spring.
+        PPC_STORE_U32(ctx.r3.u32 + 208, std::bit_cast<uint32_t>(target.pitch));
+        PPC_STORE_U32(ctx.r3.u32 + 212, std::bit_cast<uint32_t>(target.yaw));
         base[ctx.r3.u32 + 234] = 0;
         sub_82486258(ctx,base);
         return;
