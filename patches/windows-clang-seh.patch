@@ -1,0 +1,60 @@
+--- a/UnleashedRecomp/gpu/video.cpp
++++ b/UnleashedRecomp/gpu/video.cpp
+@@ -1835,13 +1835,12 @@
+
+ #ifdef UNLEASHED_RECOMP_D3D12
+         // Wrap the device creation in __try/__except to survive from driver crashes.
+-        __try
+-#endif
++        auto tryDevice = [&]() -> bool
+         {
+             g_interface = interfaceFunction();
+             if (g_interface == nullptr)
+             {
+-                continue;
++                return false;
+             }
+
+             g_device = g_interface->createDevice(Config::GraphicsDevice);
+@@ -1886,7 +1885,7 @@
+                                 allowVulkanRedirection = false;
+                             }
+
+-                            continue;
++                            return false;
+                         }
+                     }
+                 }
+@@ -1899,11 +1898,17 @@
+                 // restart indices cause triangles to be culled incorrectly. Converting them to degenerate triangles fixes it.
+                 g_triangleStripWorkaround = (deviceDescription.vendor == RenderDeviceVendor::AMD);
+
+-                break;
++                return true;
+             }
+-        }
+-#ifdef UNLEASHED_RECOMP_D3D12
+-        __except (EXCEPTION_EXECUTE_HANDLER)
++            return false;
++        };
++        auto guarded = [](auto& invoke) -> int {
++            __try { return invoke() ? 1 : 0; }
++            __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
++        };
++        int result = guarded(tryDevice);
++        if (result > 0) break;
++        if (result < 0)
+         {
+             if (graphicsApiRetry)
+             {
+--- a/thirdparty/SDL/include/SDL_endian.h
++++ b/thirdparty/SDL/include/SDL_endian.h
+@@ -34,7 +34,7 @@
+ /* As of Clang 11, '_m_prefetchw' is conflicting with the winnt.h's version,
+    so we define the needed '_m_prefetch' here as a pseudo-header, until the issue is fixed. */
+ #ifdef __clang__
+-#ifndef __PRFCHWINTRIN_H
++#if !defined(__PRFCHWINTRIN_H) && __clang_major__ < 23
+ #define __PRFCHWINTRIN_H
+ static __inline__ void __attribute__((__always_inline__, __nodebug__))
+ _m_prefetch(void *__P)

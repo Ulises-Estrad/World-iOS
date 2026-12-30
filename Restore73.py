@@ -1,17 +1,39 @@
 """Restore World Adventure 73 from the GitHub release using Python 3.11+."""
 from pathlib import Path, PurePosixPath
-import urllib.request, json, hashlib, zipfile, shutil, subprocess, argparse, tempfile
+import urllib.request, json, hashlib, zipfile, shutil, subprocess, argparse, tempfile, os
+
+
+def authorization():
+    for key in ('GH_TOKEN', 'GITHUB_TOKEN'):
+        if os.environ.get(key):
+            return os.environ[key]
+    if shutil.which('gh'):
+        response = subprocess.run(['gh','auth','token','--hostname','github.com'], text=True, capture_output=True)
+        if response.returncode == 0 and response.stdout.strip():
+            return response.stdout.strip()
+    if shutil.which('git'):
+        account = 'protocol=https\nhost=github.com\npath=Ulises-Estrad/World-iOS.git\n\n'
+        response = subprocess.run(['git','credential','fill'], input=account, text=True, capture_output=True)
+        for field in response.stdout.splitlines():
+            if field.startswith('password='):
+                return field.partition('=')[2]
+    raise SystemExit('Sign in to GitHub with repository access, or set GH_TOKEN.')
+
 
 def restore(index, destination, offline, selected):
     root = Path(destination).resolve()
     if root.exists():
         raise SystemExit("Choose a new destination. Existing saves must stay intact.")
     if not offline:
-        token = subprocess.check_output(['gh','auth','token','--hostname','github.com'], text=True).strip()
+        if index['repository'] != 'Ulises-Estrad/World-iOS':
+            raise ValueError('Unexpected repository')
+        token = authorization()
     root.mkdir(parents=True)
     for group, entries in index['groups'].items():
         if selected and group not in selected:
             continue
+        if Path(group).name != group:
+            raise ValueError(group)
         print('Restoring', group, flush=True)
         with tempfile.TemporaryDirectory(dir=root) as tmp:
             package = Path(tmp) / group

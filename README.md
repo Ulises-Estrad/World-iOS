@@ -6,7 +6,17 @@
 
 Choose **Start** to go straight to the World Map. Use **L1 / R1** to switch countries and the directional pad or stick to choose a stage. The flag follows the selected country while the globe turns. In **Options**, choose English or Japanese voices and adjust audio and graphics. Interface text stays in English.
 
-## What changed in this build
+## Build 78
+
+[Recover the game and source](docs/Recovery.md) · [Windows and iPhone checks](docs/Check78.md) · [iOS compiler run 78](https://github.com/Ulises-Estrad/World-iOS/actions/runs/52836018937)
+
+- Hold **Cross** for one second to skip a movie. On Xbox use A, or use X on the keyboard. Release to cancel. The opening and three boss movies use the selected voice language.
+- Pause and choose Restart to use the stage confirmation and loading sequence. Egg Dragoon hides its clock during the entrance. The last duel restarts from the playable shield. A death keeps the duel checkpoint.
+- Apotos Act 5 uses its own mission record. Its S, A, B, C and D score cutoffs are 140,000, 120,000, 100,000, 80,000 and 60,000. Perfect Dark Gaia records come from completed fights in this mode.
+- Clear every installed stage and boss on a land mass to restore it. Pieces shared by two countries require both. The map returns to the chosen country after the event.
+- The last duel uses the shield laser model and damage. Purple shots commit to their course on approach. The stepped ceiling is gone. Flight still respects the stage mesh and the outer play area. Vibration defaults to off on a new profile.
+
+## Earlier changes
 
 - **Holoska.** Ice uses normal running traction in all six daytime acts. You can still drift. The former sled courses keep their enemies. The 3D drift sections omit the mines and spikes, while the 2D sections keep all 33 original hazard placements. Enter the ramp to ride the whale and launch from the tail. You control the later jumps.
 - **Eggmanland.** Ride the coaster, then run. The car breaks safely on chute contact. A new checkpoint precedes the robots. Egg Dragoon now sits above Dark Gaia in the stage list.
@@ -47,9 +57,13 @@ The six shorter Super Sonic encounters last three rounds. A clear through **2:00
 
 ## Building and updating
 
-Use [main](https://github.com/Ulises-Estrad/World-iOS) for the current source and [the iOS workflow](.github/workflows/compile-ios-ipa.yml) for the compiler job. The Actions artifact contains **code only**. The [packaging step](docs/Build.md#build-the-iphone-app) adds 1,588 verified game files from a clean local copy. Sign the completed IPA with the same identity and bundle identifier as the previous installation. Back up saves before updating.
+[World-iOS](https://github.com/Ulises-Estrad/World-iOS) is the private source and recovery repository. Keep it private. A full clone and owner access to its releases are sufficient to restore both builds. In a fresh checkout with Python 3.12, run
 
-On Windows, extract the complete ZIP into a fresh folder and run `UnleashedRecomp.exe`. Preserve the old save folder, including the files next to `SYS-DATA`, if you are migrating a profile. The runtime, generated game data and personal saves are separate from this source tree.
+~~~sh
+python RestoreWorld.py "D:/Recovered/World78"
+~~~
+
+Run the restored Windows executable from its portable folder. The complete iOS app includes 1,603 game files. The raw Actions artifact contains only the runtime. Sign the completed IPA using the same account and bundle identifier as the previous installation. Preserve the entire save folder before any update, including the sidecar files next to SYS-DATA. See the [recovery guide](docs/Recovery.md) for platform choices, expected downloads and a source rebuild.
 
 | Source | Purpose |
 | --- | --- |

@@ -1,0 +1,46 @@
+{
+  "repository": "Ulises-Estrad/World-iOS",
+  "id": 504497134,
+  "commit": "60ce57626002a0d95849d6eb1f64958566b405ad",
+  "run": 52836018937,
+  "windows_sha256": "290da91f9dff3e939f49d813afde7ca8923fae8ff40717ebdacaa418b2532ef7",
+  "groups": {
+    "World78.zip": [
+      [
+        "World78.zip.001",
+        "d8133dc44667df66a88a5d2eb8c2dd99c400aaf0c6b0e16bb4e1bf56352a3f62"
+      ],
+      [
+        "World78.zip.002",
+        "167300ebaac835e68a721d64a43087158e8d1e693fbc0ab8de48d2e0211b7fc4"
+      ],
+      [
+        "World78.zip.003",
+        "013b3a4ab9b0757ee26767a3aca5e08536c8e33c9213c056899fdcf9582ae597"
+      ],
+      [
+        "World78.zip.004",
+        "76fd60239e1e862b5de49af1d226887934208cf8938a775a325752cff85d55a3"
+      ],
+      [
+        "World78.zip.005",
+        "e337e0fa9e0af0699592114bc477d2e9d80d03f746cabfee6fa251506ff80576"
+      ]
+    ],
+    "Runtime78.zip": [
+      [
+        "Runtime78.zip",
+        "502f139f4c82efb077de9fc7dd3582c078b3ffd8f8821fcb52641de9558656a7"
+      ]
+    ]
+  },
+  "ids": {
+    "World78.zip.001": 973985762,
+    "World78.zip.002": 973989280,
+    "World78.zip.003": 973992598,
+    "World78.zip.004": 973995865,
+    "World78.zip.005": 973999054,
+    "Runtime78.zip": 974122319
+  },
+  "runtime_sha256": "f6f432c3bd1852e074ff1c760cc27120649a21c592c82fb0a15b66937b79d28e"
+}

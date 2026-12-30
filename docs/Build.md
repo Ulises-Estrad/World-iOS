@@ -4,6 +4,8 @@ Develop and test the fight on Windows first. The iOS workflow uses the same Arca
 
 ## Prepare a development tree
 
+The [archive route](Recovery.md#recover-the-development-tree) restores the pinned Windows engine, dependencies in the snapshot and compiler inputs from this private repository. The upstream route below provides a separate fresh checkout.
+
 Use Python 3.10 or newer. From this repository, check out the pinned upstream port into a new directory. Fetch its submodules **after** selecting the commit. The assembly script checks for local edits, applies the patches to the engine, SWA, Plume and XenosRecomp, then installs the source overlay and shader headers.
 
 ```sh
@@ -39,6 +41,10 @@ Use a disposable test directory and a separate, clean directory for packaging. P
 ## Build the iPhone app
 
 Run [Compile unsigned Sonic World Adventure iOS](../.github/workflows/compile-ios-ipa.yml) on the intended revision. It uses Xcode on macOS, the pinned port and `--ios` assembly. It runs the native policy tests and checks the compiled arm64 app, its metadata, icons and runtime features.
+
+For **build 78** use [RestoreWorld.py](../RestoreWorld.py). Its [recovery instructions](Recovery.md) include a command for packaging a new code-only IPA. They cover the four movie assets, eight language tracks, decoder license and restored music bank. The old 1,588-file pack omits those additions.
+
+### Historical build 73 packager
 
 The Actions download is an **intermediate**. Extract it, then use the included IPA as `code-only.ipa` below. Back in the Arcade repository, point `clean-windows` at the untouched folder containing `UnleashedRecomp.exe`.
 
