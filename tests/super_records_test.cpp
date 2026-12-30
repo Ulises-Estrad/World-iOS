@@ -49,30 +49,26 @@ int main()
     auto save=tmp/"SYS-DATA";
     std::ofstream(save)<<"legacy";
     {
-        constexpr auto act=extra("GoToMykonosActionAct5"), gaia=extra("GoToDarkGaia");
-        static_assert(act==Extra::Act5 && gaia==Extra::Gaia);
-        static_assert(extra("PlayMykonosActionSub04")==Extra::None);
-        static_assert(extra("GoToMykonosETF")==Extra::None);
+        static_assert(missionKey(60040,true)==60070);
+        static_assert(missionKey(60040,false)==60040);
+        static_assert(missionKey(60070,true)==60070);
+        static_assert(missionKey(60041,true)==60041);
+        static_assert(missionKey(0,true)==0);
         bool changed=false;
-        assert(stageRecord(save,gaia).rank==6);
-        assert(stageRecord(save,act,{12345,90.25f,2}).score==12345);
-        assert(stageRecord(save,gaia).seconds==0);
-        stageRecord(save,gaia,{9000,83.5f,3},&changed);
-        assert(changed && stageRecord(save,gaia).seconds==83.5f);
-        stageRecord(save,gaia,{9000,83.5f,3},&changed);
+        assert(gaiaRecord(save).rank==6);
+        assert(gaiaRecord(save).seconds==0);
+        gaiaRecord(save,{9000,83.5f,3},&changed);
+        assert(changed && gaiaRecord(save).seconds==83.5f);
+        gaiaRecord(save,{9000,83.5f,3},&changed);
         assert(!changed);
-        stageRecord(save,gaia,{9000,90.f,3},&changed);
-        assert(!changed && stageRecord(save,gaia).seconds==83.5f);
-        stageRecord(save,gaia,{15000,40.f,1},&changed);
-        assert(changed && stageRecord(save,gaia).seconds==40.f);
-        assert(stageRecord(save,gaia,{1,0.f,0}).rank==1);
-        assert(stageRecord(save,act,{15000,99.f,1}).seconds==90.25f);
-        const auto best=stageRecord(save,act,{1000,70.f,5});
-        assert(best.seconds==70.f && best.score==15000 && best.rank==1);
-        assert(stageRecord(tmp/"second",act).rank==6);
+        gaiaRecord(save,{9000,90.f,3},&changed);
+        assert(!changed && gaiaRecord(save).seconds==83.5f);
+        gaiaRecord(save,{15000,40.f,1},&changed);
+        assert(changed && gaiaRecord(save).seconds==40.f);
+        assert(gaiaRecord(save,{1,0.f,0}).rank==1);
+        assert(gaiaRecord(tmp/"second").rank==6);
         std::string original;
         assert((std::ifstream(save)>>original) && original=="legacy");
-        std::filesystem::remove(tmp/"SYS-DATA.act-mykonos-5.v1");
         std::filesystem::remove(tmp/"SYS-DATA.boss-perfect-gaia.v1");
     }
     for (auto boss:{Slot::Beetle,Slot::DevilRay,Slot::Lancer})

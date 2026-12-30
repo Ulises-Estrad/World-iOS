@@ -169,7 +169,7 @@ inline constexpr CrossWorldsBank BankForStage(const ArcadeNative::Stage* stage)
 inline bool BeginStage(const ArcadeNative::Stage* stage)
 {
     superGaia.store(false, std::memory_order_relaxed);
-    act5Active = stage && SuperRecords::extra(stage->sequence)==SuperRecords::Extra::Act5;
+    act5Active = stage && stage->sequence == "GoToMykonosActionAct5";
     selectDayBoss(stage ? SuperRecords::slot(stage->sequence) : SuperRecords::Slot::None);
     PhoenixRoute::trial = stage ? PhoenixRoute::trialFor(stage->sequence) : 0;
     PhoenixRoute::selected = stage && (PhoenixRoute::trial || stage->sequence == PhoenixRoute::sequence);

@@ -223,7 +223,7 @@ index b298ebc..30a95c3 100644
 +            if (ArcadeMusic::soloGaia && elapsed > 0)
 +            {
 +                bool improved = false;
-+                SuperRecords::stageRecord(GetSaveFilePath(true), SuperRecords::Extra::Gaia,
++                SuperRecords::gaiaRecord(GetSaveFilePath(true),
 +                    {timePoints, elapsed, grade}, &improved);
 +                if (improved) titanImproved = true;
 +            }

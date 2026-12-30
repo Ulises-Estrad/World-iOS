@@ -67,13 +67,21 @@ PPC_FUNC(sub_82317EA0)
 }
 #endif
 
+// sub_82B6FB28 binds the mission key before the retail read/compare/write
+// functions run. Fix this one binding, leaving the two save rows independent.
+PPC_FUNC_IMPL(__imp__sub_8251A5A0);
+PPC_FUNC(sub_8251A5A0)
+{
+    ctx.r4.u32 = SuperRecords::missionKey(ctx.r4.u32, ArcadeMusic::act5Active.load());
+    __imp__sub_8251A5A0(ctx, base);
+}
+
 // Normal Sonic's results use a different constructor from the Super fights.
 // Keep the retail time row and ranking animation. Discard all score categories
 // for these three routes before any of the result widgets consume them.
 PPC_FUNC_IMPL(__imp__sub_8235C908);
 PPC_FUNC(sub_8235C908)
 {
-    const auto act5 = ArcadeMusic::act5Active ? ctx.r4.u32 : 0;
     const auto slot = ArcadeMusic::dayBossSlot.load();
     const uint32_t result = SuperRecords::dayBoss(slot) ? ctx.r4.u32 : 0;
     if (result)
@@ -83,13 +91,6 @@ PPC_FUNC(sub_8235C908)
             GuestToHostFunction<void>(sub_8245FF80, &document->m_pMember->m_ScoreInfo);
     }
     __imp__sub_8235C908(ctx, base);
-    if (act5)
-    {
-        SuperRecords::stageRecord(GetSaveFilePath(true), SuperRecords::Extra::Act5,
-            {uint32_t(PPC_LOAD_U32(act5 + 56)), std::bit_cast<float>(uint32_t(PPC_LOAD_U32(act5 + 52))),
-             uint32_t(PPC_LOAD_U32(act5 + 60))});
-        return;
-    }
     if (!result) return;
 
     const float seconds = std::bit_cast<float>(uint32_t(PPC_LOAD_U32(result + 52)));
@@ -328,10 +329,9 @@ namespace
             // The right-hand panel consumes the score, seconds and rank
             // directly from the selected 0x3c row in sub_82570EC0.
             auto slot = SuperRecords::slot(stage.sequence);
-            const auto extra = SuperRecords::extra(stage.sequence);
-            if (extra != SuperRecords::Extra::None)
+            if (stage.sequence == "GoToDarkGaia")
             {
-                const auto best = SuperRecords::stageRecord(GetSaveFilePath(true),extra);
+                const auto best = SuperRecords::gaiaRecord(GetSaveFilePath(true));
                 PPC_STORE_U32(target + 20, best.score);
                 PPC_STORE_U32(target + 24, std::bit_cast<uint32_t>(best.seconds));
                 PPC_STORE_U32(target + 28, best.rank);
