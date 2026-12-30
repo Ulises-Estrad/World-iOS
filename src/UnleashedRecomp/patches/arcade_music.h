@@ -77,6 +77,7 @@ public:
 
 enum class CrossWorldsBank { None, WindmillIsle, RooftopRun, DragonRoad };
 inline std::atomic<SuperRecords::Slot> dayBossSlot{SuperRecords::Slot::None};
+inline std::atomic_bool act5Active{false};
 inline std::atomic_bool dayTimeImproved{false};
 inline bool isDayBoss() { return SuperRecords::dayBoss(dayBossSlot.load(std::memory_order_relaxed)); }
 inline void selectDayBoss(SuperRecords::Slot which)
@@ -103,6 +104,8 @@ inline void ObserveBossArchive(std::string_view name)
     name = name.substr(0,dot);
     if (stage)
     {
+        if (name.starts_with("Act") || name.starts_with("Boss") || name=="WorldMap")
+            act5Active = name=="ActD_MykonosAct5";
         using SuperRecords::Slot;
         if (name=="BossEggBeetle") selectDayBoss(Slot::Beetle);
         else if (name=="BossEggRayBird") selectDayBoss(Slot::DevilRay);
@@ -166,6 +169,7 @@ inline constexpr CrossWorldsBank BankForStage(const ArcadeNative::Stage* stage)
 inline bool BeginStage(const ArcadeNative::Stage* stage)
 {
     superGaia.store(false, std::memory_order_relaxed);
+    act5Active = stage && SuperRecords::extra(stage->sequence)==SuperRecords::Extra::Act5;
     selectDayBoss(stage ? SuperRecords::slot(stage->sequence) : SuperRecords::Slot::None);
     PhoenixRoute::trial = stage ? PhoenixRoute::trialFor(stage->sequence) : 0;
     PhoenixRoute::selected = stage && (PhoenixRoute::trial || stage->sequence == PhoenixRoute::sequence);

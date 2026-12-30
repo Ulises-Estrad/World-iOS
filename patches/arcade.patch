@@ -118,7 +118,7 @@ diff --git a/UnleashedRecomp/app.cpp b/UnleashedRecomp/app.cpp
 index b298ebc..30a95c3 100644
 --- a/UnleashedRecomp/app.cpp
 +++ b/UnleashedRecomp/app.cpp
-@@ -7,10 +7,108 @@
+@@ -7,10 +7,115 @@
  #include <patches/audio_patches.h>
  #include <patches/inspire_patches.h>
  #include <ui/game_window.h>
@@ -220,6 +220,13 @@ index b298ebc..30a95c3 100644
 +            uint32_t grade = 0;
 +            while (grade < 5 && timePoints < levels[grade]) ++grade;
 +            PPC_STORE_U32(result + 60, grade);
++            if (ArcadeMusic::soloGaia && elapsed > 0)
++            {
++                bool improved = false;
++                SuperRecords::stageRecord(GetSaveFilePath(true), SuperRecords::Extra::Gaia,
++                    {timePoints, elapsed, grade}, &improved);
++                if (improved) titanImproved = true;
++            }
 +        }
 +    }
 +}
@@ -3016,7 +3023,7 @@ index 02f49ee..bc9aee9 100644
 +            // The guest compares the host stage's record. Each custom boss
 +            // uses its own saved time and must beat it to earn this badge.
 +            if (dayBoss && !ArcadeMusic::dayTimeImproved.load()) return CsdModifier{ SKIP };
-+            if ((PhoenixRoute::selected || DragoonRoute::selected) && !TitanImprovedTime())
++            if (!dayBoss && !TitanImprovedTime())
 +                return CsdModifier{ SKIP };
 +            if (g_titanRecordArrows.contains(path)) return CsdModifier{ SKIP };
 +            return CsdModifier{ GAIA_RECORD };

@@ -3,6 +3,8 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <bit>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -205,6 +207,66 @@ inline bool record(const std::filesystem::path &save,Slot which,int ticks,bool* 
     }
     if (improved) *improved=true;
     return true;
+}
+// The additional Windmill stage has no dedicated retail save row. The
+// original Gaia row includes other phases. Keep the real Results grade
+// and points here, independent of the tick-based custom boss tables.
+enum class Extra { None, Act5, Gaia };
+inline constexpr Extra extra(std::string_view sequence)
+{
+    if (sequence=="GoToMykonosActionAct5") return Extra::Act5;
+    if (sequence=="GoToDarkGaia") return Extra::Gaia;
+    return Extra::None;
+}
+struct Clear
+{
+    uint32_t score=0;
+    float seconds=0;
+    uint32_t rank=6;
+};
+inline Clear stageRecord(std::filesystem::path save, Extra which, Clear run={}, bool* improved=nullptr)
+{
+    if (improved) *improved=false;
+    if (which==Extra::None || save.empty()) return {};
+    save += which==Extra::Act5 ? ".act-mykonos-5.v1" : ".boss-perfect-gaia.v1";
+    detail::RecordGuard guard(save);
+    if (!guard.acquired) return {};
+    Clear best;
+    std::error_code ec;
+    if (std::filesystem::exists(save,ec))
+    {
+        std::ifstream in(save);
+        uint32_t score,bits,rank,check;
+        if (in>>score>>bits>>rank>>check && check==~(score^bits^rank) &&
+            validClear(std::bit_cast<float>(bits),rank))
+            best={score,std::bit_cast<float>(bits),rank};
+        else if (!in.is_open() || in.bad()) return {};
+    }
+    if (ec || !validClear(run.seconds,run.rank)) return best;
+    const bool faster=!best.seconds || run.seconds<best.seconds;
+    Clear next=faster ? run : best;
+    if (which==Extra::Act5)
+    {
+        next.score=std::max(best.score,run.score);
+        next.rank=std::min(best.rank,run.rank);
+    }
+    if (!faster && next.score==best.score && next.rank==best.rank) return best;
+    if (save.has_parent_path()) std::filesystem::create_directories(save.parent_path(),ec);
+    if (ec) return best;
+    auto temp=save;
+    temp+=".tmp";
+    std::ofstream out(temp,std::ios::trunc);
+    const auto bits=std::bit_cast<uint32_t>(next.seconds);
+    out<<next.score<<" "<<bits<<" "<<next.rank<<" "<<~(next.score^bits^next.rank)<<"\n";
+    out.close();
+    if (out) std::filesystem::rename(temp,save,ec);
+    if (!out || ec)
+    {
+        std::filesystem::remove(temp,ec);
+        return best;
+    }
+    if (improved) *improved=faster;
+    return next;
 }
 // Freeze the entry value once per shield clear, including the whole glide.
 // A second death before landing a hit must restore that same checkpoint.

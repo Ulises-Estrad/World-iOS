@@ -73,6 +73,12 @@ int main()
     assert(!ArcadeMusic::isDayBoss());
     ArcadeMusic::ObserveBossArchive("#BossEggRayBird.ar.00");
     assert(ArcadeMusic::dayBossSlot==Slot::DevilRay);
+    ArcadeMusic::BeginStage(FindStage("GoToMykonosActionAct5"));
+    assert(ArcadeMusic::act5Active && !ArcadeMusic::isDayBoss());
+    ArcadeMusic::ObserveBossArchive("#ActD_MykonosAct5.ar.00");
+    assert(ArcadeMusic::act5Active);
+    ArcadeMusic::ObserveBossArchive("#WorldMap.arl");
+    assert(!ArcadeMusic::act5Active);
     ArcadeMusic::BeginStage(FindStage("GoToDarkGaia"));
     assert(!ArcadeMusic::isDayBoss());
     ArcadeMusic::BeginStage(FindStage("GoToEUBoss"));
