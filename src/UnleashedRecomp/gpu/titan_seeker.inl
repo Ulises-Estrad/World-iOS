@@ -18,21 +18,28 @@ struct Seeker
             return pos + speed;
         }
         V aim = offset * (1.f / range);
-        // Commit about a third of a second out. Cover a direct rush at
-        // Gaia's eye, but never lead a strafe or turn after the break.
-        if (range <= pace * 20.f)
+        // Fly the last few ticks without steering. Solve for time to
+        // intercept along the predicted path, including head-on boosts.
+        if (range <= pace * 4.f)
         {
             committed = true;
+            // Lead a rush toward the eye, but limit sideways tracking to
+            // cruising speed. A lateral boost can outrun that prediction.
             V inward = eye - target;
-            float d2 = dot3(inward, inward);
-            float approach = dot3(step, inward);
-            if (approach > 0.f && d2 > .001f)
-            {
-                V rush = inward * (approach / d2);
-                float closing = pace - dot3(aim, rush);
-                if (closing > .01f)
-                    aim = unit(offset + rush * (range / closing));
-            }
+            float d2 = dot3(inward,inward);
+            V radial = d2 > .001f ? inward * (dot3(step,inward) / d2) : step;
+            V lateral = step - radial;
+            float drift = length3(lateral);
+            constexpr float tracking = TitanFlight::Cruise;
+            if (drift > tracking)
+                lateral = lateral * (tracking / drift);
+            V lead = radial + lateral;
+            // The swept collision starts at the previous player position.
+            V start = offset - step;
+            float a = pace * pace - dot3(lead,lead);
+            float b = dot3(start,lead);
+            if (a > .0001f)
+                aim = unit(start + lead * ((std::sqrt(b*b + a*dot3(start,start)) + b) / a));
         }
         speed = aim * pace;
         return pos + speed;

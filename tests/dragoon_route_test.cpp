@@ -41,6 +41,28 @@ int main()
     assert(resultPoints(1729)==1729);
     clearTicks=-1;
     auto apply=[](const char *name,std::string &xml) { prepare(name,xml.data(),xml.size()); };
+    // Standalone routes have their own native Super Sonic stage. Preserve
+    // the campaign's shield, player and archive dependency list.
+    std::string tree="<ArchiveTree>\n<Node><Archive>BossFinalDarkGaia</Archive>"
+                         "<Append>BossHydra</Append></Node></ArchiveTree>";
+    tree.insert(13,320,'\t');
+    auto arena=tree;
+    apply("OtherArchiveTree.xml",arena);
+    assert(arena.size()==tree.size());
+    assert(arena.find("<Archive>BossEggDragoon</Archive><Append>SuperSonic</Append>")!=arena.npos);
+    assert(arena.find("<Archive>BossFinalDarkGaia</Archive><Append>BossHydra</Append>")!=arena.npos);
+    auto installed=arena;
+    apply("OtherArchiveTree.xml",arena);
+    assert(arena==installed);
+    std::string entry="<ArchiveName>BossEggDragoon</ArchiveName><IsEvil>true</IsEvil>";
+    entry.resize(1500,' ');
+    auto originalEntry=entry;
+    apply("SR_EnterDarkGaia2nd.seq.xml",entry);
+    assert(entry==originalEntry);
+    apply("SR_EnterEggManLandBoss.seq.xml",entry);
+    assert(entry.find("<IsEvil>false</IsEvil>")!=entry.npos);
+    assert(entry.find("DarkGaia")==entry.npos);
+    assert(arenaRegistered && arenaSequence && !arenaAvailable("missing-stage"));
     // The aerial fight shares the Titan player's post-processing.
     selected=true;
     const std::string titan="<SceneEffect.prm.xml><ms_FocusNearFarRange.z>2100</ms_FocusNearFarRange.z>"
@@ -67,7 +89,8 @@ int main()
     assert(!routeLoaded && name.starts_with("SR_EnterEggManLandBoss"));
     apply("SR_Usual_EggManLandBoss.seq.xml",name);
     assert(routeLoaded && name.size()==900 && !available("no-such-stage"));
-    assert(name.find("SR_EnterDarkGaia2nd")!=name.npos);
+    assert(name.find("SR_EnterEggManLandBoss")!=name.npos);
+    assert(name.find("DarkGaia")==name.npos && name.find("WaitStageEnd")!=name.npos);
     assert(name.find("AutoSave")==name.npos && name.find("bFlag_StgClear")==name.npos);
     assert(name.find("<WhenAbort>GoToWorldMap</WhenAbort>")!=name.npos);
     assert(name.find("<WhenTerminate>GoToWorldMap</WhenTerminate>")!=name.npos);
@@ -90,9 +113,13 @@ int main()
     assert(AlternateBank("game/Sound/bgm_stg_chn.csb",data)=="game/Sound/bgm_stg_chn.csb");
     BeginStage(ArcadeNative::FindStage("GoToDarkGaia"));
     ObserveBossArchive("#BossFinalDarkGaia.arl");
+    assert(!standalonePending);
     assert(!selected && AlternateBank(original,data)==original);
     BeginStage(ArcadeNative::FindStage(sequence));
     assert(AlternateBank(original,data)==theme);
+    assert(standalonePending && !superGaia);
+    ObserveBossArchive("#BossEggDragoon.arl");
+    assert(superGaia && selected && standalonePending);
     ObserveBossArchive("#BossDarkGaia1_1Run.arl");
     assert(!selected && AlternateBank(original,data)==original);
 }

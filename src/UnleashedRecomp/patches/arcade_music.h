@@ -88,6 +88,7 @@ inline void selectDayBoss(SuperRecords::Slot which)
 }
 inline std::atomic_bool soloGaia{false};
 inline std::atomic_bool superGaia{false};
+inline std::atomic_bool standalonePending{false};
 inline std::atomic<CrossWorldsBank> chosenBank{CrossWorldsBank::None};
 
 // A replay, practice shortcut or stage transition can bypass the original
@@ -114,6 +115,7 @@ inline void ObserveBossArchive(std::string_view name)
         else if (name=="WorldMap" || name.starts_with("Act") || name.starts_with("BossDarkGaia") ||
                  name=="BossFinalDarkGaia") selectDayBoss(Slot::None);
     }
+    const bool arena = name == "BossEggDragoon";
     const bool shield = name == "BossFinalDarkGaia";
     const bool run = name == "BossDarkGaia1_1Run" || name == "BossDarkGaia1_2Run" ||
                      name == "BossDarkGaia1_3Run" || name == "BossDarkGaia1_1Air";
@@ -126,6 +128,7 @@ inline void ObserveBossArchive(std::string_view name)
         PhoenixRoute::trial = 0;
         PhoenixRoute::selected = PhoenixRoute::awaitingScene = false;
         DragoonRoute::selected = false;
+        standalonePending = false;
         superGaia = soloGaia = false;
         chosenBank = CrossWorldsBank::None;
         return;
@@ -136,10 +139,10 @@ inline void ObserveBossArchive(std::string_view name)
         PhoenixRoute::selected = PhoenixRoute::awaitingScene = false;
         DragoonRoute::selected = false;
     }
-    if (shield || run || name=="Cmn_BossDarkGaia" || name=="BossDarkGaiaMoray")
+    if (arena || shield || run || name=="Cmn_BossDarkGaia" || name=="BossDarkGaiaMoray")
     {
         chosenBank.store(CrossWorldsBank::None, std::memory_order_relaxed);
-        if (shield || run) superGaia.store(shield,std::memory_order_relaxed);
+        if (arena || shield || run) superGaia.store(arena || shield,std::memory_order_relaxed);
         soloGaia.store(true, std::memory_order_release);
     }
     // BossHydra is also loaded for the shield heads. Only a different
@@ -178,6 +181,7 @@ inline bool BeginStage(const ArcadeNative::Stage* stage)
     PhoenixRoute::selected = stage && (PhoenixRoute::trial || stage->sequence == PhoenixRoute::sequence);
     PhoenixRoute::awaitingScene = PhoenixRoute::selected.load();
     DragoonRoute::selected = stage && stage->sequence == DragoonRoute::sequence;
+    standalonePending = PhoenixRoute::selected || DragoonRoute::selected;
     soloGaia.store(PhoenixRoute::selected || DragoonRoute::selected ||
                    (stage && stage->sequence == "GoToDarkGaia"), std::memory_order_relaxed);
     auto bank = BankForStage(stage);

@@ -857,7 +857,7 @@ int main(int argc, char **argv)
     assert(catalogReady && stage.find("<dayBoss>") < stage.find("</day>"));
     std::string launch = "SR_Usual_ChinaNightBoss" + std::string(600, ' ');
     prepare("GoToChinaBoss.seq.xml", launch.data(), launch.size());
-    assert(sequenceReady && launch.find("SR_EnterDarkGaia2nd") != launch.npos);
+    assert(sequenceReady && launch.find("SR_EnterEggManLandBoss") != launch.npos);
     assert(launch.find("AutoSave") == launch.npos);
     if (argc != 4)
         return 0;

@@ -1291,7 +1291,10 @@ static float shieldSlide = 0.f;
 static bool shieldWarmup = false;
 static std::atomic<bool> retryRequested{false};
 static bool restartShield = false;
-// Keep death fades separate from the game's Pause > Restart reload.
+// The falling actor requests the same stage-mode change as a native
+// death. The player callback consumes it once, with a live context.
+enum class Respawn { Play, Request, Fade, Loading };
+static std::atomic<Respawn> respawn{Respawn::Play};
 static bool restartLoading()
 {
     return App::s_isLoading && fighting && !leaving;
@@ -1774,6 +1777,9 @@ bool Bind(unsigned count, const uint8_t *vertices, unsigned stride, unsigned ver
     auto perspective = [&] {
         return fabsf(get(11) + 1) <= .001f && fabsf(get(15)) <= .001f && get(5) >= .5f && get(5) <= 5.f;
     };
+    if (DragoonRoute::selected && ArcadeMusic::superGaia && !TitanOnResults() &&
+        (App::s_isLoading || !live || !Egg::scene.ready) && perspective())
+        return true;
     // The host archive can issue a perspective frame before step() has
     // finished loading the Phoenix bank. Leave loading and CSD draws alone.
     if (PhoenixRoute::selected && !phoenix)
@@ -2595,6 +2601,11 @@ void TitanUpdateExit(bool loading, const void *scene)
         wiping = false;
     }
 }
+bool TitanTakeDeath()
+{
+    auto expected = TitanNative::Respawn::Request;
+    return TitanNative::respawn.compare_exchange_strong(expected, TitanNative::Respawn::Fade);
+}
 void TitanRestartCheckpoint()
 {
     // The last phase follows a playable shield. Restart that native stage
@@ -2645,6 +2656,15 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
     if (!start && !fighting)
         return false;
     g_readyForCommands.wait(false);
+    if (start || abandon || failed || (PhoenixArcade::active && PhoenixArcade::renderError))
+        respawn = Respawn::Play;
+    if (respawn != Respawn::Play)
+    {
+        if (App::s_isLoading) respawn = Respawn::Loading;
+        if (App::s_isLoading || respawn != Respawn::Loading) return true;
+        retryRequested = true;
+        respawn = Respawn::Play;
+    }
     if (PhoenixRoute::selected || PhoenixArcade::active)
         return PhoenixArcade::step(start, poll, volume);
     if (start)
@@ -2729,7 +2749,12 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
     bool suspended = menu || (buttons & 128) || (Egg::active && App::s_isLoading);
     if (!suspended && retryRequested.exchange(false))
     {
-        if (Egg::active)
+        if (!Egg::active)
+        {
+            b.retry(*audio);
+            gauge = 100.f;
+        }
+        else
         {
             b.reset(*audio);
             Egg::start(b,*audio);
@@ -2792,7 +2817,15 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
             audio->trigger(current->endingSound,.72f,0.f,false);
             log << titanMillis() << " M8_11_1 begin" << endl;
         }
-        if (b.win >= releaseAt - 26 || b.dead >= FallTicks - 26 ||
+        // The player death state posts the stage change after 89 combat ticks.
+        if (b.dead >= 89)
+        {
+            audio->fadeOut();
+            respawn = Respawn::Request;
+            acc = 0;
+            break;
+        }
+        if (b.win >= releaseAt - 26 ||
             (b.retryFrame && b.retryFrame < ResetOut))
             audio->fadeOut();
         taps = 0;

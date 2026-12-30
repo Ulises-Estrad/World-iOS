@@ -127,7 +127,8 @@ extern "C" void SoloTitanBegin(unsigned owner)
 // shield. Keep the handoff armed independently until that factory runs.
 void TitanExpectDirector()
 {
-    titanAwaitingDirector = titanPhase == TitanPhase::Fighting;
+    titanAwaitingDirector = !PhoenixRoute::selected && !DragoonRoute::selected &&
+                            titanPhase == TitanPhase::Fighting;
 }
 extern "C" void SoloTitanRebuilt(unsigned owner)
 {
@@ -293,8 +294,7 @@ static bool CheckTitan()
 extern "C" bool PracticeTitan(unsigned owner)
 {
     static bool practice = std::getenv("ARCADE_TITAN_PRACTICE") != nullptr;
-    if (PhoenixRoute::selected || DragoonRoute::selected)
-        return titanPhase == TitanPhase::Idle && !titanResults.load();
+    if (PhoenixRoute::selected || DragoonRoute::selected) return false;
     if (!practice || titanPhase != TitanPhase::Idle)
     {
         if (!practice && owner!=practiceOwner && titanPhase==TitanPhase::Idle)
@@ -310,4 +310,38 @@ extern "C" bool PracticeTitan(unsigned owner)
         practiceFrames = 0;
     }
     return ++practiceFrames >= 520;
+}
+
+// Standalone fights own a Super Sonic player without a shield director.
+// The active actor is also a native message sender. Never retain a guest
+// context or dispatch through an actor saved before a retry.
+static bool UpdateSuperPlayer(PPCContext& ctx, uint8_t* base)
+{
+    extern bool TitanLiveActive();
+    extern bool TitanTakeDeath();
+    extern void SoloGaiaRank(PPCContext&, uint8_t*);
+    const unsigned actor = ctx.r3.u32;
+    if ((PhoenixRoute::selected || DragoonRoute::selected) && ArcadeMusic::superGaia)
+    {
+        if (titanPhase == TitanPhase::Idle && !titanResults && ArcadeMusic::standalonePending.exchange(false))
+            SoloTitanBegin(actor);
+        auto expected = TitanPhase::Cleared;
+        if (titanPhase.compare_exchange_strong(expected, TitanPhase::Ranked))
+        {
+            titanResults = true;
+            SoloGaiaRank(ctx,base);
+            return true;
+        }
+    }
+    if (!TitanLiveActive()) return false;
+    const auto player = PPC_LOAD_U32(actor + 196);
+    if (player && TitanTakeDeath())
+    {
+        // Same life update and MsgChangeStageMode(1) as the native death
+        // state. Pause > Restart has a separate, explicit reset path.
+        TitanExpectDirector();
+        GuestToHostFunction<void>(sub_823212D8, player);
+    }
+    else UpdateSuperFlightEffects(actor,base);
+    return true;
 }

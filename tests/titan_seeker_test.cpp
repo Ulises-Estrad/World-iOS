@@ -18,21 +18,23 @@ static float length3(V a) { return std::sqrt(dot3(a,a)); }
 static V unit(V a) { return a*(1.f/length3(a)); }
 #include "titan_seeker.inl"
 
-static bool reaches(V head,float pace,int run,int side,float turn=1.f,
-                    float start=9.f,float speed=TitanFlight::Boost)
+static bool reaches(V head,float pace,int run,int side,float start=9.f,bool boostSide=true)
 {
     V player{0,-.6f,136};
     V velocity{};
+    float boost=0.f;
     Seeker s{head,unit(player-head)*pace,head};
     V released{};
     for (int t=0;t<175;++t)
     {
         V prev=player, old=s.pos;
         V desired=unit(V{}-player);
-        if (side && length3(player-s.pos)<pace*start)
-            desired=unit(V{side*turn,0,turn-1.f});
+        const bool bank=side && length3(player-s.pos)<pace*start;
+        if (bank) desired=V{float(side),0,0};
         if (t>=run)
         {
+            TitanFlight::boost(!bank || boostSide,boost);
+            float speed=TitanFlight::speed(boost);
             velocity=velocity+(desired*speed-velocity)*TitanFlight::Acceleration;
             player=player+velocity;
         }
@@ -55,7 +57,7 @@ static bool reaches(V head,float pace,int run,int side,float turn=1.f,
 
 int main()
 {
-    int cases=0,hits=0,dodged=0;
+    int cases=0,hits=0,dodged=0,strafes=0,early=0;
     for (int i=0;i<7;++i)
     for (int speed=105;speed<=147;++speed)
     for (int phase=0;phase<8;++phase)
@@ -70,10 +72,8 @@ int main()
         for (int side : {-1,1})
         {
             dodged+=!reaches(head,speed*.01f,run,side);
-            // Both an early bank and a gentle turn at cruising speed must
-            // work without the old single-tick acceleration threshold.
-            assert(!reaches(head,speed*.01f,run,side,.25f,26.f));
-            assert(!reaches(head,speed*.01f,run,side,.25f,16.f,TitanFlight::Cruise));
+            early+=!reaches(head,speed*.01f,run,side,36.f);
+            strafes+=reaches(head,speed*.01f,run,side,36.f,false);
         }
     }
     // A past or coincident target cannot turn a projectile around.
@@ -81,6 +81,7 @@ int main()
     miss.advance({0,0,-1},{},{});
     assert(miss.committed && miss.speed.z==1.2f);
     std::printf("Hydra straight boost hits %d/%d, late breaks cleared %d/%d\n",hits,cases,dodged,2*cases);
+    std::printf("Cruise hits %d/%d, early boosts cleared %d/%d\n",strafes,2*cases,early,2*cases);
     std::fflush(stdout);
-    assert(hits==cases && dodged==2*cases);
+    assert(hits==cases && dodged==2*cases && strafes==2*cases && early==2*cases);
 }

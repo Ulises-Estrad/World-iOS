@@ -307,7 +307,10 @@ static void display(View &g,Battle &b)
     }
     if (fight.finishing())
     {
-        g.box(0,0,1280,720,0xffffff,max(.005f,fight.whiteout()));
+        // Keep the explosion flash. Fade the outgoing battle to the
+        // black first frame of Awakening for the actual movie handoff.
+        const bool flash = fight.phase==Phase::Blast && fight.age<Fight::FadeStart;
+        g.box(0,0,1280,720,flash ? 0xffffff : 0,max(.005f,fight.whiteout()));
         return;
     }
     if (b.dead) g.box(0,0,1280,720,0xeb1040,.14f*ease((b.stun-31)/11.f));

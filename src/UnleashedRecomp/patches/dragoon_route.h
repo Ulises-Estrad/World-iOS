@@ -5,12 +5,27 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <string>
 #include <string_view>
 
 namespace DragoonRoute
 {
 inline constexpr std::string_view sequence = "GoToEggManLandBoss";
 inline std::atomic_bool selected{false}, routeLoaded{false};
+inline std::atomic_bool arenaRegistered{false}, arenaSequence{false};
+
+// Do not launch with an older data pack that lacks the standalone stage.
+inline bool arenaAvailable(const std::filesystem::path &root)
+{
+    if (!arenaRegistered || !arenaSequence) return false;
+    for (auto name : {"#BossEggDragoon.ar.00", "#BossEggDragoon.arl",
+                      "BossEggDragoon.ar.00", "BossEggDragoon.arl"})
+    {
+        std::error_code ec;
+        if (std::filesystem::file_size(root / "game" / name, ec) < 16 || ec) return false;
+    }
+    return true;
+}
 // Count only the current attempt, from control to the last jab. Share
 // the exact 60 Hz tick with the guest's time row and score conversion.
 // The native clock can advance between the host reset and the HUD draw.
@@ -45,6 +60,47 @@ inline bool unusedResultRow(std::string_view path)
 inline void prepare(std::string_view name, char *data, size_t size)
 {
     std::string_view xml(data, size);
+    if (name == "OtherArchiveTree.xml")
+    {
+        // Use the retail Dragoon slot for the standalone Super Sonic missions.
+        // Only the player and common action resources belong to this stage.
+        constexpr std::string_view node =
+            "<Node><Tag><Key>Player</Key><Value>SuperSonic</Value></Tag>"
+            "<Tag><Key>Type</Key><Value>Act</Value></Tag><UsageDefault>Stage</UsageDefault>"
+            "<Archive>BossEggDragoon</Archive><Append>SuperSonic</Append>"
+            "<Append>SonicActionCommonGeneral</Append></Node>";
+        const auto at = xml.find("<Node>");
+        if (at == xml.npos || xml.find("<Archive>BossEggDragoon</Archive>") != xml.npos) return;
+        std::string tree(xml);
+        tree.insert(at,node);
+        std::erase(tree,'\t');
+        std::erase(tree,'\r');
+        std::erase(tree,'\n');
+        if (tree.size() > size) return;
+        std::memcpy(data,tree.data(),tree.size());
+        std::memset(data+tree.size(),' ',size-tree.size());
+        arenaRegistered = true;
+        return;
+    }
+    if (name == "SR_EnterEggManLandBoss.seq.xml" && xml.find("<ArchiveName>BossEggDragoon</ArchiveName>") != xml.npos)
+    {
+        constexpr std::string_view stage =
+            R"(<?xml version="1.0" encoding="utf-8"?><MicroSequence>)"
+            "<SequenceUnit><type>SetFlag</type><param><FlagName>iFlag_LoadingDisplayType</FlagName>"
+            "<FlagValue>3</FlagValue></param></SequenceUnit>"
+            "<SequenceUnit><type>ChangeStage</type><param><StageType>Action</StageType>"
+            "<CountryName>EggManLand</CountryName><ArchiveName>BossEggDragoon</ArchiveName>"
+            "<SettingName>Stage</SettingName><IsEvil>false</IsEvil><LoadingResourceID>L3</LoadingResourceID>"
+            "<RankTable><S>100000</S><A>90000</A><B>80000</B><C>70000</C><D>60000</D><E>0</E></RankTable>"
+            "<BaseTime>1300</BaseTime></param></SequenceUnit>"
+            "<SequenceUnit><type>SetPresence</type><param><Area>EggManLand</Area><State>Boss</State>"
+            "</param></SequenceUnit></MicroSequence>";
+        if (stage.size() > size) return;
+        std::memcpy(data,stage.data(),stage.size());
+        std::memset(data+stage.size(),' ',size-stage.size());
+        arenaSequence = true;
+        return;
+    }
     if (name == "StageList.xml")
     {
         const auto start = xml.find("<boss_eggmanland>");
@@ -60,7 +116,7 @@ inline void prepare(std::string_view name, char *data, size_t size)
     if (name != "SR_Usual_EggManLandBoss.seq.xml") return;
     constexpr std::string_view launch =
         "<?xml version=\"1.0\" encoding=\"utf-8\"?><MicroSequence>"
-        "<SequenceUnit><type>MicroSequence</type><param><FileName>SR_EnterDarkGaia2nd</FileName></param></SequenceUnit>"
+        "<SequenceUnit><type>MicroSequence</type><param><FileName>SR_EnterEggManLandBoss</FileName></param></SequenceUnit>"
         "<SequenceUnit><type>RegisterClearFlag</type><param><FlagName/></param></SequenceUnit>"
         "<SequenceUnit><type>WaitStageEnd</type><param><WhenTerminate>GoToWorldMap</WhenTerminate>"
         "<WhenAbort>GoToWorldMap</WhenAbort></param></SequenceUnit>"

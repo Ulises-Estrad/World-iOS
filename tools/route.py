@@ -51,7 +51,7 @@ mark='PPC_FUNC_IMPL(__imp__sub_82ABF158) {'
 p=pp/'ppc_recomp.126.cpp'
 s=p.read_text()
 assert s.count(mark)==1
-s=s.replace(mark,'static void SoloGaiaRank(PPCContext& ctx, uint8_t* base) {'+head+"""
+s=s.replace(mark,'void SoloGaiaRank(PPCContext& ctx, uint8_t* base) {'+head+"""
     r31.u64 = ctx.r3.u64;
     f31.f64 = 0.0;
     """+dispatch+tail+'\n}\n\n'+mark)

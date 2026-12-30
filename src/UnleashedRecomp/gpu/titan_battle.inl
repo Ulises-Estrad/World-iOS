@@ -47,9 +47,7 @@ static constexpr int EventTicks = 254 * 2, WinRelease = EventStart + EventTicks 
 // ceiling outcrops are in arenaTerrain, not rings around the entire arena.
 static constexpr float Edge = 136.f, Near = 23.f, PlayerRadius = .034f;
 static constexpr float EyeRadius = 2.04f, LaserRadius = 1.4f, BeamReach = Edge + 8.f;
-// Shield command 2. The charge and discharge are paced from the retail
-// stage capture. FINAL_DARKGAIA_LASER_DAMAGE comes from Boss.prm.xml.
-static constexpr int BeamCharge = 135, BeamTicks = 225, BeamDamage = 25;
+static constexpr int BeamTicks = 210; // 3.5 seconds at 60 simulation ticks/s
 static constexpr float FlightSpeed=TitanFlight::Cruise, BoostSpeed=TitanFlight::Boost, BeamSpeed=.454f;
 static_assert(FlightSpeed < BeamSpeed && BeamSpeed < BoostSpeed);
 #include "titan_terrain.inl"
@@ -645,12 +643,18 @@ struct Battle
         // The arm tracks through the wind-up and almost the entire sweep.
         // The eye locks its initial line early enough to dodge the first pulse.
         flight = kind == Laser ? 10 : kind == Claw ? 3 : 0;
-        duration = left = kind == Laser   ? BeamCharge
+        duration = left = kind == Laser   ? random(159, 193)
                           : kind == Rocks ? random(94, 123)
                           : kind == Roar  ? 28
                                           : random(65, 82);
         if (kind == Laser)
+        {
+            // Keep the third close attack eligible at the original 324 ticks.
+            // Reserve full beam time and shorten only that crowded wind-up.
+            if (z <= Near && closeTicks > 0)
+                left = duration = min(duration, max(104, roarLimit() - BeamTicks - 10 - closeTicks));
             a.play("laser", .43f);
+        }
         if (kind == Rocks)
         {
             nextRockRadius = 3.05f + random(0, 86) * .01f;
@@ -667,7 +671,7 @@ struct Battle
         // Close with the nearest hand. Leave enough time to finish the
         // motion before the cumulative repulsion takes priority.
         const int room = roarLimit() - closeTicks;
-        bool laser = distant ? beat++ % 3 == 1 : (++closeMoves % 3 == 0 && room >= BeamCharge + BeamTicks + 10);
+        bool laser = distant ? beat++ % 3 == 1 : (++closeMoves % 3 == 0 && room >= 114 + BeamTicks);
         if (!distant && room < 96)
         {
             idle = room + 1;
@@ -838,7 +842,7 @@ struct Battle
                 spent = true;
                 if (!stun)
                     a.play("beamHit", .34f);
-                push(a, BeamDamage);
+                push(a, 23);
             }
         }
         else if (kind == Rocks && volley < VolleyCount && left <= -nextPair)

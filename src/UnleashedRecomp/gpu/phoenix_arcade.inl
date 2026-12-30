@@ -427,6 +427,8 @@ static bool step(bool start, unsigned (*poll)(float *, float *, float *, float *
     const auto *arena = (s.fight.cityTrial || s.fight.trial == 2) && r.floors[s.fight.trialSlot()] ?
         &r.floors[s.fight.trialSlot()]->objects : &r.data.arena;
     s.update(pad, dt, r.audio, arena, pacedTrial);
+    if (s.fight.phase == Phoenix::Phase::Fall && s.fight.frame >= Phoenix::Fight::RetryFade)
+        respawn = Respawn::Request;
     r.audio.whiteout = s.fight.whiteout();
     // This also rearms the HUD after a fall or a checkpoint restart.
     if (s.fight.phase == Phoenix::Phase::Arrival)
@@ -486,7 +488,6 @@ static void paint()
                            b.trial == 1 ? "mat_trial_titan" : b.trial == 2 ? "mat_trial_mother" : "mat_phoenix_name";
         current->shieldGauge(false, b.bossHealth(), 100, name);
     }
-    if (b.phase == P::Fall)
-        current->box(0, 0, 1280, 720, 0, b.retryFade());
+
 }
 } // namespace PhoenixArcade

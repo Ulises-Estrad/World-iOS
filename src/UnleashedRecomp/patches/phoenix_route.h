@@ -247,7 +247,7 @@ inline void prepare(std::string_view filename, char *bytes, size_t size)
         // results dispatch. No night stage, Werehog scripts or story clear/autosave.
         constexpr std::string_view route =
             "<?xml version=\"1.0\" encoding=\"utf-8\"?><MicroSequence>"
-            "<SequenceUnit><type>MicroSequence</type><param><FileName>SR_EnterDarkGaia2nd</FileName></"
+            "<SequenceUnit><type>MicroSequence</type><param><FileName>SR_EnterEggManLandBoss</FileName></"
             "param></SequenceUnit>"
             "<SequenceUnit><type>RegisterClearFlag</type><param><FlagName /></param></SequenceUnit>"
             "<SequenceUnit><type>WaitStageEnd</type><param><WhenTerminate>GoToWorldMap</WhenTerminate>"

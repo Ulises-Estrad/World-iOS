@@ -465,6 +465,8 @@ RestoreEvent restoration;
 
 bool installed(const ArcadeNative::Stage& stage) {
     const auto trial = PhoenixRoute::trialFor(stage.sequence);
+    if ((trial || stage.sequence == PhoenixRoute::sequence || stage.sequence == DragoonRoute::sequence) &&
+        !DragoonRoute::arenaAvailable(GetGamePath())) return false;
     if (trial && (!(trial & PhoenixRoute::trialCatalog & PhoenixRoute::trialSequences) ||
                   !PhoenixRoute::trialsInstalled(GetGamePath(), trial))) return false;
     if (trial || stage.sequence == PhoenixRoute::sequence) return PhoenixRoute::available(GetGamePath());

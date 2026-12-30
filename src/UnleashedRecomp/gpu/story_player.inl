@@ -13,6 +13,8 @@ namespace Story {
 namespace {
 GuestTexture* picture = nullptr;
 float ring = 0.f;
+float skipFade = 0.f;
+double revealStart = -1.;
 std::atomic_bool playing{false};
 std::mutex audioLock;
 plm_audio_t* soundtrack = nullptr;
@@ -109,7 +111,20 @@ bool mix(float* samples, unsigned frames, unsigned channels) {
 bool drawMovie() {
     // Between the old scene and the first decoded frame present the
     // cleared movie target. Never redraw the outgoing scene or its HUD.
-    if (!picture) return requested.load() != Movie::None;
+    if (!picture) {
+        if (requested.load() != Movie::None) return true;
+        if (revealStart >= 0.) {
+            // All four supplied movies end on black. Start the reveal at
+            // the first actual frame after the movie, even on slow loads.
+            if (revealStart == 0.) revealStart = ImGui::GetTime();
+            float t = float((ImGui::GetTime() - revealStart) / .25);
+            if (t >= 1.f) revealStart = -1.;
+            else ImGui::GetForegroundDrawList()->AddRectFilled(
+                {0,0}, ImGui::GetIO().DisplaySize,
+                IM_COL32(0,0,0,int(255.f*(1.f-t*t*(3.f-2.f)))));
+        }
+        return false;
+    }
     auto* draw = ImGui::GetBackgroundDrawList();
     const ImVec2 size = ImGui::GetIO().DisplaySize;
     const float scale = std::min(size.x / picture->width, size.y / picture->height);
@@ -142,6 +157,8 @@ bool drawMovie() {
         draw->AddCircleFilled({c.x+r*std::cos(angle),c.y+r*std::sin(angle)}, width*.5f, IM_COL32_WHITE, 16);
         draw->Flags = previous;
     }
+    if (skipFade > 0.f)
+        draw->AddRectFilled({0,0}, size, IM_COL32(0,0,0,int(255.f*skipFade)));
     return true;
 }
 
@@ -169,7 +186,7 @@ static void play(Movie movie) {
     SkipHold hold;
     auto last = Clock::now();
     double elapsed = 0, skipAt = -1;
-    ring = 0;
+    ring = skipFade = 0;
     upload(frame);
     {
         std::lock_guard lock(audioLock);
@@ -209,7 +226,14 @@ static void play(Movie movie) {
             fadeOut = true;
         }
         ring = hold.holding ? float(std::clamp(hold.seconds, .001, 1.)) : 0.f;
-        if (skipAt >= 0 && elapsed - skipAt >= .065) break;
+        if (skipAt >= 0) {
+            skipFade = float(std::min(1., (elapsed - skipAt) / .15));
+            if (skipFade >= 1.f) {
+                Video::Present();
+                Video::WaitOnSwapChain();
+                break;
+            }
+        }
         bool changed = false;
         while (position >= frame->time + 1.0 / plm_video_get_framerate(video.get())) {
             frame = plm_video_decode(video.get());
@@ -233,6 +257,8 @@ static void play(Movie movie) {
     if (skipAt >= 0 || hold.holding)
         releaseMask = skipPadButton;
     picture = nullptr;
+    // Awakening already waits for the native rank packet under black.
+    revealStart = movie == Movie::Awakening ? -1. : 0.;
     LOGFN("Story movie {} finished at {:.2f}, skip={}",name,elapsed,skipAt>=0);
 }
 

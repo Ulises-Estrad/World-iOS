@@ -140,8 +140,8 @@ index b298ebc..30a95c3 100644
 +PPC_FUNC_IMPL(__imp__sub_8244D650);
 +PPC_FUNC(sub_8244D650)
 +{
-+    if (TitanLiveActive())
-+        return UpdateSuperFlightEffects(ctx.r3.u32,base);
++    if (UpdateSuperPlayer(ctx,base))
++        return;
 +    const uint32_t actor = ctx.r3.u32;
 +    __imp__sub_8244D650(ctx, base);
 +
