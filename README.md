@@ -1,5 +1,3 @@
-# Sonic World Adventure
-
 **59 playable entries across nine countries · 49 acts · 10 boss fights**
 
 [**What changed and how it works**](docs/WorldUpdate.md) · [Route list](docs/Arcade-routes.csv) · [Tests and package checks](docs/WorldChecks.md) · [Build guide](docs/Build.md)
