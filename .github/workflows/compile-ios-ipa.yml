@@ -20,6 +20,7 @@ concurrency:
 
 jobs:
   compile:
+    if: github.event.repository.private
     runs-on: ${{ inputs.build_host == 'macos-15-intel' && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 180
     env:
@@ -32,6 +33,8 @@ jobs:
     steps:
       - name: Check out Arcade
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Install build tools
         run: brew install ninja
@@ -114,7 +117,7 @@ jobs:
       - name: Test combat, world map, stage records and player graphics
         run: |
           set -euo pipefail
-          for test in phoenix_test phoenix_assets_test attack_timing_test super_records_test titan_seeker_test arcade_globe_test day_checkpoint_test super_muzzle_test; do
+          for test in story_test phoenix_test phoenix_assets_test attack_timing_test super_records_test titan_seeker_test arcade_globe_test day_checkpoint_test super_muzzle_test; do
             clang++ -std=c++20 -Wall -Wextra -Werror -pthread -UNDEBUG \
               -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/gpu" \
               -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/patches" \
@@ -238,6 +241,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: compiled-ios-${{ github.run_number }}
+          retention-days: 3
           path: |
             ${{ runner.temp }}/UnleashedRecomp/out/${{ env.IPA_NAME }}
             ${{ runner.temp }}/UnleashedRecomp/out/${{ env.IPA_NAME }}.sha256

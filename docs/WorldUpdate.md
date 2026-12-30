@@ -210,7 +210,10 @@ The original court keeps its floor, luminous details, pillars, fire and shadowin
 
 This is the longer encounter. The three boost sections, seven shield heads, transition, free flight, Titan battle and finale stay together. The first controllable moment after the glide establishes the retry clock.
 
-- The purple projectiles lead the observed flight path, including direct boosts toward the center. Their remaining commitment windows vary. Once a projectile passes the player it cannot turn back. The world depth pass places necks, eyes and muzzle glints before the player’s translucent aura.
+- Purple missiles stop steering with about a third of a second of travel left. A direct boost toward Gaia still crosses their path. Banking or strafing can take Sonic clear before impact.
+- The eye laser uses the shield beam mesh and scrolling texture. The visible core follows the damage axis. The shield stage sets its damage to 25. The duel retains its own camera and collision checks.
+- The arena uses the actual ceiling triangles for low outcrops. The global floor, ceiling, outer wall and space around Gaia remain bounded.
+- Choosing Restart reloads the native shield stage. Dying in the duel keeps the fight checkpoint.
 - Three original Colossus swipes animate the 243-joint rig. Left contact uses `las2_battle_b01` at key 50. The right alternates `las2_battle_b02` at 52 and `las2_battle_a03` at 42. The swipe solver tracks the hand and nail tips, fixes the prediction three ticks before contact and blends back into the moving wait pose. A successful parry holds the actual contact pose briefly.
 - The right stick and R3 work here as in the shorter fights. The timing and hit tests use the shared combo system, with the eyes as targets. A fatal rock collision stops the projectile update immediately so it cannot continue iterating a list cleared by death.
 - The shield, transition and combat share the stage clock. The HUD and Results use the same final value. The stage retains its existing time grade table.

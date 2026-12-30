@@ -1,0 +1,334 @@
+{
+  "repository": "Ulises-Estrad/World-iOS",
+  "id": 496546647,
+  "commit": "e39ff4e640d184310083438e42cb5c01e034e7e9",
+  "groups": {
+    "Development.zip": [
+      [
+        "Development.zip.001",
+        "0d3a66e78be8decf5c5c2d00de568d09d2159ff31713a129861fa0d12ab039ac"
+      ]
+    ],
+    "iOS73.zip": [
+      [
+        "iOS73.zip.001",
+        "93eaec7da6c7ccf4830c8934198fa04c75f9331a84b73cbb039f88616cdb5a4c"
+      ],
+      [
+        "iOS73.zip.002",
+        "17d417176cc13b12241005161f0befd4f47e9c5b72f43f302db80b6c24a17ebf"
+      ],
+      [
+        "iOS73.zip.003",
+        "10deb0e6810d1101da33fd98446d9312d9e43736f448d1126364f1937e14e68f"
+      ],
+      [
+        "iOS73.zip.004",
+        "f20ab58447cba8b038ed814d909467b9eaefe74badbfd7286eabccd99330aadb"
+      ],
+      [
+        "iOS73.zip.005",
+        "673b31c1a8ad4df89c4aefd659ba34eb85cc8677c3fa849d2dfa847735f13497"
+      ],
+      [
+        "iOS73.zip.006",
+        "d8be12d2c6e5b395acd4a546f4f55caf64f113f06d5dad1192dec06655249d4e"
+      ],
+      [
+        "iOS73.zip.007",
+        "d8cd96f79f343eff7f87b6f1d09bd8372cc2403cec58f3da9df2258c788159e8"
+      ]
+    ],
+    "Originals.zip": [
+      [
+        "Originals.zip.001",
+        "21227c72241f11a69aaa5b58baf725fff059f307de6bb872da7e0f3f01434073"
+      ],
+      [
+        "Originals.zip.002",
+        "c21211bdab94b2082b9f2a4faf91a8668f4d85bbfaaa2d16d53627859e086d30"
+      ],
+      [
+        "Originals.zip.003",
+        "7dd12fff2be7d489b10ba651f71e9ea3e58b1f6f910068ee8837f39f484fafed"
+      ],
+      [
+        "Originals.zip.004",
+        "3bfb057bb71342671a21dc063ba944303dab75dba9f99025aa8b637fae58dd08"
+      ],
+      [
+        "Originals.zip.005",
+        "057eb25c56a489069594936b1411ff6d0f9a2ff41a77d1a13fa69925027c74f6"
+      ],
+      [
+        "Originals.zip.006",
+        "8b10dc85d3ea4b915088ee7dcdec3b37887065803cc62b7dde004b6d597696ec"
+      ],
+      [
+        "Originals.zip.007",
+        "cb000b6b96f700c737bf52ccb647b80a1d6bb1b486c0f538a84d5a359847b224"
+      ],
+      [
+        "Originals.zip.008",
+        "62f327275451a92dc52d75c3978af773c71125877b6c02ffdd489e6ab4f06a7e"
+      ],
+      [
+        "Originals.zip.009",
+        "2d95b0c096a6a4ea2ae1bfb210cfc5c65088361c1f44606faf8e13a26def4f63"
+      ],
+      [
+        "Originals.zip.010",
+        "fe4e337510a013b51dbefa304315e30d94bd470dadd1533f5fcbaf9608ea4012"
+      ],
+      [
+        "Originals.zip.011",
+        "44aee7fa0eb40d2be4852acfbccc56a4b47ec4b491805e874018732aac586912"
+      ],
+      [
+        "Originals.zip.012",
+        "1348e6b68f84ad820148c5e179861330a3115ac2dcf08d869a3fd118669b0ce6"
+      ],
+      [
+        "Originals.zip.013",
+        "ab9bbc93f0a53ee06e3df34c6124b29340f037355b6dce178036b0c14967164c"
+      ],
+      [
+        "Originals.zip.014",
+        "571bba3f4d3e0e573dd9e2c1f6746b80b3eafabc6f3b4d79f8a363c101af5332"
+      ],
+      [
+        "Originals.zip.015",
+        "83ea42f59276e647bc0bad174cd230040199c37f64733961c3ac6b02510ec26f"
+      ],
+      [
+        "Originals.zip.016",
+        "b0a0cdc8050af07320f966d83bf407b736cbaf6211a00ff4d9c5ccca383e135d"
+      ],
+      [
+        "Originals.zip.017",
+        "30f90c618200a3f97352b3301ba328fe076401cabe80037125398800eb3e3e52"
+      ],
+      [
+        "Originals.zip.018",
+        "6c2c864a5f4ac8165ff8bad5256bd9cbfe6a321a963e97fe8a302b79bf4273eb"
+      ],
+      [
+        "Originals.zip.019",
+        "63d542d005948f038d26b47eefdc138b597e6cc83a00dfd7668ad5dd917b8419"
+      ],
+      [
+        "Originals.zip.020",
+        "8b1db06705a08884c5930551addd6a510bdf12ffbced8ae48ec7f827cfcd6985"
+      ],
+      [
+        "Originals.zip.021",
+        "e9d44d718f8822ce1cc113bac6e9c10563256d679139f65a3eb547cdc60912fe"
+      ],
+      [
+        "Originals.zip.022",
+        "27f525b8031a3620bf76ca828a29d68db8b677606df3113b1cd3d7cbf9ff4df6"
+      ],
+      [
+        "Originals.zip.023",
+        "1228bdae480458a900cadfea653bc87c0dc6aa2ee4efc8ef87ebc77efa97ee46"
+      ],
+      [
+        "Originals.zip.024",
+        "d7b9d50b0d8908b41b51956abf7e00740318883e583025facd41b4be339a5425"
+      ],
+      [
+        "Originals.zip.025",
+        "bf595591a4f233754ad690c2cb1184d53d4335c6c1a6d37d70cda8bc40aeb656"
+      ]
+    ],
+    "Vanilla.zip": [
+      [
+        "Vanilla.zip.001",
+        "8d9b6cbb163c8a24cc736bdb14c78ab570d918fe2fc251c06312a3ed9be6a268"
+      ],
+      [
+        "Vanilla.zip.002",
+        "879cfd9ae73a1c21fa01a96aab441093e43f4239923b26adc898caaaeb918910"
+      ],
+      [
+        "Vanilla.zip.003",
+        "7709c85e55641d89efdb3ecb12f48e9d1a4ce0e308f5add48aa3d0ea1408cd1e"
+      ],
+      [
+        "Vanilla.zip.004",
+        "23a704cbb1488879ff27c84903043af603389833d4cf99b64203afa3d523aabf"
+      ],
+      [
+        "Vanilla.zip.005",
+        "d897aaa7bbaaed794a7722960d723dd956288473a539fb7b7ebbdfe7bb814443"
+      ],
+      [
+        "Vanilla.zip.006",
+        "e0a4bbf0692e162d1443e7ac0e7973b263be52f3e2072604fd6d8980ec95380f"
+      ],
+      [
+        "Vanilla.zip.007",
+        "003f4b232c3b496d7880a03fcb0c8e81a7fc59114c5d607afb801262773f8134"
+      ],
+      [
+        "Vanilla.zip.008",
+        "1162b0a6b8db64d8b6e1e1476c3cd27728f3183e67a4e2837fd4f2fcad5adb2b"
+      ],
+      [
+        "Vanilla.zip.009",
+        "5f472104a07f14812c8e6d40de1fc16ea4b907595c3e34d893bf9d40eb9ed52d"
+      ],
+      [
+        "Vanilla.zip.010",
+        "eea02731af1aa4d39a38d97531aefcc50abb4824bc714975278f9f870658feeb"
+      ],
+      [
+        "Vanilla.zip.011",
+        "6a74c579baa97b57241424c94e4a2ea0d26769fd0a8c8afc9d15477e8e0e9624"
+      ],
+      [
+        "Vanilla.zip.012",
+        "f0fe08284127e81a4be1fb6526207ac27773f0826fcb41397262d104837e81d6"
+      ],
+      [
+        "Vanilla.zip.013",
+        "59eef94b80641b0fadf705b6a08b117ec4008daa128a6192919bbf81a94fb3d3"
+      ],
+      [
+        "Vanilla.zip.014",
+        "ad8a7bf0d7ad63c75e016409188c501e9e6815ccba176f863a4c17018314c05f"
+      ],
+      [
+        "Vanilla.zip.015",
+        "6c640210216e04a328946e626164004f17ae4d31b00a7fbe5e92e0da4dea0895"
+      ],
+      [
+        "Vanilla.zip.016",
+        "b11e25378dc3dbabc041cab53c2715615b6d3ad607e7e6000eed827fd01879f5"
+      ],
+      [
+        "Vanilla.zip.017",
+        "a22a74afd4ea62d3694251126b1d9e4a0634f9cd4b6faaae6ef442a0702a6a51"
+      ],
+      [
+        "Vanilla.zip.018",
+        "649c4dc04fa00065325c72c8335e64e80e882e1833be388fa235e6ef488de20e"
+      ],
+      [
+        "Vanilla.zip.019",
+        "6ce9f00bd409517f0af3da26945ba8f7644c821be38f24f526f89876f41ec07f"
+      ],
+      [
+        "Vanilla.zip.020",
+        "52bb91f0a004509af29884a6c38c6b9c629e3da789dab64a7f6890c38abc5437"
+      ],
+      [
+        "Vanilla.zip.021",
+        "93aef6b599c6e5c8da7e9ce440b9b09ea2c711e0422c7d8441536ae2f11a738b"
+      ],
+      [
+        "Vanilla.zip.022",
+        "44e0dfa1429271a35775aadfeaebf86d12fea48fd2a66fbd00d84adfd8e89c3f"
+      ],
+      [
+        "Vanilla.zip.023",
+        "827a4d14eea221b7398fcd20717c7754a2edac5a1b21ec285abb869db54e6d53"
+      ]
+    ],
+    "Windows73.zip": [
+      [
+        "Windows73.zip.001",
+        "248bb74f3fec1201971cca84c11a888a3dde53909549f0f2c9f206881c2a4004"
+      ],
+      [
+        "Windows73.zip.002",
+        "e5c0bd10115b444a22a5969a8e00c0c49d75b02dda3675c2b131245dec3ff995"
+      ],
+      [
+        "Windows73.zip.003",
+        "45e8b09ca07b16ff7df66bbaeaf0b64b177389473d7ecf1a8ac43947c1861241"
+      ],
+      [
+        "Windows73.zip.004",
+        "689dd568fa68055192086932ce9baa693eb39321dad4180306298638f3976399"
+      ],
+      [
+        "Windows73.zip.005",
+        "e5a957630c84fe0a84aab73e8361a42adb067ea65c7c75177823b6dded34e220"
+      ],
+      [
+        "Windows73.zip.006",
+        "674cf462ae69aa259b808431342552ac66396ab1fb10e8f148a9ff2b5274d7ef"
+      ],
+      [
+        "Windows73.zip.007",
+        "78ad065fe57b5edd5bf63ce239bce170ba92ecb38f29a07d607f2e43c98789ea"
+      ]
+    ]
+  },
+  "ids": {
+    "Development.zip.001": 936469600,
+    "iOS73.zip.001": 936452061,
+    "iOS73.zip.002": 936463759,
+    "iOS73.zip.003": 936479352,
+    "iOS73.zip.004": 936488215,
+    "iOS73.zip.005": 936501157,
+    "iOS73.zip.006": 936513048,
+    "iOS73.zip.007": 936521298,
+    "Originals.zip.001": 936449410,
+    "Originals.zip.002": 936454843,
+    "Originals.zip.003": 936464649,
+    "Originals.zip.004": 936477564,
+    "Originals.zip.005": 936488552,
+    "Originals.zip.006": 936500992,
+    "Originals.zip.007": 936513832,
+    "Originals.zip.008": 936524230,
+    "Originals.zip.009": 936532609,
+    "Originals.zip.010": 936539849,
+    "Originals.zip.011": 936545669,
+    "Originals.zip.012": 936552685,
+    "Originals.zip.013": 936558916,
+    "Originals.zip.014": 936565245,
+    "Originals.zip.015": 936571998,
+    "Originals.zip.016": 936576255,
+    "Originals.zip.017": 936581398,
+    "Originals.zip.018": 936588778,
+    "Originals.zip.019": 936595616,
+    "Originals.zip.020": 936604141,
+    "Originals.zip.021": 936611040,
+    "Originals.zip.022": 936619327,
+    "Originals.zip.023": 936627264,
+    "Originals.zip.024": 936633982,
+    "Originals.zip.025": 936640328,
+    "Vanilla.zip.001": 936463677,
+    "Vanilla.zip.002": 936481853,
+    "Vanilla.zip.003": 936498712,
+    "Vanilla.zip.004": 936514273,
+    "Vanilla.zip.005": 936523472,
+    "Vanilla.zip.006": 936533914,
+    "Vanilla.zip.007": 936542678,
+    "Vanilla.zip.008": 936548609,
+    "Vanilla.zip.009": 936555028,
+    "Vanilla.zip.010": 936562996,
+    "Vanilla.zip.011": 936568782,
+    "Vanilla.zip.012": 936574372,
+    "Vanilla.zip.013": 936581759,
+    "Vanilla.zip.014": 936587368,
+    "Vanilla.zip.015": 936593960,
+    "Vanilla.zip.016": 936599531,
+    "Vanilla.zip.017": 936605645,
+    "Vanilla.zip.018": 936611472,
+    "Vanilla.zip.019": 936618740,
+    "Vanilla.zip.020": 936627447,
+    "Vanilla.zip.021": 936633598,
+    "Vanilla.zip.022": 936640585,
+    "Vanilla.zip.023": 936645836,
+    "Windows73.zip.001": 936452062,
+    "Windows73.zip.002": 936462124,
+    "Windows73.zip.003": 936475355,
+    "Windows73.zip.004": 936486420,
+    "Windows73.zip.005": 936501001,
+    "Windows73.zip.006": 936513731,
+    "Windows73.zip.007": 936524299
+  }
+}
