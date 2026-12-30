@@ -141,6 +141,7 @@ PPC_FUNC(sub_82573798)
 namespace
 {
     std::atomic<ArcadeGlobe::Angles> orbitTarget{ArcadeGlobe::Angles{}};
+    std::atomic<ArcadeGlobe::Angles> returnTarget{ArcadeGlobe::Angles{}};
     std::atomic<ArcadeGlobe::Angles> displayedOrbit{ArcadeGlobe::Angles{}};
 
     // Read the live marker list used by the native 82573F88 picker. The
@@ -245,20 +246,35 @@ PPC_FUNC(sub_82486258)
 #endif
 }
 
-// The connection event uses the fixed branch of CWorldMapCamera::Update
-// (+234). Once the list has a country target, resume its normal orbit.
+// During map setup the native fly-in writes its own free-camera angles.
+// Keep the fixed branch (+234) in control until the stage list is ready.
 PPC_FUNC_IMPL(__imp__sub_82486188);
 PPC_FUNC(sub_82486188)
 {
+    static thread_local ArcadeGlobe::ReturnOrbit path;
+    const auto camera = ctx.r3.u32;
     const auto target = orbitTarget.load(std::memory_order_relaxed);
+    const auto returning = returnTarget.load(std::memory_order_relaxed);
+    auto read = [&](uint32_t address) { return std::bit_cast<float>(uint32_t(PPC_LOAD_U32(address))); };
+    const ArcadeGlobe::Eye eye{read(camera + 240), read(camera + 244), read(camera + 248)};
     if (target.valid()) {
-        // The fixed camera never initialized the free camera's angles.
-        // Seed them before switching branches and integrating the spring.
-        PPC_STORE_U32(ctx.r3.u32 + 208, std::bit_cast<uint32_t>(target.pitch));
-        PPC_STORE_U32(ctx.r3.u32 + 212, std::bit_cast<uint32_t>(target.yaw));
-        base[ctx.r3.u32 + 234] = 0;
+        // Hand off the actual final view. The usual country spring handles
+        // any remaining motion, including an immediate bumper press.
+        const auto view = eye.angles();
+        const auto seed = view.valid() ? view : target;
+        PPC_STORE_U32(camera + 208, std::bit_cast<uint32_t>(seed.pitch));
+        PPC_STORE_U32(camera + 212, std::bit_cast<uint32_t>(seed.yaw));
+        base[camera + 234] = 0;
+        path = {};
         sub_82486258(ctx,base);
         return;
+    }
+    if (!returning.valid()) path = {};
+    else if (const auto clock = PPC_LOAD_U32(camera + 12)) {
+        const auto next = path.advance(eye, returning, read(camera + 216), read(clock + 36));
+        PPC_STORE_U32(camera + 240, std::bit_cast<uint32_t>(next.x));
+        PPC_STORE_U32(camera + 244, std::bit_cast<uint32_t>(next.y));
+        PPC_STORE_U32(camera + 248, std::bit_cast<uint32_t>(next.z));
     }
     __imp__sub_82486188(ctx,base);
 }
@@ -285,6 +301,7 @@ PPC_FUNC(sub_8258AA08)
 {
 #if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
     orbitTarget.store({}, std::memory_order_relaxed);
+    returnTarget.store({}, std::memory_order_relaxed);
     ArcadeCountryCaption::SetVisible(false);
     enterWorld(base,ctx.r3.u32);
 #endif
@@ -295,6 +312,7 @@ PPC_FUNC(sub_82588948)
 {
 #if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
     orbitTarget.store({}, std::memory_order_relaxed);
+    returnTarget.store({}, std::memory_order_relaxed);
     ArcadeCountryCaption::SetVisible(false);
 #endif
     __imp__sub_82588948(ctx, base);
@@ -578,6 +596,7 @@ PPC_FUNC(sub_82588E78)
         LOGFN("Arcade music: {} uses {}", stage->sequence,
               PhoenixRoute::selected ? "Dark Gaia Phoenix" : DragoonRoute::selected ? "Egg Dragoon" : alternate ? "CrossWorlds" : "original");
     orbitTarget.store({}, std::memory_order_relaxed);
+    returnTarget.store({}, std::memory_order_relaxed);
     ArcadeCountryCaption::SetVisible(false);
 #endif
     __imp__sub_82588E78(ctx, base);
@@ -811,6 +830,9 @@ void ArcadeWorldMapUpdate(PPCContext& ctx, uint8_t* base)
         ctx=saved;
         ctx.r3.u32=owner;
         __imp__sub_8258AA08(ctx,base);
+        const auto id = ArcadeNative::countryOrder[countryIndex];
+        returnTarget.store(ArcadeGlobe::frameCountry(countryOrbit(base,currentCore,id),id),
+                           std::memory_order_relaxed);
     }
     const bool browsing = PPC_LOAD_U32(owner + 0x94) == 3;
     if (browsing && mission)
@@ -824,6 +846,7 @@ void ArcadeWorldMapUpdate(PPCContext& ctx, uint8_t* base)
     const auto selected = ArcadeNative::countryOrder[countryIndex];
     const auto destination = browsing ? countryOrbit(base, currentCore, selected) : ArcadeGlobe::Angles{};
     orbitTarget.store(ArcadeGlobe::frameCountry(destination, selected), std::memory_order_relaxed);
+    if (browsing) returnTarget.store({}, std::memory_order_relaxed);
     ArcadeCountryCaption::marker.store(ArcadeGlobe::project(displayedOrbit.load(std::memory_order_relaxed),
         destination, selected, 23.f), std::memory_order_relaxed);
     ctx = saved;

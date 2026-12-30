@@ -28,6 +28,33 @@ int main()
     assert(project({0, 0}, {-10, 0}, 1, 23).y < 360);
     for (int fps : {30, 60, 120})
     {
+        // Actual connection camera positions from Apotos, Holoska and
+        // Eggmanland. The list appears after about 3.15 seconds.
+        for (Eye initial : {Eye{8.092234f,-12.152396f,19.048237f},
+                            Eye{-15.400867f,8.565185f,-16.292669f},
+                            Eye{-15.827372f,15.239436f,9.658298f}})
+        for (unsigned id = 0; id < 9; ++id)
+        {
+            ReturnOrbit back;
+            Eye eye = initial;
+            const auto goal = frameCountry(countries[id], id);
+            assert(back.advance(eye, goal, 23.f, nan).x == eye.x);
+            assert(back.advance(eye, {}, 23.f, 1.f).z == eye.z);
+            const auto arc = [&](Angles v) {
+                return std::hypot(goal.pitch - v.pitch, std::remainder(goal.yaw - v.yaw, Turn));
+            };
+            for (int i = 0; i < 3 * fps; ++i)
+            {
+                const auto next = back.advance(eye, goal, 23.f, 1.f / fps);
+                const auto a = eye.angles(), b = next.angles();
+                const float step = std::hypot(b.pitch - a.pitch, std::remainder(b.yaw - a.yaw, Turn));
+                assert(step < 125.f / fps && arc(b) <= arc(a) + .001f);
+                assert(std::abs(std::hypot(next.x,next.y,next.z) - std::hypot(eye.x,eye.y,eye.z)) < 1.1f / fps);
+                eye = next;
+            }
+            assert(arc(eye.angles()) < .001f);
+            assert(std::abs(std::hypot(eye.x,eye.y,eye.z) - 23.f) < .001f);
+        }
         Orbit path;
         Angles view{0, 179};
         assert(path.advance(view, {0, -179}, nan).yaw == view.yaw);

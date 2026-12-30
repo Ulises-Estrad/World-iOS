@@ -68,6 +68,43 @@ namespace ArcadeGlobe
                 uint8_t(std::round(opacity * 255.f)), uint8_t(country)};
     }
 
+    struct Eye
+    {
+        float x, y, z;
+        Angles angles() const { return direction(x, y, z); }
+    };
+
+    // Move from the connection shot to the country while the map reopens.
+    // Both cameras look at the origin. Interpolating an arc keeps the globe
+    // the right size, even for a turn across the longitude seam.
+    struct ReturnOrbit
+    {
+        Angles start{};
+        float radius = 0, elapsed = 0;
+
+        Eye advance(Eye eye, Angles goal, float distance, float dt)
+        {
+            if (!goal.valid() || !std::isfinite(distance) || distance <= 5.f ||
+                !std::isfinite(dt) || dt <= 0.f) return eye;
+            if (!start.valid())
+            {
+                start = eye.angles();
+                if (!start.valid()) return eye;
+                radius = std::hypot(eye.x, eye.y, eye.z);
+            }
+            const float pitch = goal.pitch - start.pitch;
+            const float yaw = std::remainder(goal.yaw - start.yaw, Turn);
+            const float duration = std::clamp(std::hypot(pitch, yaw) / 60.f, 1.45f, 2.75f);
+            elapsed += std::min(dt, .05f);
+            const float t = std::min(1.f, elapsed / duration);
+            const float blend = t * t * (3.f - 2.f * t);
+            const float a = (start.pitch + pitch * blend) * Radians;
+            const float b = (start.yaw + yaw * blend) * Radians;
+            const float r = radius + (distance - radius) * blend;
+            return {r * std::cos(a) * std::sin(b), -r * std::sin(a), r * std::cos(a) * std::cos(b)};
+        }
+    };
+
     struct Orbit
     {
         Angles target{};
