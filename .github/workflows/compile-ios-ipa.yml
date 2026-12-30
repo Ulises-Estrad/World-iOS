@@ -1,0 +1,272 @@
+name: Compile unsigned Sonic World Adventure iOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      local_patch:
+        description: Compressed local source delta for this private run
+        required: true
+        type: string
+      expected_sha256:
+        description: SHA-256 of the source delta
+        required: true
+        type: string
+      build_host:
+        description: Mac build host for the arm64 iPhone app
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-15-intel
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compile-ios-ipa
+  cancel-in-progress: false
+
+jobs:
+  compile:
+    runs-on: ${{ inputs.build_host == 'macos-15-intel' && 'macos-15-intel' || 'macos-15' }}
+    timeout-minutes: 180
+    env:
+      INPUT_TAG: private-build-inputs-v1
+      SOURCE_COMMIT: 5d5adbc7e6953990be3184e8614787d93940b713
+      SOURCE_REPOSITORY: https://github.com/Markos-Th09/UnleashedRecomp.git
+      IPA_NAME: DO-NOT-INSTALL-Sonic-World-Adventure-Code-Only.ipa
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Check out Arcade
+        uses: actions/checkout@v4
+        with:
+          repository: Ulises-Estrad/World-iOS
+          ref: 8bd4156f1f1ace06247e32415e49533dab806517
+          persist-credentials: false
+
+      - name: Check and apply local changes for this build only
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, json, lzma, os, subprocess
+          with open(os.environ["GITHUB_EVENT_PATH"]) as f:
+              job = json.load(f)
+          assert job["repository"]["private"] is True
+          inputs = job["inputs"]
+          delta = lzma.decompress(base64.b64decode(inputs["local_patch"],validate=True))
+          assert hashlib.sha256(delta).hexdigest() == inputs["expected_sha256"]
+          print("Checked source SHA-256", inputs["expected_sha256"])
+          subprocess.run(["git","apply","--whitespace=nowarn","-"],input=delta,check=True)
+          PY
+
+      - name: Install build tools
+        run: brew install ninja
+
+      - name: Test slim-data dependency closure and archive packing
+        run: python3 -m unittest discover -s tests
+
+      - name: Download and verify private build inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/private-inputs" "$RUNNER_TEMP/userdata/game" "$RUNNER_TEMP/userdata/update"
+          gh release download "$INPUT_TAG" \
+            --repo "Ulises-Estrad/World-iOS" \
+            --pattern 'default.xex' \
+            --pattern 'default.xexp' \
+            --pattern 'shader.ar' \
+            --pattern 'private-build-inputs.sha256' \
+            --dir "$RUNNER_TEMP/private-inputs"
+          cd "$RUNNER_TEMP/private-inputs"
+          shasum -a 256 -c private-build-inputs.sha256
+          cp default.xex "$RUNNER_TEMP/userdata/game/default.xex"
+          cp default.xexp "$RUNNER_TEMP/userdata/update/default.xexp"
+          cp shader.ar "$RUNNER_TEMP/userdata/game/shader.ar"
+
+      - name: Clone pinned iOS port and apply arcade patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q "$RUNNER_TEMP/UnleashedRecomp"
+          cd "$RUNNER_TEMP/UnleashedRecomp"
+          git remote add origin "$SOURCE_REPOSITORY"
+          git fetch --depth=1 origin "$SOURCE_COMMIT"
+          git checkout --detach FETCH_HEAD
+          git submodule update --init --recursive --depth=1 --jobs=6
+          python3 "$GITHUB_WORKSPACE/tools/assemble_arcade.py" "$RUNNER_TEMP/UnleashedRecomp" --ios
+          chmod +x ./tools/package_ios_ipa.sh
+
+      - name: Test shader warmup and cache policies
+        shell: bash
+        run: |
+          set -euo pipefail
+          clang++ -std=c++20 -Wall -Wextra -Werror -pthread \
+            -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/gpu" \
+            "$GITHUB_WORKSPACE/tests/shader_warmup_tracker_test.cpp" \
+            -o "$RUNNER_TEMP/shader-warmup-test"
+          "$RUNNER_TEMP/shader-warmup-test"
+          clang++ -std=c++20 -Wall -Wextra -Werror \
+            -I "$RUNNER_TEMP/UnleashedRecomp/thirdparty/plume" \
+            "$GITHUB_WORKSPACE/tests/metal_pipeline_cache_policy_test.cpp" \
+            -o "$RUNNER_TEMP/metal-cache-test"
+          "$RUNNER_TEMP/metal-cache-test"
+          clang++ -std=c++20 -Wall -Wextra -Werror \
+            -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/gpu" \
+            "$GITHUB_WORKSPACE/tests/titan_metal_test.cpp" \
+            -o "$RUNNER_TEMP/titan-metal-test"
+          "$RUNNER_TEMP/titan-metal-test"
+
+      - name: Test Arcade stage music policy
+        run: |
+          set -euo pipefail
+          clang++ -std=c++20 -Wall -Wextra -Werror \
+            -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/patches" \
+            "$GITHUB_WORKSPACE/tests/arcade_music_test.cpp" \
+            -o "$RUNNER_TEMP/arcade-music-test"
+          "$RUNNER_TEMP/arcade-music-test"
+          for test in dragoon_fight dragoon_route dragoon_label; do
+            clang++ -std=c++20 -Wall -Wextra -Werror \
+              -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/gpu" \
+              -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/patches" \
+              "$GITHUB_WORKSPACE/tests/${test}_test.cpp" -o "$RUNNER_TEMP/$test"
+            "$RUNNER_TEMP/$test"
+          done
+          clang++ -std=c++20 -Wall -Wextra -Werror -pthread \
+            -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/gpu" \
+            "$GITHUB_WORKSPACE/tests/titan_voice_test.cpp" \
+            -o "$RUNNER_TEMP/titan-voice-test"
+          "$RUNNER_TEMP/titan-voice-test"
+
+      - name: Test combat, world map, stage records and player graphics
+        run: |
+          set -euo pipefail
+          for test in story_test phoenix_test phoenix_assets_test attack_timing_test super_records_test titan_seeker_test arcade_globe_test day_checkpoint_test super_muzzle_test; do
+            clang++ -std=c++20 -Wall -Wextra -Werror -pthread -UNDEBUG \
+              -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/gpu" \
+              -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/patches" \
+              "$GITHUB_WORKSPACE/tests/$test.cpp" -o "$RUNNER_TEMP/$test"
+            "$RUNNER_TEMP/$test"
+          done
+
+      - name: Compile and verify unsigned device IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/UnleashedRecomp"
+          # The primary FreeType server rate-limits clean runners. Use the
+          # same archive and SHA-512 as the pinned vcpkg port.
+          export VCPKG_DOWNLOADS="$RUNNER_TEMP/vcpkg-downloads"
+          mkdir -p "$VCPKG_DOWNLOADS"
+          archive="$VCPKG_DOWNLOADS/freetype-freetype-VER-2-13-3.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" \
+            https://codeload.github.com/freetype/freetype/tar.gz/refs/tags/VER-2-13-3
+          echo "fccfaa15eb79a105981bf634df34ac9ddf1c53550ec0b334903a1b21f9f8bf5eb2b3f9476e554afa112a0fca58ec85ab212d674dfd853670efec876bacbe8a53  $archive" | shasum -a 512 -c -
+          GAME_DATA_ROOT="$RUNNER_TEMP/userdata" \
+          JOBS="$(sysctl -n hw.logicalcpu)" \
+            ./tools/package_ios_ipa.sh
+          test -s "out/Sonic World Adventure.ipa"
+          unzip -tq "out/Sonic World Adventure.ipa"
+          python3 - <<'PY'
+          import plistlib
+          import zipfile
+          import json
+          from pathlib import Path
+
+          commands = [entry for path in Path('.').rglob('host-tools/XenosRecomp/compile_commands.json')
+                      for entry in json.loads(path.read_text())
+                      if entry['file'].endswith('shader_recompiler.cpp')]
+          assert commands, 'Missing host shader compiler build evidence'
+          assert all('-DUNLEASHED_RECOMP' in entry['command'] for entry in commands), 'Unleashed shader specializations disabled'
+
+          ipa = "out/Sonic World Adventure.ipa"
+          prefix = "Payload/Sonic Unleashed.app/"
+          icons = {
+              "Icon-20.png", "Icon-20@2x.png", "Icon-20@3x.png",
+              "Icon-29.png", "Icon-29@2x.png", "Icon-29@3x.png",
+              "Icon-40.png", "Icon-40@2x.png", "Icon-40@3x.png",
+              "Icon-60@2x.png", "Icon-60@3x.png", "Icon-76.png",
+              "Icon-76@2x.png", "Icon-83.5@2x.png",
+          }
+          with zipfile.ZipFile(ipa) as archive:
+              info = plistlib.loads(archive.read(prefix + "Info.plist"))
+              assert info["CFBundleDisplayName"] == "Sonic World Adventure"
+              assert info["CFBundleName"] == "Sonic World Adventure"
+              assert info["CFBundleExecutable"] == "Sonic Unleashed"
+              assert info["CFBundleShortVersionString"] == "1.0.19"
+              assert info["CFBundleIdentifier"] == "hedge-dev.UnleashedRecomp"
+              assert info["UIFileSharingEnabled"] is False
+              assert info["LSSupportsOpeningDocumentsInPlace"] is False
+              assert info["UILaunchScreen"] == {}
+              assert info["UIStatusBarHidden"] is True
+              assert info["UIViewControllerBasedStatusBarAppearance"] is False
+              assert prefix + "Sonic Unleashed" in archive.namelist()
+              executable = archive.read(prefix + "Sonic Unleashed")
+              markers = (
+                  b"SoloGaia/Finale.bin",
+                  b"Phoenix.bin",
+                  b"GoToChinaBoss",
+                  b"GoToMykonosETF", b"GoToSnowETF",
+                  b"GoToNYETF", b"GoToPetraBoss",
+                  b"SoloGaia/Night.bin", b"SoloGaia/Duel.bin",
+                  b"MasterLoading.dds", b"GuardianLoading.dds",
+                  b"SoloGaia/BossEffects.bin",
+                  b"source/eff_com_blur_belt05", b"source/eff_boss_egb_drill_locus00",
+                  b"source/eff_em_titn_shockwave_ray00", b"source/eff_boss_chn_wind1",
+                  b"isFramebufferOnly", b"copyTextureRegion", b"resolveAndKeep",
+                  b"SoloGaia/Dragoon/Scene.bin",
+                  b"SoloGaia/Dragoon/Audio.bin",
+                  b"GoToEggManLandBoss",
+                  b"SoloGaia/Titan.bin",
+                  b"ja/triangle_growl",
+                  b"M8_11_1 begin",
+                  b"shader-warmup-1.0.17",
+                  b"SDL_TOUCH_MOUSE_EVENTS",
+                  b"IOS-SHADER-WARMUP v1",
+                  b"IOS-SHADER-FALLBACK v1",
+                  b"IOS-SHADER-ARCHIVE v1",
+                  b"IOS-LAB-CONFIG v1",
+                  b"IOS-EXPERIMENT-FRAME v1",
+                  b"IOS-RETRY-SNAPSHOT v1",
+                  b"IOS-METAL-COUNTERS v1",
+                  b"performance-profile.txt",
+                  b"Arcade native: initialized original background sun without time input",
+                  b"Arcade gameplay: explicit restart clears live and checkpoint score",
+                  b"Arcade gameplay: rank accepted; native completion skips medals and EXP",
+                  b".boss-beetle.v1", b".boss-devil-ray.v1", b".boss-lancer.v1",
+                  b"Arcade native: cached menu input isolated; Back and Pass Time disabled",
+                  b"ArcadeCountryNames.dds",
+                  b"GoToMykonosActionAct5",
+                  b"GoToAfricaBoss",
+                  b"GoToEUBoss",
+                  b"GoToBeachBoss",
+                  b"ArcadeMusic",
+                  b"iOS startup: entering SDL event pump.",
+                  b"SYNC-CS-BACKEND condition-variable-ios",
+                  b"iOS startup: Day-Stage Arcade enabled; bundled GameData required.",
+                  b"Sonic-Unleashed-diagnostic.log",
+                  b"Sonic-Unleashed-stderr.log",
+                  b"File open failed: guest=",
+                  b"IOS-LOADING ExitLoading entered",
+                  b"Arcade native: opened country",
+                  b"Arcade native: country",
+                  b"iOS lifecycle: rebuilding drawable at safe frame boundary",
+              )
+              missing_markers = [marker.decode() for marker in markers if marker not in executable]
+              assert not missing_markers, f"Missing iOS runtime fixes: {missing_markers}"
+              missing = sorted(prefix + icon for icon in icons if prefix + icon not in archive.namelist())
+              assert not missing, f"Missing app icons: {missing}"
+              assert not any(name.startswith(prefix + "GameData/") for name in archive.namelist())
+          PY
+          mv "out/Sonic World Adventure.ipa" "out/$IPA_NAME"
+          shasum -a 256 "out/$IPA_NAME" > "out/$IPA_NAME.sha256"
+
+      - name: Upload compiled IPA for local data injection
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: compiled-ios-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/UnleashedRecomp/out/${{ env.IPA_NAME }}
+            ${{ runner.temp }}/UnleashedRecomp/out/${{ env.IPA_NAME }}.sha256
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
