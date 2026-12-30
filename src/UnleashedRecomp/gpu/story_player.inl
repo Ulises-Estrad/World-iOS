@@ -22,6 +22,9 @@ uint64_t played = 0;
 float outGain = 1;
 bool fadeOut = false;
 
+// Arcade uses PlayStation prompts. Cross is the south (A) slot, even
+// before SDL identifies the controller during the opening movie.
+constexpr uint16_t skipPadButton = XAMINPUT_GAMEPAD_A;
 std::atomic_uint16_t releaseMask{0};
 
 #ifdef UNLEASHED_RECOMP_IOS
@@ -51,8 +54,7 @@ bool skipButton() {
     XAMINPUT_STATE pad{};
     if (!hid::IsInputAllowed()) return false;
     hid::GetState(0, &pad);
-    const bool cross = hid::g_inputDeviceController == hid::EInputDevice::PlayStation;
-    return pad.Gamepad.wButtons & (cross ? XAMINPUT_GAMEPAD_A : XAMINPUT_GAMEPAD_X);
+    return (pad.Gamepad.wButtons & skipPadButton) != 0;
 }
 
 plm_buffer_t* openStream(const std::filesystem::path& path) {
@@ -112,17 +114,13 @@ bool paint() {
     if (ring > 0) {
         const float unit = std::max(14.f, size.y * .032f);
         const ImVec2 c{size.x-2.65f*unit, size.y-2.22f*unit};
-        const bool ps = Config::ControllerIcons == EControllerIcons::PlayStation ||
-            (Config::ControllerIcons == EControllerIcons::Auto &&
-             hid::g_inputDeviceController == hid::EInputDevice::PlayStation);
-        // The PlayStation cross occupies the south (A) slot in controller.dds.
-        const auto [uv, atlas] = GetButtonIcon(ps ? EButtonIcon::A : EButtonIcon::X);
+        const auto [uv, atlas] = GetButtonIcon(EButtonIcon::A);
         const float d = unit*.79f;
         // controller.dds pads the 40px cross cell. Align the ring with
         // the visible rim and leave a one-pixel gap at 720p.
         const float width = std::max(2.f, unit*.115f);
         const float r = d*.855f + width*.5f;
-        const float offset = ps ? d*.045f : 0.f;
+        const float offset = d*.045f;
         const auto previous = draw->Flags;
         draw->Flags |= ImDrawListFlags_AntiAliasedLines | ImDrawListFlags_AntiAliasedFill;
         draw->Flags &= ~ImDrawListFlags_AntiAliasedLinesUseTex;
@@ -231,7 +229,7 @@ void playPending() {
     SDL_DelEventWatch(touchSkip, nullptr);
 #endif
     if (skipAt >= 0 || hold.holding)
-        releaseMask = XAMINPUT_GAMEPAD_A | XAMINPUT_GAMEPAD_X;
+        releaseMask = skipPadButton;
     picture = nullptr;
     LOGFN("Story movie {} finished at {:.2f}, skip={}",name,elapsed,skipAt>=0);
 }
