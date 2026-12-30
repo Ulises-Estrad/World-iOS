@@ -1926,7 +1926,7 @@ bool Bind(unsigned count, const uint8_t *vertices, unsigned stride, unsigned ver
         // resolve. Only the local emitter belongs to the new stage.
         if (!hasNativeEmitter || Egg::fight.vanished() || Egg::fight.frozen() ||
             Egg::fight.whiteout()>=1.f) return true;
-        // The local dot emitter submits 400â€“560 vertices at full density.
+        // The local dot emitter submits 400–560 vertices at full density.
         // Keep the ambient batch limit for everything else.
         const bool dots=Egg::auraDots(vertices);
         if ((verticesInBatch>240 && !dots) || Egg::hasRetainedAura()) return true;

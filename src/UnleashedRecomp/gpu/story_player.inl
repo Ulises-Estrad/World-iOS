@@ -185,11 +185,13 @@ void playPending() {
     SDL_AddEventWatch(touchSkip, nullptr);
 #endif
     while (frame) {
+#ifndef UNLEASHED_RECOMP_IOS
         if (std::this_thread::get_id() == g_mainThreadId) {
             SDL_PumpEvents();
             SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
             GameWindow::Update();
         }
+#endif
         const auto now = Clock::now();
         double dt = std::chrono::duration<double>(now-last).count();
         last = now;
