@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include "dragoon_route.h"
+#include "story.h"
 #include <atomic>
 #include <cstring>
 #include <filesystem>
@@ -116,6 +117,7 @@ inline void ObserveBossArchive(std::string_view name)
     const bool shield = name == "BossFinalDarkGaia";
     const bool run = name == "BossDarkGaia1_1Run" || name == "BossDarkGaia1_2Run" ||
                      name == "BossDarkGaia1_3Run" || name == "BossDarkGaia1_1Air";
+    if (stage) Story::stage(name, run, shield);
     // The outgoing document stays visible during the first part of the
     // arrow wipe. Its replacement opens the map placement archive under
     // the closed PDA, before the map's first perspective pass.
@@ -169,6 +171,7 @@ inline constexpr CrossWorldsBank BankForStage(const ArcadeNative::Stage* stage)
 inline bool BeginStage(const ArcadeNative::Stage* stage)
 {
     superGaia.store(false, std::memory_order_relaxed);
+    Story::select(stage ? stage->sequence : std::string_view{});
     act5Active = stage && stage->sequence == "GoToMykonosActionAct5";
     selectDayBoss(stage ? SuperRecords::slot(stage->sequence) : SuperRecords::Slot::None);
     PhoenixRoute::trial = stage ? PhoenixRoute::trialFor(stage->sequence) : 0;

@@ -274,6 +274,7 @@ static bool CheckTitan()
             bool improved=false;
             if (!SuperRecords::record(GetSaveFilePath(true),slot,DragoonRoute::clearTicks.load(),&improved))
                 LOGN_WARNING("Could not save the Super Sonic boss record.");
+            if (DragoonRoute::selected) Story::requested = Story::Movie::Awakening;
             titanImproved=improved;
         }
         // Publish only after the native result packet can read the record flag.

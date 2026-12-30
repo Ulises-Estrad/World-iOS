@@ -7,6 +7,8 @@
 #include <ui/arcade_country_caption.h>
 #include "arcade_selector.h"
 #include "arcade_globe.h"
+#include "restoration.h"
+#include <app.h>
 #include <array>
 #include <bit>
 #include "arcade_music.h"
@@ -82,6 +84,11 @@ PPC_FUNC(sub_8251A5A0)
 PPC_FUNC_IMPL(__imp__sub_8235C908);
 PPC_FUNC(sub_8235C908)
 {
+    // The retail results constructor fetches m_ScoreInfo at +0x1D8,
+    // then calls sub_8245F010 on the final score (including bonuses).
+    if (ArcadeMusic::act5Active)
+        if (auto doc = SWA::CGameDocument::GetInstance(); doc && doc->m_pMember)
+            Story::act5Ranks(doc->m_pMember->m_ScoreInfo);
     const auto slot = ArcadeMusic::dayBossSlot.load();
     const uint32_t result = SuperRecords::dayBoss(slot) ? ctx.r4.u32 : 0;
     if (result)
@@ -279,6 +286,8 @@ namespace
         return address ? reinterpret_cast<const char*>(base + address) : nullptr;
     }
 
+    bool installed(const ArcadeNative::Stage& stage);
+
     // Retail list vector at +0x100: 0x3C-byte rows, display string at +0,
     // launch sequence at +4. Confirmed by 82570818/40/68 and 8256DC98.
     void ApplyCatalog(PPCContext& ctx, uint8_t* base, uint32_t owner, unsigned country)
@@ -295,17 +304,7 @@ namespace
         {
             if (stage.country != country)
                 continue;
-            const auto trial = PhoenixRoute::trialFor(stage.sequence);
-            if (trial && (!(trial & PhoenixRoute::trialCatalog & PhoenixRoute::trialSequences) ||
-                          !PhoenixRoute::trialsInstalled(GetGamePath(), trial)))
-                continue;
-            if ((trial || stage.sequence == PhoenixRoute::sequence) && !PhoenixRoute::available(GetGamePath()))
-                continue;
-            if (stage.sequence == DragoonRoute::sequence && !DragoonRoute::available(GetGamePath()))
-            {
-                LOGN("Arcade: Egg Dragoon route or asset pack missing.");
-                continue;
-            }
+            if (!installed(stage)) continue;
             uint32_t found = end;
             for (uint32_t entry = begin + kept * 0x3C; entry < end; entry += 0x3C)
             {
@@ -403,6 +402,114 @@ namespace
     }
 }
 
+namespace {
+Restoration::Progress progress;
+thread_local bool inspectList=false;
+bool refreshMap=true;
+unsigned worldOwner=0;
+
+bool installed(const ArcadeNative::Stage& stage) {
+    const auto trial = PhoenixRoute::trialFor(stage.sequence);
+    if (trial && (!(trial & PhoenixRoute::trialCatalog & PhoenixRoute::trialSequences) ||
+                  !PhoenixRoute::trialsInstalled(GetGamePath(), trial))) return false;
+    if (trial || stage.sequence == PhoenixRoute::sequence) return PhoenixRoute::available(GetGamePath());
+    if (stage.sequence == DragoonRoute::sequence) return DragoonRoute::available(GetGamePath());
+    return true;
+}
+
+void readWorldProgress(uint8_t* base, uint32_t table, uint32_t save) {
+    if (!table || !save) return;
+    std::array<bool, ArcadeNative::stages.size()> cleared{};
+    // The same daytime vectors and getters used by sub_8256E9F0. Look
+    // through all countries without opening their UI or editing a save.
+    for (unsigned country=0;country<9;country++) {
+        auto visit=[&](uint32_t vec, auto fn) {
+            auto first=PPC_LOAD_U32(vec+8),end=PPC_LOAD_U32(vec+12);
+            if (!first || end<first || end-first>256*8 || (end-first)%8) return;
+            for (auto row=first;row<end;row+=8) {
+                uint32_t object=PPC_LOAD_U32(row);
+                if (object) fn(object);
+            }
+        };
+        visit(table+country*32,[&](uint32_t group) {
+            visit(group,[&](uint32_t mission) {
+                const auto* sequence=GuestString(base,mission);
+                if (!sequence) return;
+                const auto* stage=ArcadeNative::FindStage(sequence);
+                if (!stage || stage->country!=country) return;
+                const uint32_t key=PPC_LOAD_U32(mission+12);
+                const float time=GuestToHostFunction<float>(sub_8251B748,save,key);
+                const unsigned rank=GuestToHostFunction<unsigned>(sub_8251B7A8,save,key);
+                // Retail stores several mission IDs for a single selectable
+                // act. An unused variant must not erase an earlier clear.
+                if (SuperRecords::validClear(time,rank))
+                    cleared[stage-ArcadeNative::stages.data()]=true;
+            });
+        });
+    }
+    const auto profile=GetSaveFilePath(true);
+    unsigned present=0, missing=0;
+    for (auto& stage: ArcadeNative::stages) {
+        if (!installed(stage)) continue;
+        bool complete=cleared[&stage-ArcadeNative::stages.data()];
+        const auto slot=SuperRecords::slot(stage.sequence);
+        if (slot!=SuperRecords::Slot::None) {
+            const auto best=SuperRecords::read(profile,slot);
+            complete=SuperRecords::validClear(best.time(slot),best.rank(slot));
+        } else if (stage.sequence=="GoToDarkGaia") {
+            const auto best=SuperRecords::gaiaRecord(profile);
+            complete=SuperRecords::validClear(best.seconds,best.rank);
+        }
+        present |= 1u<<stage.country;
+        if (!complete) missing |= 1u<<stage.country;
+    }
+    progress.read(present & ~missing);
+    refreshMap=false;
+}
+}
+
+// During native list construction the stage catalogue and save are held
+// by shared pointers at +120 and +88 in the caller's guest stack frame.
+PPC_FUNC_IMPL(__imp__sub_8251B6E8);
+PPC_FUNC(sub_8251B6E8) {
+    if (inspectList && refreshMap && ctx.r3.u32==PPC_LOAD_U32(ctx.r1.u32+88))
+        readWorldProgress(base,PPC_LOAD_U32(ctx.r1.u32+120),ctx.r3.u32);
+    __imp__sub_8251B6E8(ctx,base);
+}
+
+PPC_FUNC_IMPL(__imp__sub_82572F00);
+PPC_FUNC(sub_82572F00) {
+    const auto owner=ctx.r3.u32;
+    const auto first=PPC_LOAD_U32(owner+408);
+    const auto end=PPC_LOAD_U32(owner+412);
+    if (first && end-first==7*24) {
+        if (owner!=worldOwner) {
+            worldOwner=owner;
+            refreshMap=true;
+        }
+        const auto prefix=Restoration::joinedPrefix(progress.home & ~progress.moving);
+        for (unsigned i=0;i<7;i++) {
+            const auto row=first+24*i;
+            const unsigned bit=1u<<i;
+            const bool done=(progress.home & bit)!=0;
+            const bool moving=(progress.moving & bit)!=0;
+            float distance=std::bit_cast<float>(uint32_t(PPC_LOAD_U32(row+16)));
+            // The native renderer swaps in wmap_unionNN below .0001.
+            // Leave a separately completed piece just above that threshold.
+            const float resting=(prefix & bit)?0.f:.00011f;
+            if (!done) distance=.10f;
+            else if (!moving) distance=resting;
+            else if (!refreshMap && !App::s_isLoading && ArcadeCountryCaption::Visible()) {
+                distance=std::max(.00011f,distance-float(std::clamp(ctx.f1.f64,0.,.075))*.025f);
+                if (distance<=.00011f) progress.moving &= ~bit;
+            }
+            PPC_STORE_U32(row+16,std::bit_cast<uint32_t>(distance));
+            base[row+20]=0;
+            base[row+21]=done && !moving;
+        }
+    }
+    __imp__sub_82572F00(ctx,base);
+}
 PPC_FUNC(sub_82588E78)
 {
 #if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
@@ -410,6 +517,7 @@ PPC_FUNC(sub_82588E78)
     // the world-map owner at +0xA8 before entering this transition.
     const auto* sequence = GuestString(base, ctx.r3.u32 + 0xA8);
     const auto* stage = sequence ? ArcadeNative::FindStage(sequence) : nullptr;
+    refreshMap=true;
     const bool alternate = ArcadeMusic::BeginStage(stage);
     DayCheckpoint::begin(stage && !ArcadeMusic::soloGaia.load(std::memory_order_relaxed),
                          stage && stage->sequence == "GoToEggManLandAction");
@@ -529,7 +637,9 @@ PPC_FUNC(sub_8256E9F0)
 #if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
     ctx.r5.u32 = 1;
 #endif
+    inspectList=true;
     __imp__sub_8256E9F0(ctx, base);
+    inspectList=false;
 #if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
     if (country < 9) ApplyCatalog(ctx, base, owner, country);
     if (country < 9) ArcadeCountryCaption::country.store(country);
