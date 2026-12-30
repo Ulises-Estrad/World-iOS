@@ -459,6 +459,11 @@ void readWorldProgress(uint8_t* base, uint32_t table, uint32_t save) {
                 const auto* stage=ArcadeNative::FindStage(sequence);
                 if (!stage || stage->country!=country) return;
                 const uint32_t key=PPC_LOAD_U32(mission+12);
+                // Same gate as the native selector (8256EC74..8256ECA4).
+                // Objective missions can have a time without a cleared goal.
+                const bool objective=int32_t(PPC_LOAD_U32(mission+48))>=0;
+                if (objective && !GuestToHostFunction<uint32_t>(sub_8251BF00,save,key))
+                    return;
                 const float time=GuestToHostFunction<float>(sub_8251B748,save,key);
                 const unsigned rank=GuestToHostFunction<unsigned>(sub_8251B7A8,save,key);
                 // Retail stores several mission IDs for a single selectable
