@@ -20,7 +20,8 @@ concurrency:
 
 jobs:
   compile:
-    if: github.event.repository.private
+    # Only an explicit dispatch on this project's main branch can build a release.
+    if: github.repository == 'Ulises-Estrad/World-iOS' && github.ref == 'refs/heads/main'
     runs-on: ${{ inputs.build_host == 'macos-15-intel' && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 180
     env:
@@ -42,7 +43,7 @@ jobs:
       - name: Test slim-data dependency closure and archive packing
         run: python3 -m unittest discover -s tests
 
-      - name: Download and verify private build inputs
+      - name: Download and verify pinned build inputs
         shell: bash
         run: |
           set -euo pipefail
@@ -193,6 +194,7 @@ jobs:
                   b"SoloGaia/Dragoon/Scene.bin",
                   b"SoloGaia/Dragoon/Audio.bin",
                   b"GoToEggManLandBoss",
+                  b"<Archive>BossEggDragoon</Archive>",
                   b"SoloGaia/Titan.bin",
                   b"ja/triangle_growl",
                   b"M8_11_1 begin",

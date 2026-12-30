@@ -108,11 +108,23 @@ bool mix(float* samples, unsigned frames, unsigned channels) {
     return true;
 }
 
+// Clear the stage underneath the native PDA and arrow animation once per
+// frame. After the last loading draw, hold black until the decoder is ready.
+static thread_local bool loadingWipe = false;
+void beginLoadingWipe() {
+    if (loadingWipe) return;
+    loadingWipe = true;
+    be<float> black[4] = {0.f, 0.f, 0.f, 1.f};
+    Clear(nullptr, D3DCLEAR_TARGET, 0, black, 1.);
+}
+
 bool drawMovie() {
     // Between the old scene and the first decoded frame present the
     // cleared movie target. Never redraw the outgoing scene or its HUD.
     if (!picture) {
-        if (requested.load() != Movie::None) return true;
+        const bool nativeWipe = loadingWipe;
+        loadingWipe = false;
+        if (requested.load() != Movie::None) return !nativeWipe;
         if (revealStart >= 0.) {
             // All four supplied movies end on black. Start the reveal at
             // the first actual frame after the movie, even on slow loads.
@@ -265,8 +277,7 @@ static void play(Movie movie) {
 Movie playPending() {
     if (requested == Movie::None || std::this_thread::get_id() != g_presentThreadId)
         return Movie::None;
-    // Let the native loader retire its last job under the blank movie
-    // target. Neither side of the wipe resumes after the movie.
+    // Finish the native loading animation before starting the movie clock.
     const Movie next = requested.load();
     if (App::s_isLoading && (next == Movie::Perfect || next == Movie::Colossus))
         return Movie::None;

@@ -2856,7 +2856,7 @@ index 02f49ee..bc9aee9 100644
  
  #include "aspect_ratio_patches.h"
  #include "camera_patches.h"
-@@ -78,16 +83,153 @@
+@@ -78,16 +83,155 @@
  
  static Mutex g_pathMutex;
  static std::map<const void*, XXH64_hash_t> g_paths;
@@ -2864,7 +2864,8 @@ index 02f49ee..bc9aee9 100644
 +#include "arcade_music.h"
 +extern bool TitanLiveActive();
 +static std::set<XXH64_hash_t> g_dayGaugePaths, g_gaiaScorePaths, g_gaiaTotalPaths, g_gaiaNewRecords;
-+static std::set<XXH64_hash_t> g_titanRecordArrows;
++static std::set<XXH64_hash_t> g_titanRecordArrows, g_loadingPaths;
++namespace Story { void beginLoadingWipe(); }
 +extern bool TitanOnResults();
 +extern bool TitanImprovedTime();
 +extern bool TitanMenuActive();
@@ -2912,6 +2913,7 @@ index 02f49ee..bc9aee9 100644
      std::lock_guard lock(g_pathMutex);
      g_paths.emplace(key, HashStr(value));
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    if (value.starts_with("ui_loading/")) g_loadingPaths.insert(HashStr(value));
 +    if (value.starts_with("ui_playscreen/so_ringenagy_gauge") || value.starts_with("ui_playscreen/so_speed_gauge") ||
 +        value.starts_with("ui_playscreen/gauge_frame") || value.starts_with("ui_playscreen/ring_count") ||
 +        value.starts_with("ui_playscreen/ring_get") || value.starts_with("ui_playscreen/add/speed_count"))
@@ -3010,7 +3012,7 @@ index 02f49ee..bc9aee9 100644
  }
  
  static void TraverseCast(Chao::CSD::Scene* scene, uint32_t castNodeIndex, Chao::CSD::CastNode* castNode, uint32_t castIndex, const std::string& parentPath)
-@@ -257,7 +399,11 @@
+@@ -257,7 +401,11 @@
  PPC_FUNC(sub_8258B558)
  {
      auto r3 = ctx.r3;
@@ -3023,7 +3025,7 @@ index 02f49ee..bc9aee9 100644
  
      uint32_t worldMapSimpleInfo = PPC_LOAD_U32(r3.u32 + 0x70);
      if (worldMapSimpleInfo != NULL)
-@@ -355,6 +501,13 @@
+@@ -355,6 +503,13 @@
      CONTROL_TUTORIAL = 1 << 22,
  
      LOADING_ARROW = 1 << 23,
@@ -3037,11 +3039,16 @@ index 02f49ee..bc9aee9 100644
  };
  
  struct CsdModifier
-@@ -801,6 +954,67 @@
+@@ -801,6 +956,72 @@
              return {};
  
          path = findResult->second;
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++        if (Story::requested == Story::Movie::Colossus && App::s_isLoading)
++        {
++            if (!g_loadingPaths.contains(path)) return CsdModifier{ SKIP };
++            Story::beginLoadingWipe();
++        }
 +        if (path == HashStr("ui_result/main/result_num_1/num/position_1/time_num") &&
 +            PhoenixRoute::selected && TitanOnResults())
 +            return CsdModifier{ PHOENIX_TIME };
@@ -3105,7 +3112,7 @@ index 02f49ee..bc9aee9 100644
      }
  
      auto findResult = g_modifiers.find(path);
-@@ -931,6 +1145,9 @@
+@@ -931,6 +1152,9 @@
          modifier = g_sceneModifier.value();
      }
  
@@ -3115,7 +3122,7 @@ index 02f49ee..bc9aee9 100644
      if ((modifier.flags & SKIP) != 0)
      {
          return;
-@@ -962,6 +1179,18 @@
+@@ -962,6 +1186,18 @@
      // Tornado Defense UI is squashed at 4:3, presumably to work around an explicit translation issue.
      bool squash = Config::AspectRatio == EAspectRatio::OriginalNarrow && (modifier.flags & TORNADO_DEFENSE) != 0;
  
@@ -3134,7 +3141,7 @@ index 02f49ee..bc9aee9 100644
      uint32_t size = ctx.r5.u32 * stride;
      ctx.r1.u32 -= size;
  
-@@ -972,6 +1201,8 @@
+@@ -972,6 +1208,8 @@
          {
              return reinterpret_cast<be<float>*>(stack + index * stride);
          };
@@ -3143,7 +3150,7 @@ index 02f49ee..bc9aee9 100644
  
      // Subtract half a pixel from loading arrows to prevent transparent pixels surrounding them from leaking into the texture filtering.
      if (Video::s_viewportHeight > 720 && (modifier.flags & LOADING_ARROW) != 0 && stride == 0x14)
-@@ -1134,6 +1365,65 @@
+@@ -1134,6 +1372,65 @@
          BlackBar::g_loadingBlackBarMax = ImVec2{ position[0], position[1] };
      }
  
