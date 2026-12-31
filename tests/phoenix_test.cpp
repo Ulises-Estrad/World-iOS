@@ -50,7 +50,7 @@ static void chain(Fight &b)
     int c = b.charges;
     float gold = b.gold;
     float startHP = b.bossHealth();
-    float floor = (Fight::Rounds - 1 - b.round) * (100.f / Fight::Rounds) + 1.f;
+    constexpr float floor = 1.f;
     for (int t = 0; t <= 90; ++t)
     {
         int previous = b.effectIndex;
@@ -961,8 +961,53 @@ static void checkGuardianCourt()
     assert(round.vulnerable() && round.health==100);
 }
 
+static void checkNormalDamageAcrossRounds()
+{
+    for (unsigned route : {0u, 1u, 2u, 4u, 8u})
+    {
+        Fight f;
+        f.startTrial(route);
+        f.enter(Phase::Collapse);
+        f.sonic = f.bird + Vec{0, 0, 8};
+        if (f.cityTrial) f.cityBegin(Fight::Move::Dizzy);
+        // Run actual XXO contacts through the old one-third floors.
+        for (int i = 0; i < 25; ++i)
+        {
+            f.tiredStart = f.tick;
+            const float before = f.bossHealth();
+            for (int t = 0; t <= 90; ++t)
+            {
+                ++f.tick;
+                f.combo(edge(t == 0 || t == 8 ? Cross : t == 13 ? Circle : 0));
+                assert(!f.finishTime && f.bossHealth() >= 1 && !f.whiteout());
+            }
+            assert(std::abs(f.bossHealth() - std::max(1.f,before-14.f/3)) < .002f);
+            assert(!f.round);
+        }
+        assert(f.bossHealth() == 1 && f.charged());
+        f.combo(edge(Triangle));
+        assert(f.phase == Phase::Rush && f.finalRound() && f.bossHealth() == 1);
+        for (int t = 0; t < 1200 && !f.finishTime; ++t)
+        {
+            assert(f.bossHealth()==1);
+            f.advance({});
+        }
+        assert(f.finishTime && f.phase == Phase::Down && f.bossHealth()==0);
+
+        Fight partial;
+        partial.startTrial(route);
+        partial.normalHit(107);
+        const float before = partial.bossHealth();
+        assert(std::abs(before-193.f/3)<.001f);
+        partial.enter(Phase::Rush);
+        assert(partial.round == 1 && partial.comboDamage == 7);
+        assert(std::abs(partial.bossHealth()-before)<.001f);
+    }
+}
+
 int main()
 {
+    checkNormalDamageAcrossRounds();
     checkGuardianCourt();
     checkGuardianRun();
     checkFeatherContact();

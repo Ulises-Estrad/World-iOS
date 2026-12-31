@@ -505,7 +505,7 @@ struct Fight : TitanFlight::Combat
     Phase phase = Phase::Arrival;
     int frame = 0, tick = 0, finishTime = 0, round = 0, health = 100, dives = 0, guards = 0;
     float gold = 0;
-    int comboDamage = 0, passHits = 0; // Combo damage is a percentage of this round's health.
+    int comboDamage = 0, passHits = 0; // 100 damage units per health segment.
     bool timedRecovery = false;
     static constexpr int HurtTicks = 46, RecoilTime = 62, CollapseTime = 50;
     static constexpr int FlyPast = 54, Inverted = FlyPast + 50, TurnTime = Inverted + 36;
@@ -631,19 +631,27 @@ struct Fight : TitanFlight::Combat
     {
         return round == Rounds - 1;
     }
+    int depletedSegments() const
+    {
+        return std::min(comboDamage / 100, Rounds - 1 - round);
+    }
+    void normalHit(int power)
+    {
+        const int previous = depletedSegments();
+        comboDamage = std::min(100 * (Rounds - round), comboDamage + power);
+        if (previous != depletedSegments()) city.restored = 0;
+    }
     float bossHealth() const
     {
-        if (finishTime)
-            return 0.f;
+        if (finishTime) return 0.f;
         constexpr float slice = 100.f / Rounds;
-        float floor = (Rounds - 1 - round) * slice;
-        if (phase == Phase::Down)
-            return floor;
-        // A missed window resets the input requirement without restoring HP.
-        // Regular attacks can never take the last point. Split the remaining
-        // round health equally between the six contacts together and the slam.
-        float left = std::max(1.f, (1.f - .01f * comboDamage) * (slice + city.restored));
-        return floor + left * (1.f - .5f * passHits / (trial == 1 ? float(TitanBlows.size()) : float(Passes)));
+        const int spent = depletedSegments();
+        const float floor = (Rounds - 1 - round - spent) * slice;
+        if (phase == Phase::Down) return floor;
+        const float left = .01f * (100 - (comboDamage - 100 * spent)) * (slice + city.restored);
+        const float passes = trial == 1 ? float(TitanBlows.size()) : float(Passes);
+        // Only the last Triangle impact may take the last point.
+        return std::max(1.f, floor + left * (1.f - .5f * passHits / passes));
     }
     float eyeClosure() const
     {
@@ -895,6 +903,11 @@ struct Fight : TitanFlight::Combat
         const bool follow = canFight(phase) && canFight(next);
         if (next == Phase::Rush)
         {
+            // Commit spent segments only on a valid Triangle. This keeps a
+            // current dive, parry and combo on their original animation clock.
+            const int spent = depletedSegments();
+            round += spent;
+            comboDamage -= spent * 100;
             launchLift = bodyLift();
             liveFinish = !vulnerable();
             if (liveFinish)
@@ -1278,7 +1291,7 @@ struct Fight : TitanFlight::Combat
         if(cityTrial && trial==2 && city.move==Move::Guarded)return;
         bool gained=connect(beat);
         const int power = vulnerable() ? (beat<2 ? 3 : 4) : (beat<2 ? 1 : 2);
-        comboDamage = std::min(100, comboDamage + power);
+        normalHit(power);
         hitFlash = 9;
         staggerTick = tick;
         staggerPower = beat<2 ? .39f : .63f;

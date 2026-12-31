@@ -877,7 +877,7 @@ static void guardedArmour()
         late.step({});
         assert(late.open());
         late.step({});
-        assert(late.phase==Phase::Recovering && late.bossHealth()==hp);
+        assert(late.phase==Phase::Recovering && late.bossPoints()==f.bossPoints()-Fight::StrikeDamage);
         assert(late.tick-f.tick==Fight::StalledTicks);
         Fight last=f;
         last.charges=3;
@@ -990,7 +990,7 @@ static void earlyTriangle()
         assert(f.ready() && f.pose==Fight::Recovery);
         const int pool=f.bossPoints();
         int expected=Fight::RoundHP;
-        for (int i=0;i<12+broken;++i) expected-=std::min(Fight::StrikeDamage,expected/10);
+        for (int i=0;i<12+broken;++i) expected=std::max(1,expected-Fight::StrikeDamage);
         assert(pool==expected);
         f.step({4,4});
         assert(f.phase==Phase::Storm && f.bossPoints()==pool);
@@ -1028,15 +1028,15 @@ static void interruptedStrings()
         assert(!f.charges && !f.ready());
         if (f.cue==Cue::Punch)
         {
-            assert(f.bossPoints()<before);
+            assert(f.bossPoints()==std::max(1,before-Fight::StrikeDamage));
             ++hits;
         }
         else assert(f.bossPoints()==before);
-        assert(f.bossPoints()>=int(Fight::Contacts.size()));
+        assert(f.bossPoints()>=1);
     }
     // Two punches followed by the shared 26-tick link timeout.
     assert(hits>=2*(Fight::StalledTicks/(Fight::KickStart+Fight::LinkLimit+1)) && f.phase==Phase::Recovering);
-    assert(f.bossPoints()==Fight::RoundHP && f.round==2);
+    assert(f.bossPoints()==std::max(1,Fight::RoundHP-hits*Fight::StrikeDamage) && f.round==2);
 }
 static void framePacing()
 {
@@ -1137,8 +1137,38 @@ static void catchRetreatingDragoon()
     }
 }
 
+static void checkOnlyTriangleCanFinish()
+{
+    Fight f;
+    f.enter(Phase::Drill);
+    parry(f,0);
+    while (f.swat) f.step({});
+    f.player=f.boss-Point{0,0,6};
+    for (int i=0; i<100; ++i)
+    {
+        const int before=f.bossPoints();
+        f.hitArmour();
+        assert(f.bossPoints()==std::max(1,before-Fight::StrikeDamage));
+        assert(!f.round && !f.finishing() && !f.whiteout());
+    }
+    assert(f.bossPoints()==1);
+    f.enter(Phase::Storm); // Denied until the charge requirement is met.
+    assert(f.phase==Phase::Stalled && !f.round && f.bossPoints()==1);
+    f.charges=3;
+    f.step({4,4});
+    assert(f.phase==Phase::Storm && f.lastRound() && f.bossPoints()==1);
+    int punches=0;
+    while (f.phase==Phase::Storm)
+    {
+        assert(f.bossPoints()==1);
+        f.step({});
+        punches+=f.cue==Cue::Punch;
+    }
+    assert(punches==64 && !f.bossPoints() && f.phase==Phase::Launch && f.finishing());
+}
 int main()
 {
+    checkOnlyTriangleCanFinish();
     catchRetreatingDragoon();
     rebootPressure();
     framePacing();
@@ -1252,7 +1282,7 @@ int main()
         assert(!fail.charges && fail.bossPoints()==Fight::BossHP-3*Fight::StrikeDamage);
         reach(fail,Phase::Cannons);
         assert(!fail.ready() && fail.round==0 && fail.charges==0);
-        assert(fail.bossPoints()==Fight::BossHP);
+        assert(fail.bossPoints()==Fight::BossHP-3*Fight::StrikeDamage);
         for (int completed=1;completed<=2;++completed)
         {
             parry(f,completed==1 ? 14 : 6);

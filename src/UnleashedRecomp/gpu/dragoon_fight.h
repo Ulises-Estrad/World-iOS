@@ -201,7 +201,7 @@ struct Fight : TitanFlight::Combat
         return 68.f;
     }
     bool frozen() const { return phase==Phase::IceReset && iceCaught && age<Shatter; }
-    // round counts completed Triangle attacks. Alternate the drill side on each pass.
+    // Keep the current pattern stable until a successful Triangle advances it.
     bool leftSwipe() const { return round%2==1; }
     bool lastRound() const { return round==Rounds-1; }
     bool launched() const { return phase==Phase::Launch || phase==Phase::Knockback; }
@@ -263,18 +263,16 @@ struct Fight : TitanFlight::Combat
     void hitArmour(int barrageIndex = -1)
     {
         if (!vulnerable() && !(barrageIndex<0 && canStrike() && withinReach())) return;
-        const int left = RoundHP-roundDamage;
         if (barrageIndex < 0)
         {
-            // A broken chain still did damage. Taper repeated partial
-            // strings so all 64 punches can still hit before the launch.
-            const int available=std::max(0,std::min(left/10,left-int(Contacts.size())));
+            const int available=std::max(0,bossPoints()-1);
             roundDamage += std::min(open() ? StrikeDamage : StrikeDamage/3,available);
         }
         else
         {
-            // Share the remaining points between the actual strikes.
-            roundDamage += left/(int(Contacts.size())-barrageIndex);
+            // Integer division reserves the last point for the last punch
+            // even when there are fewer HP than contacts in the barrage.
+            roundDamage += (RoundHP-roundDamage)/(int(Contacts.size())-barrageIndex);
         }
     }
     void enter(Phase next)
@@ -291,6 +289,11 @@ struct Fight : TitanFlight::Combat
         else if (next==Phase::Storm)
         {
             if (!ready()) return;
+            // Normal hits can cross armour segments. Commit those only now,
+            // without changing the drill side or cannon pattern mid-attack.
+            const int spent=roundDamage/RoundHP;
+            round+=spent;
+            roundDamage-=spent*RoundHP;
             shots={};
             beamCount=0;
             malfunction=true;
@@ -1065,8 +1068,8 @@ struct Fight : TitanFlight::Combat
             // Triangle plays to completion on its own animation clock.
             if (!open())
             {
-                // On timeout only the unfinished round's armour recovers.
-                roundDamage=charges=flash=0;
+                // The opening expires, but landed hits stay on the health bar.
+                charges=flash=0;
                 retreatVelocity={};
                 enter(Phase::Recovering);
                 hoverStart=tick+RestartBlend+RestartTicks;
