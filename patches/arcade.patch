@@ -2861,7 +2861,7 @@ index 02f49ee..bc9aee9 100644
  
  #include "aspect_ratio_patches.h"
  #include "camera_patches.h"
-@@ -78,16 +83,156 @@
+@@ -78,16 +83,179 @@
  
  static Mutex g_pathMutex;
  static std::map<const void*, XXH64_hash_t> g_paths;
@@ -2876,7 +2876,7 @@ index 02f49ee..bc9aee9 100644
 +extern bool TitanMenuActive();
 +extern bool TitanFinishing();
 +extern bool TitanSharedGauge();
-+extern bool TitanRetryClock();
++namespace TitanNative { extern std::atomic_bool resumeDuelHUD; }
 +extern void TitanShieldHUD();
 +static std::set<XXH64_hash_t> g_titanGaugePaths;
 +static std::set<XXH64_hash_t> g_dragoonUnusedRows, g_dragoonHostTitle;
@@ -3017,6 +3017,29 @@ index 02f49ee..bc9aee9 100644
 +#endif
  }
  
++// The duel skips the shield title on retry. Restore the existing play-screen
++// renderable once, without changing visibility for other projects or menus.
++// The CSD actor owns the same project and renderable as sub_825E5890.
++PPC_FUNC_IMPL(__imp__sub_825E5310);
++PPC_FUNC(sub_825E5310)
++{
++    const auto actor = ctx.r3.u32;
++    __imp__sub_825E5310(ctx, base);
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    if (!TitanNative::resumeDuelHUD.load() || App::s_isLoading || TitanMenuActive() || TitanFinishing())
++        return;
++    const auto renderable = PPC_LOAD_U32(actor + 208);
++    if (!renderable) return;
++    auto &project = *reinterpret_cast<Chao::CSD::RCPtr<Chao::CSD::CProject>*>(base + actor + 192);
++    if (!project || !project->m_pResource) return;
++    std::lock_guard lock(g_pathMutex);
++    auto path = g_paths.find(project->m_pResource->pRootNode.get());
++    if (path != g_paths.end() && path->second == HashStr("ui_playscreen") &&
++        TitanNative::resumeDuelHUD.exchange(false))
++        PPC_STORE_U8(renderable + 4, 1); // visibility tested by sub_82E1A4F8
++#endif
++}
++
  static void TraverseCast(Chao::CSD::Scene* scene, uint32_t castNodeIndex, Chao::CSD::CastNode* castNode, uint32_t castIndex, const std::string& parentPath)
 @@ -257,7 +401,11 @@
  PPC_FUNC(sub_8258B558)
@@ -3089,7 +3112,7 @@ index 02f49ee..bc9aee9 100644
 +            if (!TitanLiveActive() && ArcadeMusic::soloGaia.load())
 +                TitanShieldHUD();
 +        }
-+        if ((TitanOnResults() || (TitanLiveActive() && (TitanMenuActive() || TitanFinishing() || TitanRetryClock()))) && g_titanTimePaths.contains(path))
++        if ((TitanOnResults() || (TitanLiveActive() && (TitanMenuActive() || TitanFinishing()))) && g_titanTimePaths.contains(path))
 +            return CsdModifier{ SKIP };
 +        if (DragoonRoute::selected && TitanLiveActive() && DragoonRoute::intro && g_titanTimePaths.contains(path))
 +            return CsdModifier{ SKIP };

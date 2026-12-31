@@ -1337,7 +1337,7 @@ static bool restartLoading()
     return App::s_isLoading && fighting && !leaving;
 }
 static std::atomic<bool> sharedGauge{false};
-static std::atomic<float> retryTime{-1.f};
+std::atomic_bool resumeDuelHUD{false};
 static atomic<bool> blockPause{false};
 static atomic<bool> finishing{false};
 static atomic<std::uint64_t> resultFadeStart{0};
@@ -1380,8 +1380,6 @@ static void hud(View &g, Battle &b)
         g.shieldGauge(true, hp < .25f ? 0.f : hp, 100, "mat_playscreen_en_005");
     }
     g.shieldGauge(false, float(b.boss), MaxBoss, "mat_titan_name");
-    // On a native retry the new document has no running time_count CSD.
-    if (b.restoredDuel) g.retryClock(retryTime.load());
     if (b.dead || b.retryFrame)
         g.box(0, 0, 1280, 720, 0x000000, b.blackout());
     else if (!b.boss && (b.win || b.special >= 116))
@@ -2602,14 +2600,6 @@ bool TitanMenuActive()
 {
     return TitanNative::menu.load() || TitanNative::retryRequested;
 }
-void TitanRetryTime(float seconds)
-{
-    TitanNative::retryTime = seconds;
-}
-bool TitanRetryClock()
-{
-    return TitanNative::retryTime.load() >= 0;
-}
 bool TitanSharedGauge()
 {
     return TitanNative::sharedGauge.load();
@@ -2762,7 +2752,7 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
         retryRequested = false;
         log << "shield gauge " << b.shieldHP << endl;
         sharedGauge = false;
-        retryTime = -1.f;
+        resumeDuelHUD = false;
         hasNativeEmitter = chestValid = false;
         emitterScale = 1;
         Egg::pendingRank = false;
@@ -2783,7 +2773,7 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
         abandon = failed || abandon.load();
         gauge = -1;
         sharedGauge = false;
-        retryTime = -1.f;
+        resumeDuelHUD = false;
         menu = false;
         live = nullptr;
         fighting = false;
@@ -2803,6 +2793,7 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
         if (!Egg::active)
         {
             b.retry(*audio);
+            resumeDuelHUD = true;
             gauge = 100.f;
         }
         else

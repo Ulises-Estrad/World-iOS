@@ -254,8 +254,6 @@ static bool CheckTitan()
             // Save the shield clear before the glide or a new document can advance the clock.
             if (start && attempt<0) titanClock.checkpoint=float(raw);
             const float seconds=titanClock.sample(float(raw),attempt,approaching,resetting,TitanFinishing(),retryTicks);
-            extern void TitanRetryTime(float);
-            TitanRetryTime(retryTicks>=0 ? seconds : -1.f);
             if (attempt>=0 || resetting || retryTicks>=0 || TitanFinishing()) SetStageClock(scene,seconds);
             if (TitanFinishing() && titanFinishTime.load()<0)
             {

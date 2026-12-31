@@ -174,37 +174,6 @@ static vector<unsigned> bossName(int &w, int &h, const string &title = "PERFECT 
         }
     return p;
 }
-void retryClock(float seconds)
-{
-    const float s = g_aspectRatioScale * g_aspectRatioGameplayScale;
-    if (!(seconds >= 0 && s > 0) || !hudImages.contains("mat_comon_num_001") ||
-        !hudImages.contains("mat_playscreen_en_001")) return;
-    const float x0 = Config::UIAlignmentMode == EUIAlignmentMode::Centre ? max(0.f, g_aspectRatioOffsetX) : 0.f;
-    auto point = [&](float x, float y) { return ImVec2(roundf(x0+x*s),roundf(y*s)); };
-    auto dl = ImGui::GetForegroundDrawList();
-    auto bar = [&](float y,float h,float right) {
-        dl->AddQuadFilled(point(0,y),point(right,y),point(right-h,y+h),point(0,y+h),rgba(0x101636,.79f));
-        dl->AddLine(point(0,y),point(right,y),rgba(0xc5d7ff,.55f),s);
-        dl->AddLine(point(right,y),point(right-h,y+h),rgba(0xc5d7ff,.55f),s);
-        dl->AddLine(point(right-h,y+h),point(0,y+h),rgba(0xb6c6ed,.38f),s);
-    };
-    bar(114,13,212);
-    bar(127,22,277);
-    dl->AddImage((ImTextureID)hudImages.at("mat_playscreen_en_001").get(),point(130,115),point(167,126),
-                 {0,60.f/128},{44.f/128,72.f/128});
-    const int t = min(599999,int(seconds*100.f));
-    const int digits[] = {t/60000,t/6000%10,10,t/1000%6,t/100%10,10,t/10%10,t%10};
-    float x=137;
-    for (int d : digits)
-    {
-        float w = d==10 ? 7.f : 14.5f;
-        float u = d==10 ? 295.f : 29.f*d;
-        dl->AddImage((ImTextureID)hudImages.at("mat_comon_num_001").get(),point(x,130),point(x+w,146),
-                     {u/512.f,0},{(u+2*w)/512.f,29.f/64.f});
-        x+=w;
-    }
-}
-
 void shieldGauge(bool player, float health, int maxHealth, const char *label, float slide=0.f,
                  float fromBottom=137.f, bool narrowTip=false)
 {
