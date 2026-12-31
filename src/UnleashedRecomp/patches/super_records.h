@@ -266,12 +266,16 @@ inline Clear gaiaRecord(std::filesystem::path save, Clear run={}, bool* improved
 struct Clock
 {
     float checkpoint=-1,finalTime=-1;
-    float sample(float native,int attempt,bool arriving,bool resetting,bool finish)
+    float sample(float native,int attempt,bool arriving,bool resetting,bool finish,int retryTicks=-1)
     {
         if (finalTime>=0) return finalTime;
         if (attempt>=0) native=displaySeconds(attempt);
         else if (!arriving && checkpoint<0) checkpoint=native;
-        if (attempt<0 && resetting && checkpoint>=0) native=checkpoint;
+        // A native death reload creates a fresh timer and bypasses retryFrame.
+        if (attempt<0 && checkpoint>=0) {
+            if (resetting) native=checkpoint;
+            else if (retryTicks>=0) native=checkpoint+retryTicks/60.f;
+        }
         if (finish) finalTime=native;
         return native;
     }

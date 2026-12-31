@@ -25,7 +25,7 @@ static V XMVectorSetY(V p,float y) { p.y=y; return p; }
 
 static bool hit(Seeker shot, V player, V step)
 {
-    for (;shot.age<Seeker::Lifetime;++shot.age)
+    for (;shot.age<shot.lifetime;++shot.age)
     {
         V start=player-shot.pos;
         if (step.x!=0)
@@ -105,7 +105,7 @@ int main()
     V close{0,0,30};
     for (int pace=Seeker::MinSpeed;pace<=Seeker::MaxSpeed;++pace)
     {
-        Seeker shot=Seeker::fire(v(),close,pace,1);
+        Seeker shot=Seeker::fire(v(),close,pace,1,v(),136.f);
         assert(!hit(shot,close,v(0,0,TitanFlight::Boost)));
         assert(hit(shot,close,v(0,0,TitanFlight::Cruise)));
         for (float sign : {-1.f,1.f})
@@ -129,7 +129,9 @@ int main()
                    1.8f+10.8f*std::cos(a)+.9f*std::sin(wave),
                    -1.8f+1.6f*std::sin(wave*.75f)};
             V player{0,y,95.f};
-            Seeker s=Seeker::fire(head,player,pace,lane);
+            Seeker s=Seeker::fire(head,player,pace,lane,v(),136.f);
+            V end=head+s.speed*float(s.lifetime);
+            assert(length3(end)>=136.f-.0001f && length3(end-s.speed)<136.f+.0001f);
             count[0]+=hit(s,player,{});
             count[1]+=hit(s,player,v(0,0,-TitanFlight::Boost));
             count[2]+=hit(s,player,v(TitanFlight::Cruise,0,0));

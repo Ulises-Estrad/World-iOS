@@ -2539,6 +2539,10 @@ static void nightWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float sec
         auto m = XMMatrixTranspose(rig.inv[i] * rig.world[i]);
         memcpy(&s.palette[i], &m, sizeof(SkinMatrix));
     }
+    // The detached eye disk shares the head's bind space. Its standalone
+    // track misses the procedural head motion applied to the club attack.
+    if (titan && rig.id.contains("titn_eye") && rig.id.contains("Head1"))
+        s.palette[rig.id.at("titn_eye")] = s.palette[rig.id.at("Head1")];
     auto joint = [&](const char *name) {
         XMFLOAT3 p;
         XMStoreFloat3(&p, rig.pos(name));

@@ -177,6 +177,13 @@ int main()
     assert(c.sample(34,-1,true,false,false)==34 && c.checkpoint==-1);
     assert(c.sample(36.25f,-1,false,false,false)==36.25f);
     assert(c.sample(80,-1,false,false,false)==80);
+    auto retry=c;
+    assert(retry.sample(.01f,-1,false,false,false,0)==36.25f);
+    assert(retry.sample(.02f,-1,false,false,false,1)==36.25f+1.f/60.f);
+    assert(retry.sample(.04f,-1,false,false,false,300)==41.25f);
+    assert(retry.sample(0,-1,false,false,false,0)==36.25f);
+    assert(retry.sample(0,-1,false,false,true,60)==37.25f);
+    assert(retry.sample(0,-1,false,false,true,120)==37.25f);
     for (int i=0;i<4;++i) assert(c.sample(95,-1,false,true,false)==36.25f);
     assert(c.sample(45,-1,false,false,true)==45 && c.sample(95,-1,false,false,true)==45);
     c={};

@@ -2302,12 +2302,23 @@ struct Fight : TitanFlight::Combat
     static Vec guardianPlant(Vec p){return flat(courtPoint(p,FootInset));}
     Vec flightBounds(Vec p) const {
         // Applying the shared 60-unit disk first clips all four corners.
-        return guardian()?bounds(p,false):limit(p);
+        return cityTrial ? bounds(p,wizard()) : limit(p);
     }
     static Vec bounds(Vec p,bool mage) {
-        if(mage)return limit(p,45.f);
         p.y=std::clamp(p.y,4.5f,32.f);
-        return courtPoint(p,PlayerInset);
+        if (!mage) return courtPoint(p,PlayerInset);
+        // Empire City paving in Duel.bin reaches +/-57.6 by +/-58.1.
+        // The four 15-unit corner cuts have diagonal outward normals.
+        constexpr float xEdge=57.6f-PlayerInset, zEdge=58.1f-PlayerInset;
+        constexpr float diagonal=100.7f-1.41421356f*PlayerInset;
+        float x=std::abs(p.x), z=std::abs(p.z);
+        float trim=std::max(0.f,(x+z-diagonal)*.5f);
+        float px=std::clamp(x-trim,0.f,xEdge), pz=std::clamp(z-trim,0.f,zEdge);
+        if (trim>0) {
+            px=std::clamp(px,diagonal-zEdge,xEdge);
+            pz=diagonal-px;
+        }
+        return {std::copysign(px,p.x),p.y,std::copysign(pz,p.z)};
     }
     void cityBegin(Move next){
         auto &q=city;
@@ -2406,7 +2417,7 @@ struct Fight : TitanFlight::Combat
     }
     void cityHurt(const ArenaCollision *arena=nullptr){
         float u=sat(float(HurtTicks-hurt)/RimFlight);
-        Vec out=wizard()?knock*44.f:courtPoint(flat(hitOrigin)+knock*27.f,PlayerInset);
+        Vec out=wizard()?knock*76.f:courtPoint(flat(hitOrigin)+knock*27.f,PlayerInset);
         Vec next=bounds(lerp(flat(hitOrigin),out,u*(2-u))+Y*(hitOrigin.y+2.2f*std::sin(Pi*u)),wizard());
         // Ordinary hurt takes a shorter flight within the court. Sweep each
         // step, including high-speed movement across a thin railing.

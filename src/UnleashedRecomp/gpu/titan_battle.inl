@@ -344,6 +344,7 @@ struct Battle
     }
     bool arriving = false, manualAim = false, centering = false;
     int approach = 0;
+    bool restoredDuel = false;
     float shieldFov = 0;
     float handoffFov(float target) const
     {
@@ -446,6 +447,7 @@ struct Battle
     void retry(Audio &a)
     {
         reset(a);
+        restoredDuel = true;
         approach = -1;
     }
     void damage(int amt, V where, bool finish = false, const Hit *hit = nullptr)
@@ -737,7 +739,7 @@ struct Battle
             shotDelay = spray ? random(3, 5) : random(6, 9);
             flare[i] = 14;
             V start = hydra(i);
-            seekers.push_back(Seeker::fire(start, pos, random(Seeker::MinSpeed, Seeker::MaxSpeed), fired));
+            seekers.push_back(Seeker::fire(start, pos, random(Seeker::MinSpeed, Seeker::MaxSpeed), fired, eye, Edge));
             float pan = clamp(dot3(start - eye, right) * .05f, -.62f, .62f);
             a.play(fired & 1 ? "hydraA" : "hydraB", spray ? .165f : .20f, pan);
         }
@@ -750,7 +752,7 @@ struct Battle
             passBy(a, old - prev, shot.pos - pos, 12.f, shot.passed, false);
             if (sweep(old - prev, shot.pos - pos, v(), shot.radius + PlayerRadius))
             {
-                shot.age = Seeker::Lifetime;
+                shot.age = shot.lifetime;
                 if (!safe)
                 {
                     a.play("flareHit", .27f);
@@ -759,7 +761,7 @@ struct Battle
                 }
             }
         }
-        erase_if(seekers, [&](auto &s) { return s.age >= Seeker::Lifetime || length3(s.pos - eye) > Edge + 19.f; });
+        erase_if(seekers, [&](auto &s) { return s.age >= s.lifetime || length3(s.pos - eye) > Edge; });
     }
     void incoming(Audio &a, V prev)
     {

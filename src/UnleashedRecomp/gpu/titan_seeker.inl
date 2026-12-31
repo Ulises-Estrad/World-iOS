@@ -67,16 +67,24 @@ struct Seeker
     bool passed = false;
 
     static constexpr int MinSpeed = 44, MaxSpeed = 51;
-    static constexpr int Lifetime = 360; // 158 units even at minimum speed
+    int lifetime = 0;
     static_assert(MinSpeed * .01f > TitanFlight::Cruise && MaxSpeed * .01f < TitanFlight::Boost);
 
-    static Seeker fire(V head, V target, int pace, int index)
+    static Seeker fire(V head, V target, int pace, int index, V center, float edge)
     {
         // Successive heads send a high, low and central shot. The fan closes
         // as the shots converge on the live position from different heights.
         float spread = float(index % 3 - 1) * std::min(24.f, .35f * length3(target - head));
         V line = target - head + v(0, spread, 0);
-        return {head, unit(line) * (pace * .01f), head, unit(target - head)};
+        // Intersect the launch ray with the outer arena. Turning cannot
+        // renew the travel budget or give faster shots extra range.
+        V direction = unit(line), offset = head - center;
+        float along = dot3(offset, direction);
+        float distance = std::sqrt(std::max(0.f, along*along + edge*edge - dot3(offset,offset))) - along;
+        float speed = pace * .01f;
+        Seeker shot{head, direction * speed, head, unit(target - head)};
+        shot.lifetime = std::max(1, int(std::ceil(distance / speed)));
+        return shot;
     }
     void advance(V player)
     {

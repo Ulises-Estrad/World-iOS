@@ -1337,6 +1337,7 @@ static bool restartLoading()
     return App::s_isLoading && fighting && !leaving;
 }
 static std::atomic<bool> sharedGauge{false};
+static std::atomic<float> retryTime{-1.f};
 static atomic<bool> blockPause{false};
 static atomic<bool> finishing{false};
 static atomic<std::uint64_t> resultFadeStart{0};
@@ -1379,6 +1380,8 @@ static void hud(View &g, Battle &b)
         g.shieldGauge(true, hp < .25f ? 0.f : hp, 100, "mat_playscreen_en_005");
     }
     g.shieldGauge(false, float(b.boss), MaxBoss, "mat_titan_name");
+    // On a native retry the new document has no running time_count CSD.
+    if (b.restoredDuel) g.retryClock(retryTime.load());
     if (b.dead || b.retryFrame)
         g.box(0, 0, 1280, 720, 0x000000, b.blackout());
     else if (!b.boss && (b.win || b.special >= 116))
@@ -1815,7 +1818,7 @@ bool Bind(unsigned count, const uint8_t *vertices, unsigned stride, unsigned ver
         return fabsf(get(11) + 1) <= .001f && fabsf(get(15)) <= .001f && get(5) >= .5f && get(5) <= 5.f;
     };
     if (DragoonRoute::selected && ArcadeMusic::superGaia && !TitanOnResults() &&
-        (App::s_isLoading || !live || !Egg::scene.ready) && perspective())
+        (restartLoading() || !live || !Egg::scene.ready) && perspective())
         return true;
     // The host archive can issue a perspective frame before step() has
     // finished loading the Phoenix bank. Leave loading and CSD draws alone.
@@ -2580,7 +2583,7 @@ bool TitanFinishing() { return TitanNative::finishing.load(); }
 // Read only on the game thread immediately after the fixed-step update.
 // The four standalone routes begin at first control. Gaia carries the
 // live stage clock until the transition has actually ended.
-int TitanAttempt(bool &approaching,bool &resetting)
+int TitanAttempt(bool &approaching,bool &resetting,int &retryTicks)
 {
     using namespace TitanNative;
     if (PhoenixArcade::active && PhoenixArcade::runtime)
@@ -2592,11 +2595,20 @@ int TitanAttempt(bool &approaching,bool &resetting)
     if (Egg::active) return max(0,Egg::fight.tick-Dragoon::Fight::IntroTicks);
     approaching=!live || !live->approach || live->arriving;
     resetting=live && live->retryFrame>=ResetOut;
+    if (live && live->restoredDuel) retryTicks = live->t;
     return -1;
 }
 bool TitanMenuActive()
 {
     return TitanNative::menu.load() || TitanNative::retryRequested;
+}
+void TitanRetryTime(float seconds)
+{
+    TitanNative::retryTime = seconds;
+}
+bool TitanRetryClock()
+{
+    return TitanNative::retryTime.load() >= 0;
 }
 bool TitanSharedGauge()
 {
@@ -2750,6 +2762,7 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
         retryRequested = false;
         log << "shield gauge " << b.shieldHP << endl;
         sharedGauge = false;
+        retryTime = -1.f;
         hasNativeEmitter = chestValid = false;
         emitterScale = 1;
         Egg::pendingRank = false;
@@ -2770,6 +2783,7 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
         abandon = failed || abandon.load();
         gauge = -1;
         sharedGauge = false;
+        retryTime = -1.f;
         menu = false;
         live = nullptr;
         fighting = false;

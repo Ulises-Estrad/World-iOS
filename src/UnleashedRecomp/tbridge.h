@@ -242,16 +242,21 @@ static bool CheckTitan()
     TitanUpdateExit(App::s_isLoading, scene);
     if (StepBattle(start, TitanInput, Config::EffectsVolume))
     {
-        extern int TitanAttempt(bool &,bool &);
+        extern int TitanAttempt(bool &,bool &,int &);
         bool approaching=false,resetting=false;
-        int attempt=TitanAttempt(approaching,resetting);
+        int retryTicks=-1;
+        int attempt=TitanAttempt(approaching,resetting,retryTicks);
         if (scene && scene->m_pMember)
         {
             auto *member=reinterpret_cast<const uint8_t *>(scene->m_pMember.operator->());
             be<float> raw;
             std::memcpy(&raw,member+0x5c,4);
-            const float seconds=titanClock.sample(float(raw),attempt,approaching,resetting,TitanFinishing());
-            if (attempt>=0 || resetting || TitanFinishing()) SetStageClock(scene,seconds);
+            // Save the shield clear before the glide or a new document can advance the clock.
+            if (start && attempt<0) titanClock.checkpoint=float(raw);
+            const float seconds=titanClock.sample(float(raw),attempt,approaching,resetting,TitanFinishing(),retryTicks);
+            extern void TitanRetryTime(float);
+            TitanRetryTime(retryTicks>=0 ? seconds : -1.f);
+            if (attempt>=0 || resetting || retryTicks>=0 || TitanFinishing()) SetStageClock(scene,seconds);
             if (TitanFinishing() && titanFinishTime.load()<0)
             {
                 titanFinishTime=seconds;

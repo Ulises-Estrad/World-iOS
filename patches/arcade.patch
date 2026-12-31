@@ -934,7 +934,7 @@ index 0205276..09cc5b1 100644
          g_swapChainValid = g_swapChain->present(g_backBufferIndex, signalSemaphores, std::size(signalSemaphores));
      }
  
-@@ -2947,30 +3205,136 @@ void Video::Present()
+@@ -2947,30 +3205,138 @@ void Video::Present()
      cmd.type = RenderCommandType::BeginCommandList;
      g_renderQueue.enqueue(cmd);
  
@@ -978,6 +978,7 @@ index 0205276..09cc5b1 100644
 +            const auto sendInteger = reinterpret_cast<long (*)(id, SEL)>(objc_msgSend);
 +            const id processInfo = sendObject(reinterpret_cast<id>(objc_getClass("NSProcessInfo")), sel_registerName("processInfo"));
 +            const long thermal = sendInteger(processInfo, sel_registerName("thermalState"));
++            IOSPerformance::thermalPressure.store(thermal>=2, std::memory_order_relaxed);
 +            task_vm_info_data_t vm{};
 +            mach_msg_type_number_t vmCount = TASK_VM_INFO_COUNT;
 +            const bool memoryValid = task_info(mach_task_self(), TASK_VM_INFO,
@@ -1027,6 +1028,7 @@ index 0205276..09cc5b1 100644
 +            const auto sendInteger = reinterpret_cast<long (*)(id, SEL)>(objc_msgSend);
 +            const id processInfo = sendObject(reinterpret_cast<id>(objc_getClass("NSProcessInfo")), sel_registerName("processInfo"));
 +            const long thermal = sendInteger(processInfo, sel_registerName("thermalState"));
++            IOSPerformance::thermalPressure.store(thermal>=2, std::memory_order_relaxed);
 +            task_vm_info_data_t vm{};
 +            mach_msg_type_number_t vmCount = TASK_VM_INFO_COUNT;
 +            const bool memoryValid = task_info(mach_task_self(), TASK_VM_INFO,
@@ -2859,7 +2861,7 @@ index 02f49ee..bc9aee9 100644
  
  #include "aspect_ratio_patches.h"
  #include "camera_patches.h"
-@@ -78,16 +83,155 @@
+@@ -78,16 +83,156 @@
  
  static Mutex g_pathMutex;
  static std::map<const void*, XXH64_hash_t> g_paths;
@@ -2874,6 +2876,7 @@ index 02f49ee..bc9aee9 100644
 +extern bool TitanMenuActive();
 +extern bool TitanFinishing();
 +extern bool TitanSharedGauge();
++extern bool TitanRetryClock();
 +extern void TitanShieldHUD();
 +static std::set<XXH64_hash_t> g_titanGaugePaths;
 +static std::set<XXH64_hash_t> g_dragoonUnusedRows, g_dragoonHostTitle;
@@ -3086,7 +3089,7 @@ index 02f49ee..bc9aee9 100644
 +            if (!TitanLiveActive() && ArcadeMusic::soloGaia.load())
 +                TitanShieldHUD();
 +        }
-+        if ((TitanOnResults() || (TitanLiveActive() && (TitanMenuActive() || TitanFinishing()))) && g_titanTimePaths.contains(path))
++        if ((TitanOnResults() || (TitanLiveActive() && (TitanMenuActive() || TitanFinishing() || TitanRetryClock()))) && g_titanTimePaths.contains(path))
 +            return CsdModifier{ SKIP };
 +        if (DragoonRoute::selected && TitanLiveActive() && DragoonRoute::intro && g_titanTimePaths.contains(path))
 +            return CsdModifier{ SKIP };
@@ -3781,12 +3784,20 @@ diff --git a/UnleashedRecomp/patches/video_patches.cpp b/UnleashedRecomp/patches
 index a2320b3..476780b 100644
 --- a/UnleashedRecomp/patches/video_patches.cpp
 +++ b/UnleashedRecomp/patches/video_patches.cpp
-@@ -66,7 +66,8 @@ void RemoveMoviePlayerLetterboxMidAsmHook() {}
+@@ -66,7 +66,16 @@ void RemoveMoviePlayerLetterboxMidAsmHook() {}
  
++#ifdef UNLEASHED_RECOMP_IOS
++#include <gpu/performance_experiments.h>
++#endif
  bool MotionBlurMidAsmHook()
  {
 -    return Config::MotionBlur != EMotionBlur::Off;
 +    extern bool TitanLiveActive();
++#ifdef UNLEASHED_RECOMP_IOS
++    // Drop the shield pass only at serious/critical thermal pressure.
++    if (IOSPerformance::finalGaia.load(std::memory_order_relaxed) &&
++        IOSPerformance::thermalPressure.load(std::memory_order_relaxed)) return false;
++#endif
 +    return !TitanLiveActive() && Config::MotionBlur != EMotionBlur::Off;
  }
  
@@ -4482,13 +4493,14 @@ diff --git a/UnleashedRecomp/user/config.cpp b/UnleashedRecomp/user/config.cpp
 index a5824b6..aac1fc0 100644
 --- a/UnleashedRecomp/user/config.cpp
 +++ b/UnleashedRecomp/user/config.cpp
-@@ -829,6 +829,20 @@ void Config::Load()
+@@ -829,6 +829,21 @@ void Config::Load()
      {
          LOGFN_ERROR("Failed to parse configuration: {}", err.what());
      }
 +
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
 +    // Apply Arcade's fixed settings when upgrading an existing profile.
++    Vibration = false;
 +    Language = ELanguage::English;
 +    SkipIntroLogos = true;
 +    ControllerIcons = EControllerIcons::PlayStation;

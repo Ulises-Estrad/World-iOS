@@ -533,6 +533,16 @@ int main(int argc, char **argv)
         b.startTrial(stage);
         assert(b.route()==stage && b.trialSlot()==(stage==4 ? 2 : 3));
         assert(b.cityTrial && b.wizard()==(stage==4));
+        if (b.wizard()) {
+            for (float sign : {-1.f,1.f}) {
+                auto side=b.flightBounds({sign*80,8,0}), edgeZ=b.flightBounds({0,8,sign*80});
+                assert(std::abs(side.x*sign-56.75f)<.01f && std::abs(edgeZ.z*sign-57.25f)<.01f);
+                auto corner=b.flightBounds({sign*80,40,-80});
+                assert(corner.y==32 && std::abs(corner.x*sign-corner.z-99.498f)<.01f);
+                auto stable=b.flightBounds(corner);
+                assert(std::abs(corner.x-stable.x)+std::abs(corner.z-stable.z)<.001f);
+            }
+        }
         for(int tick=0; tick<Fight::EnterTime; ++tick) b.advance({});
         assert(b.phase==Phase::Orbit && b.bossHealth()==100 && b.route()==stage);
     }

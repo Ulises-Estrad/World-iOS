@@ -73,6 +73,7 @@ inline size_t recordBytes = 0;
 inline constexpr size_t RecordLimit = 8 * 1024 * 1024;
 inline std::string session = "uninitialized";
 inline std::string stage = "unknown";
+inline std::atomic_bool finalGaia{false}, thermalPressure{false};
 inline std::string movie = "none";
 inline std::atomic<bool> loading{true}, paused{false}, suspended{false};
 inline std::atomic<uint64_t> stageEpoch{0};
@@ -152,6 +153,7 @@ inline void ObserveStage(const char* name)
         std::lock_guard lock(recordMutex);
         if (next == stage) return;
         stage = next;
+        finalGaia.store(stage=="BossFinalDarkGaia", std::memory_order_relaxed);
         stageEpoch.fetch_add(1, std::memory_order_acq_rel);
     }
     SetPaused(false);
