@@ -798,13 +798,11 @@ struct Battle
         // same simulation tick, including while the game is paused.
         if (pose)
             pose(*this);
-        // Chase a world-space point, not a fixed angle. Near and far targets must
-        // both maintain lateral speed. The pupil keeps moving under the same line.
         if (kind == Laser && left <= 0 && left > -BeamTicks)
         {
-            target = pursuePoint(target, pos, BeamSpeed);
-            V ray = target - muzzle;
-            if(length3(ray)>.01f) laserDirection=unit(ray);
+            V axis = left == 0 ? target - muzzle : laserDirection;
+            laserDirection = trackBeam(axis, pos - muzzle, BeamSpeed);
+            target = muzzle + laserDirection * length3(pos - muzzle);
         }
         if (kind == Claw)
         {

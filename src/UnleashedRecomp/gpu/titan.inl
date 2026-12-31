@@ -1230,7 +1230,8 @@ void drawScene(View &g, Battle &b, bool prepare)
     {
         const Seeker &bolt = *instance;
         float depth = dot3(bolt.pos-cam,forward);
-        float bright = ease(bolt.age/4.f)*ease((215-bolt.age)/12.f)*ease(depth/1.05f);
+        // Removal from the live seeker list ends both damage and rendering.
+        float bright = ease(bolt.age/4.f)*ease(depth/1.05f);
         // World-space head and taper. Preserve the stage mesh's actual length and radius.
         V dir=unit(bolt.speed);
         V ax=unit(XMVector3Cross(fabsf(XMVectorGetY(dir))>.95f?v(1,0,0):v(0,1,0),dir));
@@ -1242,7 +1243,10 @@ void drawScene(View &g, Battle &b, bool prepare)
         g.draw(g.missile,model,14,XMVectorSet(b.t/60.f,float(g.width),float(g.height),bright));
         // Reapply the shield's violet corona in the composite pass, where the
         // original stage bloom no longer runs. Leave the actual head unobscured.
-        g.draw(g.halo,scale(.32f)*cameraPlane*tr(bolt.pos),7,XMVectorSet(.76f,.22f,1.f,.94f*bright));
+        // Maintain a small angular size for the glow when the physical
+        // core is subpixel. Keep the mesh, trail and hit radius in world units.
+        float glow = max(.32f, .010f * depth * tanf(XMConvertToRadians(fov) * .5f));
+        g.draw(g.halo,scale(glow)*cameraPlane*tr(bolt.pos),7,XMVectorSet(.76f,.22f,1.f,.94f*bright));
         g.draw(g.boltTail,scale(.058f)*cameraPlane*tr(bolt.pos),15,XMVectorSet(float(bolt.age),0,0,bright));
     }
     for (auto &stone : b.stones)

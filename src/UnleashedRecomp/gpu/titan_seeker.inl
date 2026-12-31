@@ -5,6 +5,32 @@ static V pursuePoint(V from, V target, float limit)
     return from + delta * std::min(1.f, limit / std::max(.00001f, length3(delta)));
 }
 
+// The beam only has to turn. Project the previous direction onto Sonic's
+// current range, so radial flight cannot consume any of the tracking speed.
+static V trackBeam(V direction, V offset, float limit)
+{
+    float range = length3(offset);
+    if (range < .01f) return direction;
+    if (length3(direction) < .01f) return unit(offset);
+
+    float x = XMVectorGetX(direction), z = XMVectorGetZ(direction);
+    float px = XMVectorGetX(offset), pz = XMVectorGetZ(offset);
+    float flat = hypotf(px, pz);
+    float yaw = atan2f(x, z), pitch = atan2f(XMVectorGetY(direction), hypotf(x, z));
+    float yawError = atan2f(px*z - pz*x, px*x + pz*z);
+    float pitchError = atan2f(XMVectorGetY(offset), flat) - pitch;
+
+    // Limit each component before sharing the overall speed budget. A long
+    // sideways chase must still respond immediately to a climb or dive.
+    float lateralRange = std::max(.01f, flat);
+    float side = std::clamp(yawError * lateralRange, -limit, limit);
+    float rise = std::clamp(pitchError * range, -limit, limit);
+    float scale = limit / std::max(limit, hypotf(side, rise));
+    yaw += side * scale / lateralRange;
+    pitch += rise * scale / range;
+    return v(sinf(yaw) * cosf(pitch), sinf(pitch), cosf(yaw) * cosf(pitch));
+}
+
 // Limit heading change independently of travel speed.
 static V turnShot(V velocity, V correction, float limit)
 {

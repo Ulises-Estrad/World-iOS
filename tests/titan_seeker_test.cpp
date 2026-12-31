@@ -17,7 +17,9 @@ static float dot3(V a,V b) { return a.x*b.x+a.y*b.y+a.z*b.z; }
 static float length3(V a) { return std::sqrt(dot3(a,a)); }
 static V unit(V a) { return a*(1.f/length3(a)); }
 static V v(float x=0,float y=0,float z=0) { return {x,y,z}; }
+static float XMVectorGetX(V p) { return p.x; }
 static float XMVectorGetY(V p) { return p.y; }
+static float XMVectorGetZ(V p) { return p.z; }
 static V XMVectorSetY(V p,float y) { p.y=y; return p; }
 #include "titan_seeker.inl"
 
@@ -47,16 +49,34 @@ static bool hit(Seeker shot, V player, V step)
 
 static void verticalTracking(float sign)
 {
-    V target{}, player{};
-    for (int tick=0;tick<24;++tick)
+    constexpr float limit=.454f;
+    for (float side : {-1.f,1.f})
     {
-        player=player+v(0,sign*TitanFlight::Cruise,0);
-        target=pursuePoint(target,player,.454f);
-        assert(length3(target-player)<.0001f);
+        V axis=v(0,0,1);
+        // Offset the beam sideways during the telegraph, then boost
+        // diagonally inward for 75 ticks and release into a cruise.
+        V player=v(side*8,0,110);
+        float yaw=0, pitch=0;
+        for (int i=0;i<100;++i)
+        {
+            float speed=i<75 ? TitanFlight::Boost : TitanFlight::Cruise;
+            player=player+unit(v(side*.9f,sign*.3f,-.6f))*speed;
+            V previous=axis;
+            axis=trackBeam(axis,player,limit);
+            float newYaw=std::atan2(axis.x,axis.z);
+            float newPitch=std::asin(axis.y);
+            assert(side*(newYaw-yaw)>0 && sign*(newPitch-pitch)>0);
+            assert(std::abs(length3(axis)-1.f)<.00001f);
+            assert(length3(axis-previous)*length3(player)<limit+.012f);
+            yaw=newYaw;
+            pitch=newPitch;
+        }
+        // Even a large change of range must leave both axes responsive.
+        V near=v(.2f*side,.2f*sign,20);
+        assert(length3(trackBeam(v(0,0,1),near,limit)-unit(near))<.00001f);
+        V across=trackBeam(unit(v(.01f,0,-1)),v(-1,0,-60),limit);
+        assert(across.x<.01f && across.z<0);
     }
-    player=player+v(0,sign*TitanFlight::Boost,0);
-    V next=pursuePoint(target,player,.454f);
-    assert(std::abs((next.y-target.y)*sign-.454f)<.0001f);
 
     for (float pace : {.79f,1.f,1.42f})
     {
