@@ -4896,17 +4896,3 @@ index 1242e4e..3a91acc 100644
  // Japanese Notes: This localization should include furigana.
  CONFIG_DEFINE_LOCALE(TimeOfDayTransition)
  {
-diff --git a/tools/package_ios_ipa.sh b/tools/package_ios_ipa.sh
---- a/tools/package_ios_ipa.sh
-+++ b/tools/package_ios_ipa.sh
-@@ -101,6 +101,10 @@
-         --app "$STAGED_APP"
- fi
- 
-+if [[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
-+    /usr/libexec/PlistBuddy -c "Add :PerformanceLabSourceSHA string $GITHUB_SHA" "$STAGED_APP/Info.plist"
-+fi
-+
- if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
-     if [[ -n "${MOBILEPROVISION:-}" ]]; then
-         if [[ ! -f "$MOBILEPROVISION" ]]; then

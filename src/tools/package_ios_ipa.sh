@@ -101,6 +101,10 @@ if [[ "${BUNDLE_GAME_DATA:-0}" == "1" ]]; then
         --app "$STAGED_APP"
 fi
 
+if [[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+    /usr/libexec/PlistBuddy -c "Add :PerformanceLabSourceSHA string $GITHUB_SHA" "$STAGED_APP/Info.plist"
+fi
+
 if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
     if [[ -n "${MOBILEPROVISION:-}" ]]; then
         if [[ ! -f "$MOBILEPROVISION" ]]; then
