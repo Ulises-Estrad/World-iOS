@@ -517,7 +517,6 @@ struct Battle
         if (fast && !boosting)
         {
             boostStart = t;
-            a.play("boost", .19f);
         }
         if (!fast && boosting)
             boostEnd = t;

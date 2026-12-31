@@ -1204,7 +1204,6 @@ struct Fight : TitanFlight::Combat
         bool dash = (p.held & Boost) && len(input) > .1f && !parry;
         if (dash && !boosted)
         {
-            cue("boost", .26f);
             boostStart = tick;
         }
         if (!dash && boosted)

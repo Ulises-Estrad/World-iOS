@@ -332,6 +332,7 @@ static bool step(bool start, unsigned (*poll)(float *, float *, float *, float *
                 runtime->loadTrials(PhoenixRoute::trial);
                 ready = false;
             }
+            stageAudio.preload();
             runtime->selectMusic(PhoenixRoute::trial);
         }
         catch (const std::exception &e)
@@ -374,6 +375,8 @@ static bool step(bool start, unsigned (*poll)(float *, float *, float *, float *
         holdResults = !abandon && s.fight.phase == Phoenix::Phase::Results;
         active = fighting = sharedGauge = blockPause = finishing = leaving = menu = false;
         gauge = -1.f;
+        nativeBoost = false;
+        r.audio.flightBoost(false, stageAudio.snd);
         r.audio.suspended = true;
         return false;
     }
@@ -437,6 +440,7 @@ static bool step(bool start, unsigned (*poll)(float *, float *, float *, float *
         PhoenixRoute::hud = PhoenixRoute::Hud::AwaitTimer;
     nativeBoost=s.fight.boosted && !s.fight.finisher() && s.fight.health && !s.fight.hurt &&
                 !s.fight.parry && !s.fight.finishTime;
+    r.audio.flightBoost(nativeBoost.load(), stageAudio.snd);
     gauge = float(s.fight.health);
     finishing = s.fight.finishTime != 0;
     blockPause = finishing || s.fight.phase == Phoenix::Phase::Fall;

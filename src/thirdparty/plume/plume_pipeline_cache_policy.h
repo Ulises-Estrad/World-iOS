@@ -9,6 +9,16 @@ namespace plume::pipeline_cache {
     inline constexpr size_t MaxPendingDescriptors = 1024;
     inline constexpr uint64_t MaxArchiveBytes = 64ull * 1024 * 1024;
     inline constexpr uint64_t HarvestBudgetNanoseconds = 5ull * 1000 * 1000 * 1000;
+    // A failed pipeline batch is disposable. Do not retry filesystem errors
+    // or spend every subsequent loading screen retrying a broken compiler.
+    struct CheckpointFailures {
+        unsigned consecutive = 0;
+        constexpr bool canContinue(bool compilerFailure) {
+            return compilerFailure && ++consecutive < 3;
+        }
+        constexpr void saved() { consecutive = 0; }
+    };
+
     inline constexpr bool SupportsSpecializedArchive(uint64_t iosMajor) { return iosMajor >= 18; }
     inline constexpr bool ValidArchiveSize(uint64_t bytes) { return bytes > 0 && bytes <= MaxArchiveBytes; }
     inline constexpr bool ValidNamespace(std::string_view value) {

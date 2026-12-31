@@ -439,6 +439,10 @@ class Audio
         whiteout = 0.f;
         rewind = true;
     }
+    void flightBoost(bool active, const TitanMix::Bank &shared)
+    {
+        bus.flightBoost(active, shared);
+    }
     void play(Sound s, bool japanese)
     {
         if (s.name == "bird/roar")

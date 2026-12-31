@@ -18,6 +18,16 @@ static_assert(!ValidNamespace("ba8a62ccc235ae139e63b7900d99b2b816aeb0c1-shader/v
 static_assert(HarvestBudgetNanoseconds == 5000000000ull);
 
 int main() {
+    CheckpointFailures failures;
+    assert(failures.canContinue(true));
+    assert(failures.canContinue(true));
+    failures.saved();
+    assert(failures.canContinue(true));
+    assert(failures.canContinue(true));
+    assert(!failures.canContinue(true));
+    failures.saved();
+    assert(!failures.canContinue(false));
+
     auto key = CacheKey("shader-v1", "Apple A18 GPU", "iPhone17,4", "24A123");
     assert(key == CacheKey("shader-v1", "Apple A18 GPU", "iPhone17,4", "24A123"));
     assert(key != CacheKey("shader-v2", "Apple A18 GPU", "iPhone17,4", "24A123"));

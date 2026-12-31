@@ -103,7 +103,7 @@ struct File : ifstream
 };
 struct Audio : TitanMix::Bus
 {
-    TitanMix::Bank snd;
+    TitanMix::Bank snd, shield;
     atomic<float> level{0.f};
     atomic<bool> suspended{false};
     // A scene handoff or retry retires clips, not the shared output gain.
@@ -122,17 +122,29 @@ struct Audio : TitanMix::Bus
         for (int n = f.n(); n--;)
         {
             auto k = f.text();
-            snd[k] = f.many<short>(f.n());
+            auto samples = f.many<short>(f.n());
+            if (k.starts_with("shield/") && !samples.empty() && samples.size()%4 == 0)
+            {
+                if (k=="shield/boost" || k=="shield/boostLoop")
+                    snd[k] = std::move(samples);
+                else
+                    shield[k.substr(7)] = std::move(samples);
+            }
+            else
+                snd[k] = std::move(samples);
         }
     }
     void play(S k, float g = .5f, float balance = 0.f)
     {
+        // A native reference already includes its cue gain and CRI mix.
+        // Keep directional panning. The old gains apply only to legacy packs.
+        if (auto found = shield.find(k); found != shield.end())
+        {
+            trigger(found->second, 1.f, balance, false, true);
+            return;
+        }
         const auto cue = TitanMix::selectCue(snd, k, Config::VoiceLanguage.Value == EVoiceLanguage::Japanese);
-        if (!cue.samples) return;
-        if (k == "boost" && snd.contains("boostLoop") && snd.contains("boostJet"))
-            beginBoost(*cue.samples,snd.at("boostLoop"),snd.at("boostJet"),g);
-        else
-            trigger(*cue.samples, g, balance, cue.voice);
+        if (cue.samples) trigger(*cue.samples, g, balance, cue.voice);
     }
 };
 static Audio stageAudio;
@@ -2871,8 +2883,6 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
             (b.retryFrame && b.retryFrame < ResetOut))
             audio->fadeOut();
         taps = 0;
-        if (!b.boosting || b.stun || b.dead || b.retryFrame || b.win || b.special)
-            audio->endBoost();
         acc -= Dragoon::StepWindow::Tick;
         if (Egg::active && b.win)
         {
@@ -2888,6 +2898,7 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
     b.eventSubtick = b.win >= EventStart ? sat(float(acc * 60.0)) : 0.f;
     nativeBoost=Egg::active ? (Egg::fight.boost && Egg::fight.canFly() && !Egg::fight.stun && !Egg::fight.parry)
         : b.boosting && !b.dead && !b.special && !b.win && !b.arriving && !b.stun && !b.parry && !b.retryFrame;
+    if (!paused) audio->flightBoost(nativeBoost.load(), audio->snd);
     finishing = !b.boss;
     blockPause = b.retryFrame || b.dead || !b.boss;
     if (!paused)

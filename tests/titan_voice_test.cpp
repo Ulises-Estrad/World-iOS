@@ -48,4 +48,44 @@ int main()
         }
     }
     assert(!selectCue(bank, "unknown", true).samples);
+
+    // Interleaved front/rear pairs from the shield player. Every held update
+    // must advance the same cursor until release, even across a pause.
+    Bank shared;
+    shared["shield/boost"] = {1200,-600,500,-200, 1000,-500,400,-100};
+    shared["shield/boostLoop"] = {700,-300,150,-50, 500,-100,50,-25};
+    for (unsigned channels : {2u,6u})
+    {
+        Bus bus;
+        auto frame = [&](int l, int r, int sl, int sr, bool play = true, float gain = 1.f) {
+            float out[6]{};
+            bus.mix(out,1,channels,gain,play);
+            assert(out[0]==(l+(channels==2 ? sl : 0))*gain/32768.f);
+            assert(out[1]==(r+(channels==2 ? sr : 0))*gain/32768.f);
+            assert(out[2]==0 && out[3]==0);
+            assert(out[4]==(channels==6 ? sl : 0)*gain/32768.f);
+            assert(out[5]==(channels==6 ? sr : 0)*gain/32768.f);
+        };
+        bus.flightBoost(true,shared);
+        frame(1200,-600,500,-200);
+        bus.flightBoost(true,shared);
+        frame(0,0,0,0,false);
+        frame(1000,-500,400,-100,true,.5f);
+        frame(700,-300,150,-50);
+        frame(500,-100,50,-25);
+        frame(700,-300,150,-50,true,0);
+        frame(500,-100,50,-25);
+        bus.flightBoost(false,shared);
+        std::vector<float> release(22080*channels);
+        bus.mix(release.data(),22080,channels,1.f);
+        frame(0,0,0,0);
+        bus.flightBoost(true,shared);
+        frame(1200,-600,500,-200);
+        bus.clear();
+        frame(0,0,0,0);
+        bus.trigger(shared.at("shield/boost"),1.f,0,false,true);
+        frame(1200,-600,500,-200);
+        frame(1000,-500,400,-100);
+        frame(0,0,0,0);
+    }
 }

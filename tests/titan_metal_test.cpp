@@ -5,6 +5,25 @@
 int main()
 {
     using namespace TitanMetal;
+    ShieldBlurBudget budget;
+    assert(!budget.update(true, 60, 40, 19)); // isolated spike
+    assert(!budget.update(true, 60, 59, 16));
+    assert(!budget.update(true, 60, 45, 10)); // CPU/display stalls alone
+    assert(!budget.update(true, 60, 45, 10));
+    assert(!budget.update(true, 60, 44.8, 15.5));
+    assert(budget.update(true, 60, 40.1, 16.4));
+    for (int i = 0; i < 6; ++i) assert(budget.update(true, 60, 60, 13.5));
+    for (int i = 0; i < 4; ++i) assert(budget.update(true, 60, 60, 11));
+    assert(budget.update(true, 60, 60, 0)); // missing GPU timing
+    for (int i = 0; i < 4; ++i) assert(budget.update(true, 60, 60, 11));
+    assert(!budget.update(true, 60, 60, 11));
+    assert(!budget.update(true, 60, 39, 22));
+    assert(budget.update(true, 60, 40, 19));
+    assert(!budget.update(false, 60, 40, 19)); // phase exit or pause
+    assert(!budget.update(true, 60, 40, 19));
+    assert(!budget.update(true, 30, 30, 22));
+    assert(!budget.update(true, 60, 40, 19));
+
     // Keep the normal direct path outside Titan. Brightness adjustments and
     // letterboxing continue to request their existing intermediate.
     static_assert(!needsIntermediate(false, false));

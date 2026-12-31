@@ -2,8 +2,8 @@
 
 Only the explicit ``profile`` subcommand writes to the phone. Collect never
 changes phone files; analyze works offline and never imports device libraries.
-Performance Lab 1.0.15 defaults to profile "all" when its profile file is absent;
-invalid file contents fall back to baseline. This helper never writes a default.
+Build 1.0.20 defaults to profile "retry" when its profile file is absent.
+Invalid file contents fall back to baseline. This helper never writes a default.
 """
 from __future__ import annotations
 

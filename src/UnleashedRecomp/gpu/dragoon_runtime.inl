@@ -100,7 +100,6 @@ static void sound(Battle &b, Audio &a)
         line(b,a,"V_WHG_084",.65f);
         replyAt=-1;
     }
-    if (fight.boost && !b.boosting) a.play("boost",.33f);
     if (fight.phase==Phase::Cannons && fight.age==Fight::CockStart+12) play(a,"napalm_charge",.27f);
     if (fight.phase==Phase::IceCharge && fight.age==17) play(a,"bazooka_open",.35f);
     if (fight.hitTime==9)
