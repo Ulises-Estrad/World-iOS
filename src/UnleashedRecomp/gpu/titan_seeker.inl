@@ -1,18 +1,69 @@
+// One 60 Hz step in world space, with the same rate limit on all axes.
+static V pursuePoint(V from, V target, float limit)
+{
+    V delta = target - from;
+    return from + delta * std::min(1.f, limit / std::max(.00001f, length3(delta)));
+}
+
+// Limit heading change independently of travel speed.
+static V turnShot(V velocity, V correction, float limit)
+{
+    V step = correction * std::min(1.f, limit / std::max(.00001f, length3(correction)));
+    return unit(unit(velocity) + step) * length3(velocity);
+}
+
+struct Rock
+{
+    V pos = v(), speed = v();
+    float radius = 0;
+    int age = 0, broken = 0;
+    bool passed = false;
+    V aim = v();
+
+    void advance(V player)
+    {
+        // Keep the throw's original horizontal aim. Follow climbs and dives
+        // until the final eight ticks, when the throw is committed.
+        if (length3(aim - pos) > 8.f * length3(speed) && dot3(speed, aim - pos) > 0.f)
+        {
+            aim = pursuePoint(aim, XMVectorSetY(aim, XMVectorGetY(player)), .26f);
+            speed = turnShot(speed, (unit(aim - pos) - unit(speed)) * .55f, .014f);
+        }
+        pos = pos + speed;
+    }
+};
+
 struct Seeker
 {
-    V pos, speed, trail;
+    V pos, speed, trail, lastLine;
     int age = 0;
     float radius = 2.68f * .049f;
     bool passed = false;
 
-    // Aim once at launch. A boost can outrun even the fastest shot.
     static constexpr int MinSpeed = 44, MaxSpeed = 51;
     static constexpr int Lifetime = 360; // 158 units even at minimum speed
     static_assert(MinSpeed * .01f > TitanFlight::Cruise && MaxSpeed * .01f < TitanFlight::Boost);
 
-    static Seeker fire(V head, V target, int pace)
+    static Seeker fire(V head, V target, int pace, int index)
     {
-        return {head, unit(target - head) * (pace * .01f), head};
+        // Successive heads send a high, low and central shot. The fan closes
+        // as the shots converge on the live position from different heights.
+        float spread = float(index % 3 - 1) * std::min(24.f, .35f * length3(target - head));
+        V line = target - head + v(0, spread, 0);
+        return {head, unit(line) * (pace * .01f), head, unit(target - head)};
     }
-    void advance() { pos = pos + speed; }
+    void advance(V player)
+    {
+        V offset = player - pos;
+        if (dot3(speed, offset) > 0.f)
+        {
+            // Steer with the change in line of sight, plus a small pull
+            // toward the player. A shot that flies past cannot turn back.
+            V line = unit(offset);
+            V correction = (line - lastLine) * 2.6f + (line - unit(speed)) * .019f;
+            speed = turnShot(speed, correction, .046f);
+            lastLine = line;
+        }
+        pos = pos + speed;
+    }
 };

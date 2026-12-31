@@ -136,13 +136,6 @@ struct ClawPose
         return false;
     }
 };
-struct Rock
-{
-    V pos = v(), speed = v();
-    float radius = 0;
-    int age = 0, broken = 0;
-    bool passed = false;
-};
 #include "titan_seeker.inl"
 struct Battle
 {
@@ -572,7 +565,7 @@ struct Battle
         safe = LaunchTicks + 32;
         if (!fromSeeker && hp)
         {
-            shots = repelled ? 28 : 10;
+            shots = repelled ? 6 * Heads : 2 * Heads;
             spray = repelled ? 1 : 0;
             shotDelay = repelled ? 19 : 27;
             headIndex = random(0, Heads - 1);
@@ -703,7 +696,7 @@ struct Battle
                 continue;
             }
             V p = rock.pos;
-            rock.pos += rock.speed;
+            rock.advance(pos);
             ++rock.age;
             passBy(a, p - prev, rock.pos - pos, rock.radius + 9.f, rock.passed, true);
             if (!safe && sweep(p - prev, rock.pos - pos, v(), rock.radius + PlayerRadius))
@@ -741,17 +734,17 @@ struct Battle
             headIndex = (i + 3) % Heads;
             --shots;
             ++fired;
-            shotDelay = spray ? random(4, 7) : random(8, 12);
+            shotDelay = spray ? random(3, 5) : random(6, 9);
             flare[i] = 14;
             V start = hydra(i);
-            seekers.push_back(Seeker::fire(start, pos, random(Seeker::MinSpeed, Seeker::MaxSpeed)));
+            seekers.push_back(Seeker::fire(start, pos, random(Seeker::MinSpeed, Seeker::MaxSpeed), fired));
             float pan = clamp(dot3(start - eye, right) * .05f, -.62f, .62f);
             a.play(fired & 1 ? "hydraA" : "hydraB", spray ? .165f : .20f, pan);
         }
         for (auto &shot : seekers)
         {
             V old = shot.pos;
-            shot.advance();
+            shot.advance(pos);
             shot.trail = mix(shot.trail, old, .23f);
             ++shot.age;
             passBy(a, old - prev, shot.pos - pos, 12.f, shot.passed, false);
@@ -809,9 +802,7 @@ struct Battle
         // both maintain lateral speed. The pupil keeps moving under the same line.
         if (kind == Laser && left <= 0 && left > -BeamTicks)
         {
-            V delta = pos - target;
-            // The same pursuit limit applies regardless of player input.
-            target += delta * min(1.f, BeamSpeed / max(.00001f,length3(delta)));
+            target = pursuePoint(target, pos, BeamSpeed);
             V ray = target - muzzle;
             if(length3(ray)>.01f) laserDirection=unit(ray);
         }
@@ -846,8 +837,7 @@ struct Battle
         }
         else if (kind == Rocks && volley < VolleyCount && left <= -nextPair)
         {
-            // Both palms release on the same tick. Speed and cadence vary,
-            // while rocks keep their momentum once thrown.
+            // Both palms release on the same tick with independent speeds.
             if (z > Near && stagedRadius() >= nextRockRadius * .98f)
             {
                 for (int side = 0; side < 2; ++side)
@@ -855,6 +845,7 @@ struct Battle
                     V launch = throwOrigin(side);
                     float speed = .79f + .01f * random(0, 63);
                     stones.push_back({launch, unit(pos - launch) * speed, nextRockRadius});
+                    stones.back().aim = pos;
                     ++throwCount;
                 }
                 a.play("throw", .38f);
