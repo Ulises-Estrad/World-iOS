@@ -73,6 +73,7 @@ inline size_t recordBytes = 0;
 inline constexpr size_t RecordLimit = 8 * 1024 * 1024;
 inline std::string session = "uninitialized";
 inline std::string stage = "unknown";
+inline std::string movie = "none";
 inline std::atomic<bool> loading{true}, paused{false}, suspended{false};
 inline std::atomic<uint64_t> stageEpoch{0};
 inline bool IsLoading() { return loading.load(std::memory_order_acquire); }
@@ -97,8 +98,8 @@ inline void Record(const std::string& message)
         std::lock_guard lock(recordMutex);
         const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count();
-        line = fmt::format("IOS-LAB v1 build={} session={} profile={} monotonic_ms={} stage={} paused={} loading={} suspended={} {}",
-            Build, session, GetConfig().profile, now, stage, IsPaused(), IsLoading(), IsSuspended(), message);
+        line = fmt::format("IOS-LAB v1 build={} session={} profile={} monotonic_ms={} stage={} paused={} loading={} suspended={} movie={} {}",
+            Build, session, GetConfig().profile, now, stage, IsPaused(), IsLoading(), IsSuspended(), movie, message);
         if (recordFile && recordBytes + line.size() + 1 <= RecordLimit)
         {
             const auto bytes = std::fwrite(line.data(), 1, line.size(), recordFile);
@@ -134,6 +135,15 @@ inline void SetSuspended(bool value)
         stageEpoch.fetch_add(1, std::memory_order_acq_rel);
         Record("IOS-LAB-PHASE v1 event=suspended");
     }
+}
+inline void SetMovie(const std::string& name)
+{
+    {
+        std::lock_guard lock(recordMutex);
+        movie = name;
+        stageEpoch.fetch_add(1, std::memory_order_acq_rel);
+    }
+    Record("IOS-LAB-PHASE v1 event=movie");
 }
 inline void ObserveStage(const char* name)
 {

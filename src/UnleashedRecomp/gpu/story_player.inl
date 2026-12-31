@@ -282,7 +282,16 @@ Movie playPending() {
     if (App::s_isLoading && (next == Movie::Perfect || next == Movie::Colossus))
         return Movie::None;
     const Movie movie = requested.exchange(Movie::None);
-    if (movie != Movie::None) play(movie);
+    if (movie != Movie::None) {
+#ifdef UNLEASHED_RECOMP_IOS
+        static constexpr const char* names[] = {"none","Fleet","Awakening","Colossus","Perfect"};
+        IOSPerformance::SetMovie(names[unsigned(movie)]);
+#endif
+        play(movie);
+#ifdef UNLEASHED_RECOMP_IOS
+        IOSPerformance::SetMovie("none");
+#endif
+    }
     // A missing or unsupported stream must release the same continuation.
     return movie;
 }

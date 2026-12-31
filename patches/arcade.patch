@@ -310,7 +310,7 @@ index b298ebc..30a95c3 100644
  
      // Correct small delta time errors.
      if (Config::FPS >= FPS_MIN && Config::FPS < FPS_MAX)
-@@ -73,6 +230,18 @@
+@@ -73,6 +230,20 @@
          GameWindow::Update();
      }
  
@@ -322,14 +322,16 @@ index b298ebc..30a95c3 100644
 +                DayCheckpoint::update(*doc->m_pMember.operator->(), App::s_isLoading);
 +#endif
 +        CheckTitan();
-+        if (Story::playPending() == Story::Movie::Awakening && titanPhase == TitanPhase::Cinematic)
++        const auto movie = Story::playPending();
++        Story::stageMusic.returned(movie);
++        if (movie == Story::Movie::Awakening && titanPhase == TitanPhase::Cinematic)
 +            titanPhase = TitanPhase::Cleared;
 +    }
 +
      AudioPatches::Update(App::s_deltaTime);
      InspirePatches::Update();
  
-@@ -92,6 +261,43 @@
+@@ -92,6 +263,43 @@
      if (Config::EnableStageCollisionDebugView)
          *SWA::SGlobals::ms_IsCollisionRender = true;
  
@@ -2179,7 +2181,7 @@ index 804cc2f..b1d8dc7 100644
      }
  
      auto codeCount = modsDbIni.get<size_t>("Codes", "CodeCount", 0);
-@@ -631,10 +650,115 @@ PPC_FUNC(sub_82E140D8)
+@@ -631,10 +650,116 @@ PPC_FUNC(sub_82E140D8)
      __imp__sub_82E140D8(ctx, base);
  }
  
@@ -2224,6 +2226,7 @@ index 804cc2f..b1d8dc7 100644
 +                ArcadeCountryCaption::Prepare(entry + offset, payload);
 +            PhoenixRoute::prepare(name, bytes, payload);
 +            DragoonRoute::prepare(name, bytes, payload);
++            Story::prepare(name, bytes, payload);
 +        }
 +        constexpr char params[] = "Boss.prm.xml";
 +        if (solo && offset >= 20 + sizeof(params) && !memcmp(entry+20, params, sizeof(params)))
@@ -3044,7 +3047,7 @@ index 02f49ee..bc9aee9 100644
  
          path = findResult->second;
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
-+        if (Story::requested == Story::Movie::Colossus && App::s_isLoading)
++        if (App::s_isLoading && (Story::requested == Story::Movie::Colossus || Story::requested == Story::Movie::Perfect))
 +        {
 +            if (!g_loadingPaths.contains(path)) return CsdModifier{ SKIP };
 +            Story::beginLoadingWipe();
@@ -3053,7 +3056,7 @@ index 02f49ee..bc9aee9 100644
 +            PhoenixRoute::selected && TitanOnResults())
 +            return CsdModifier{ PHOENIX_TIME };
 +        if (PhoenixRoute::selected && g_phoenixHostLogo.contains(path)) return CsdModifier{ SKIP };
-+        if (DragoonRoute::selected && g_dragoonHostTitle.contains(path)) return CsdModifier{ SKIP };
++        if (g_dragoonHostTitle.contains(path) && (DragoonRoute::selected || Story::hideGaiaTitle())) return CsdModifier{ SKIP };
 +        if (ArcadeCountryCaption::timeOnly.load(std::memory_order_relaxed) && g_arcadeHighScorePaths.contains(path))
 +            return CsdModifier{ SKIP };
 +        const bool dayBoss = ArcadeMusic::isDayBoss();
@@ -3723,24 +3726,30 @@ index 2741d0e..26084e1 100644
  
  // SWA::Message::MsgRequestStartLoading::Impl
  PPC_FUNC_IMPL(__imp__sub_824DCF38);
-@@ -13,6 +17,9 @@ PPC_FUNC(sub_824DCF38)
+@@ -13,6 +17,10 @@ PPC_FUNC(sub_824DCF38)
      auto pLoading = (SWA::CLoading*)g_memory.Translate(ctx.r3.u32);
  
      App::s_isLoading = true;
++    Story::loadingStarted();
 +#ifdef UNLEASHED_RECOMP_IOS
 +    IOSPerformance::SetLoading(true);
 +#endif
  
      if (ctx.r4.u32 == SWA::eLoadingDisplayType_WerehogMovie)
      {
-@@ -74,7 +81,24 @@ PPC_FUNC(sub_824DAB60)
+@@ -74,7 +82,29 @@ PPC_FUNC(sub_824DAB60)
      __imp__sub_824DAB60(ctx, base);
  
++    auto finish = [] {
++        const auto doc = SWA::CGameDocument::GetInstance();
++        const char* name = doc && doc->m_pMember ? doc->m_pMember->m_StageName.c_str() : nullptr;
++        Story::loadingFinished(name && !*name);
++    };
 +    // CLoading's phase at +0x13c enters 2 when the last request
 +    // releases the screen. Hand the closing wipe to the movie before
 +    // that wipe can reveal a frame of the new stage and its HUD.
 +    if (App::s_isLoading && !pLoading->m_IsVisible && unsigned(pLoading->m_LoadingDisplayType) == 2)
-+        Story::loadingFinished();
++        finish();
      if (!pLoading->m_LoadingDisplayType)
 +    {
 +#ifdef UNLEASHED_RECOMP_IOS
@@ -3752,7 +3761,7 @@ index 2741d0e..26084e1 100644
 +            IOSPerformance::SetLoading(false);
 +        }
 +#endif
-+        if (App::s_isLoading) Story::loadingFinished();
++        if (App::s_isLoading) finish();
          App::s_isLoading = false;
 +    }
  }
@@ -4887,3 +4896,17 @@ index 1242e4e..3a91acc 100644
  // Japanese Notes: This localization should include furigana.
  CONFIG_DEFINE_LOCALE(TimeOfDayTransition)
  {
+diff --git a/tools/package_ios_ipa.sh b/tools/package_ios_ipa.sh
+--- a/tools/package_ios_ipa.sh
++++ b/tools/package_ios_ipa.sh
+@@ -101,6 +101,10 @@
+         --app "$STAGED_APP"
+ fi
+ 
++if [[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
++    /usr/libexec/PlistBuddy -c "Add :PerformanceLabSourceSHA string $GITHUB_SHA" "$STAGED_APP/Info.plist"
++fi
++
+ if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
+     if [[ -n "${MOBILEPROVISION:-}" ]]; then
+         if [[ ! -f "$MOBILEPROVISION" ]]; then

@@ -804,31 +804,63 @@ struct View
     {
         if (thunder.empty() || fade <= 0)
             return;
-        // Use the sign and energyball materials from the shield laser. The rays
-        // contract a few times as charge accumulates in front of the pupil.
+        // boss_dg2_laser00_energyball: four nested cores, a 1.5 s ring
+        // and three 0.25 s thunder emitters. Scale to the duel's eye.
         float r = (.32f + 1.24f * charge) * (.97f + .03f * sinf(21 * t));
         M frame = screen * tr(at);
         auto spin = [&](Mesh &mesh, float size, float roll, V color) {
             draw(mesh, scale(size * r) * rot(0, 0, roll) * frame, 7, color);
         };
-        spin(halo, 3.25f, -t, XMVectorSet(1,.028f,.45f,.96f * fade));
+        const V violet = XMVectorSet(113/255.f,80/255.f,212/255.f,fade);
+        spin(halo, 3.25f, -t, violet);
         for (int i = 0; i < 3; i++)
         {
-            float f = fmodf(1.08f * t + i / 3.f, 1.f);
-            float glow = sinf(f * XM_PI) * fade;
-            spin(rays, 3.5f - 2.72f * f, 1.4f * t + i, XMVectorSet(1,.16f,.73f,.25f * glow));
-            draw(thunder, scale(r * (.11f + .09f * f)) * rot(1.7f * t, 2.1f * i, 2.3f * t + i * 2.094f)
-                    * frame, 7, XMVectorSet(1,.61f,.97f,.82f * glow));
+            constexpr float sizes[] = {1.f, .7f, .5f};
+            float phase = fmodf(t * 4.f + i / 3.f, 1.f);
+            float glow = sinf(phase * XM_PI) * fade;
+            draw(thunder, scale(r * .20f * sizes[i]) * rot(1.7f * t, 2.1f * i, 2.3f * t + i * 2.094f)
+                    * frame, 7, XMVectorSet(1,1,1,.82f * glow));
         }
-        spin(flare, .094f, -1.65f * t, XMVectorSet(1,.17f,.8f,.34f * fade));
-        spin(circle, 1.18f, t, XMVectorSet(1,.018f,.44f,.79f * fade));
-        spin(halo, 1.25f, -t, XMVectorSet(1,.41f,.75f,fade));
-        spin(spark, 2.94f, 2 * t, XMVectorSet(1,.86f,.98f,fade));
+        float ringPhase = fmodf(t / 1.5f, 1.f);
+        spin(rays, 3.5f - 2.5f * ringPhase, 1.4f * t,
+             XMVectorSetW(violet, sinf(ringPhase * XM_PI) * fade));
+        spin(flare, .094f, -1.65f * t, XMVectorSet(1,1,1,.34f * fade));
+        for (int i = 0; i < 4; ++i)
+        {
+            constexpr float diameters[] = {80,95,110,130};
+            const V color = i == 3 ? XMVectorSet(96/255.f,89/255.f,167/255.f,.65f*fade)
+                                   : XMVectorSet(67/255.f,55/255.f,199/255.f,.4f*fade);
+            spin(circle, diameters[i] / 110.f, t, color);
+        }
+        spin(halo, 1.25f, -t, XMVectorSet(.6f,.46f,.82f,fade));
+        spin(spark, 2.94f, 2 * t, XMVectorSet(1,1,1,fade));
         if (shot > .001f)
         {
-            spin(fog, 5.2f, -1.5f * t, XMVectorSet(1,.58f,.94f,shot));
-            spin(halo, 6.5f, -.8f * t, XMVectorSet(.86f,.54f,1,.68f * shot));
-            spin(spark, 4.4f, t, XMVectorSet(1,.88f,.98f,shot));
+            spin(fog, 5.2f, -1.5f * t, XMVectorSet(119/255.f,83/255.f,155/255.f,shot));
+            spin(halo, 6.5f, -.8f * t, XMVectorSet(151/255.f,126/255.f,199/255.f,shot));
+            spin(spark, 4.4f, t, XMVectorSet(1,1,1,shot));
+        }
+    }
+    void beamFog(V from, V axis, V towardCamera, float radius, float length, float alpha)
+    {
+        // beam100 has two sets of three laserfog00 sprites. Preserve the
+        // 100:60 widths and 2500:800 reaches along the live tracking axis.
+        V side = XMVector3Cross(axis,towardCamera);
+        if (XMVectorGetX(XMVector3Length(side)) < .001f || fog.empty()) return;
+        side = XMVector3Normalize(side);
+        const V normal = XMVector3Cross(side,axis);
+        for (int i = 0; i < 3; ++i)
+        {
+            const float angle = i * XM_PI / 3.f;
+            const V span = side * cosf(angle) + normal * sinf(angle);
+            for (int layer = 0; layer < 2; ++layer)
+            {
+                const float halfLength = length * .5f * (layer ? 800.f/2500.f : 1.f);
+                const V across = span * (radius * (layer ? 60.f : 100.f) / 55.f);
+                M strip(across, axis * halfLength, XMVector3Cross(span,axis),
+                        XMVectorSetW(from + axis * halfLength,1.f));
+                draw(fog, strip, 7, XMVectorSet(119/255.f,83/255.f,155/255.f,.32f * alpha));
+            }
         }
     }
     void beam(V from, V to, float r, V color, int mode = 4)
@@ -1154,7 +1186,7 @@ void drawScene(View &g, Battle &b, bool prepare)
     {
         float charge = ease(elapsed / max(1, b.duration - 10));
         V source = b.beamStart();
-        g.energy(source, cameraPlane, t, charge, weight, b.beamRadius() / LaserRadius * weight);
+        g.energy(source, cameraPlane, elapsed / 60.f, charge, weight, b.beamRadius() / LaserRadius * weight);
         if (b.left <= 2 && b.special < 14)
         {
             V axis = b.beamAxis();
@@ -1176,8 +1208,9 @@ void drawScene(View &g, Battle &b, bool prepare)
                 // 0..59. Fill the open end when looking inside the tube.
                 g.draw(g.eyeBeam, rays, 8, XMVectorSetW(axis,alpha*(1.f-.64f*visibility)));
                 g.shotTime = float((2-b.left)%60)/59.f;
+                g.beamFog(source, axis, cam-source, width, BeamReach, alpha * visibility);
                 g.beam(source,source+axis*BeamReach,width,
-                    XMVectorSet(1,.81f,.98f,alpha),16);
+                    XMVectorSet(1,1,1,alpha),16);
             }
         }
     }

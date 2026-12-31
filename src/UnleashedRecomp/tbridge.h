@@ -29,6 +29,7 @@ enum class TitanPhase : unsigned
     Idle,
     Pending,
     Fighting,
+    StageClosed,
     Cinematic,
     Cleared,
     Ranked
@@ -278,16 +279,10 @@ static bool CheckTitan()
                 LOGN_WARNING("Could not save the Super Sonic boss record.");
             titanImproved=improved;
         }
-        // The battle has released its actors, audio and input. Retain only
-        // the director and frozen result data until the movie relinquishes
-        // presentation. No rank request can be consumed during playback.
-        if (DragoonRoute::selected)
-        {
-            titanPhase = TitanPhase::Cinematic;
-            Story::requested = Story::Movie::Awakening;
-        }
-        else
-            titanPhase = TitanPhase::Cleared;
+        // StepBattle has destroyed the combat session. Only the final clock
+        // and record survive. The player must acknowledge the end of play
+        // before handing off to the movie, never restart its flight update.
+        titanPhase = DragoonRoute::selected ? TitanPhase::StageClosed : TitanPhase::Cleared;
     }
     return false;
 }
@@ -325,7 +320,15 @@ static bool UpdateSuperPlayer(PPCContext& ctx, uint8_t* base)
     {
         if (titanPhase == TitanPhase::Idle && !titanResults && ArcadeMusic::standalonePending.exchange(false))
             SoloTitanBegin(actor);
-        auto expected = TitanPhase::Cleared;
+        auto expected = TitanPhase::StageClosed;
+        if (titanPhase.compare_exchange_strong(expected, TitanPhase::Cinematic))
+        {
+            titanDirector = 0;
+            Story::requested = Story::Movie::Awakening;
+            return true;
+        }
+        if (expected == TitanPhase::Cinematic) return true;
+        expected = TitanPhase::Cleared;
         if (titanPhase.compare_exchange_strong(expected, TitanPhase::Ranked))
         {
             titanResults = true;
@@ -344,4 +347,51 @@ static bool UpdateSuperPlayer(PPCContext& ctx, uint8_t* base)
     }
     else UpdateSuperFlightEffects(actor,base);
     return true;
+}
+
+// Stage BGM has separate players for the stage, clear jingle and results.
+// Only delay the initial play request, leaving the cue sheets registered.
+PPC_FUNC_IMPL(__imp__sub_82B4B9D8);
+PPC_FUNC(sub_82B4B9D8)
+{
+    auto film = Story::nextStage.load();
+    if (film == Story::Movie::None) film = Story::requested.load();
+    if (!Story::stageMusic.defer(ctx.r3.u32, film, Story::ranGaia))
+        __imp__sub_82B4B9D8(ctx, base);
+}
+
+PPC_FUNC_IMPL(__imp__sub_82B4B980);
+PPC_FUNC(sub_82B4B980)
+{
+    Story::stageMusic.cancel(ctx.r3.u32);
+    __imp__sub_82B4B980(ctx, base);
+}
+
+PPC_FUNC_IMPL(__imp__sub_82B48C78);
+PPC_FUNC(sub_82B48C78)
+{
+    const auto controller = ctx.r3.u32;
+    if (Story::stageMusic.take(controller, App::s_isLoading))
+        GuestToHostFunction<void>(sub_82B4B9D8, controller);
+
+    // CSoundBGMActSonic and Standard use the same three players. Start
+    // the retail clear fade (82B48E38 / 82B4BB78) at the final hit, then
+    // stop just the stage voice once its own envelope reaches zero.
+    static bool stopped = false;
+    if (!DragoonRoute::selected || !TitanFinishing()) stopped = false;
+    else if (!stopped)
+    {
+        const auto data = PPC_LOAD_U32(controller + 156);
+        if (data && PPC_LOAD_U32(data + 80) == 1)
+        {
+            if (PPC_LOAD_U32(data + 48))
+                GuestToHostFunction<void>(sub_82B4E190, data + 40, 0.f, .5f);
+            else if (!PPC_LOAD_U32(data + 40) && PPC_LOAD_U32(data))
+            {
+                GuestToHostFunction<void>(sub_82B4D778, PPC_LOAD_U32(data));
+                stopped = true;
+            }
+        }
+    }
+    __imp__sub_82B48C78(ctx, base);
 }

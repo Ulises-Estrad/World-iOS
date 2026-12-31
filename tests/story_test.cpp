@@ -20,6 +20,45 @@ int main() {
         for (unsigned i=0; i<hz; ++i) assert(!hold.update(true,dt));
         assert(hold.update(true,dt));
     }
+    // The new sequence has a separate movie document before Action.
+    std::string xml = "<MicroSequence><!--" + std::string(230, 'a') +
+        "--><SequenceUnit><type>ChangeStage</type><param><StageType>Action</StageType>"
+        "<RankTable><S>150000</S></RankTable></param></SequenceUnit></MicroSequence>";
+    assert(!prepare("GoToDarkGaia.seq.xml",xml.data(),xml.size()));
+    assert(prepare("SR_EnterDarkGaia1st.seq.xml",xml.data(),xml.size()));
+    assert(xml.find(">Plain<")<xml.find(">Action<") && xml.find("<S>150000")!=xml.npos);
+    assert(!prepare("SR_EnterDarkGaia1st.seq.xml",xml.data(),xml.size()));
+    select("GoToDarkGaia");
+    loadingFinished(true);
+    loadingFinished(true);
+    assert(requested.exchange(Movie::None) == Movie::Colossus);
+    stage("BossDarkGaia1_1Run",true,false);
+    loadingFinished();
+    assert(requested == Movie::None);
+    stage("BossDarkGaia1_3Run",true,false);
+    loadingFinished(true);
+    assert(requested.exchange(Movie::None) == Movie::Perfect);
+    stage("BossFinalDarkGaia",false,true);
+    loadingFinished();
+    assert(requested == Movie::None);
+    stage("WorldMap",false,false);
+    StageMusic music;
+    assert(!music.defer(10, Movie::Fleet, false));
+    assert(!music.defer(10, Movie::Colossus, false));
+    assert(!music.defer(10, Movie::None, true));
+    for (Movie film : {Movie::Colossus,Movie::Perfect}) {
+        assert(music.defer(7, film, true));
+        assert(!music.take(7, false));
+        music.returned(Movie::Awakening);
+        assert(!music.take(7, false));
+        music.returned(film);
+        assert(!music.take(7, true) && !music.take(9, false));
+        assert(music.take(7, false) && !music.take(7, false));
+        assert(music.defer(7, film, true));
+        music.cancel(7);
+        music.returned(film);
+        assert(!music.take(7, false));
+    }
     using ArcadeMusic::ObserveBossArchive;
     ObserveBossArchive("#BossFinalDarkGaia.arl");
     assert(requested == Movie::None);
@@ -43,6 +82,18 @@ int main() {
     loadingFinished();
     assert(requested == Movie::None);
     ObserveBossArchive("#BossFinalDarkGaia.ar.00");
+    loadingStarted(); // a second request before the card drew
+    assert(!hideGaiaTitle() && !hideGaiaTitle());
+    for (int retry=0;retry<3;retry++) {
+        loadingStarted();
+        ObserveBossArchive("#BossFinalDarkGaia.arl");
+        loadingFinished();
+        assert(hideGaiaTitle() && requested==Movie::None);
+    }
+    ObserveBossArchive("#WorldMap.arl");
+    assert(!hideGaiaTitle());
+    ArcadeMusic::BeginStage(ArcadeNative::FindStage("GoToDarkGaia"));
+    assert(!hideGaiaTitle());
     ObserveBossArchive("#BossDarkGaia1_1Run.arl");
     ObserveBossArchive("#WorldMap.arl");
     ObserveBossArchive("#BossFinalDarkGaia.arl");

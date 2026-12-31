@@ -743,22 +743,21 @@ struct Battle
             ++fired;
             shotDelay = spray ? random(4, 7) : random(8, 12);
             flare[i] = 14;
-            V start = hydra(i), dir = unit(pos - start);
-            float pace = random(105, 147) * .01f;
-            seekers.push_back({start, dir * pace, start});
+            V start = hydra(i);
+            seekers.push_back(Seeker::fire(start, pos, random(Seeker::MinSpeed, Seeker::MaxSpeed)));
             float pan = clamp(dot3(start - eye, right) * .05f, -.62f, .62f);
             a.play(fired & 1 ? "hydraA" : "hydraB", spray ? .165f : .20f, pan);
         }
         for (auto &shot : seekers)
         {
             V old = shot.pos;
-            shot.pos = shot.advance(pos,pos-prev,eye);
+            shot.advance();
             shot.trail = mix(shot.trail, old, .23f);
             ++shot.age;
             passBy(a, old - prev, shot.pos - pos, 12.f, shot.passed, false);
             if (sweep(old - prev, shot.pos - pos, v(), shot.radius + PlayerRadius))
             {
-                shot.age = 240;
+                shot.age = Seeker::Lifetime;
                 if (!safe)
                 {
                     a.play("flareHit", .27f);
@@ -767,7 +766,7 @@ struct Battle
                 }
             }
         }
-        erase_if(seekers, [&](auto &s) { return s.age >= 215 || length3(s.pos - eye) > Edge + 19.f; });
+        erase_if(seekers, [&](auto &s) { return s.age >= Seeker::Lifetime || length3(s.pos - eye) > Edge + 19.f; });
     }
     void incoming(Audio &a, V prev)
     {

@@ -131,6 +131,8 @@ def context_reasons(record: dict[str, Any]) -> list[str]:
     reasons = []
     if prefix["profile"] not in PROFILES:
         reasons.append("unknown_profile")
+    if prefix.get("movie", "none") != "none":
+        reasons.append("movie")
     stage = prefix["stage"].lower()
     if stage in ("unknown", "none", "null", "", "-", "0"):
         reasons.append("unknown_stage")
