@@ -93,9 +93,10 @@ jobs:
             "$GITHUB_WORKSPACE/tests/titan_metal_test.cpp" \
             -o "$RUNNER_TEMP/titan-metal-test"
           "$RUNNER_TEMP/titan-metal-test"
-          for test in apotos_warmup ios_critical_section frame_sleep_guard ios_phase_cost frame_log ios_render_submission; do
+          for test in apotos_warmup apotos_audio ios_critical_section frame_sleep_guard ios_phase_cost frame_log ios_render_submission; do
             clang++ -std=c++20 -Wall -Wextra -Werror -pthread -UNDEBUG \
               -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/gpu" \
+              -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/patches" \
               -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/kernel" \
               -isystem "$RUNNER_TEMP/UnleashedRecomp/thirdparty/concurrentqueue" \
               "$GITHUB_WORKSPACE/tests/${test}_test.cpp" -o "$RUNNER_TEMP/$test"
@@ -188,7 +189,7 @@ jobs:
               assert info["CFBundleDisplayName"] == "Sonic World Adventure"
               assert info["CFBundleName"] == "Sonic World Adventure"
               assert info["CFBundleExecutable"] == "Sonic Unleashed"
-              assert info["CFBundleShortVersionString"] == "1.0.25"
+              assert info["CFBundleShortVersionString"] == "1.0.26"
               assert info["CFBundleIdentifier"] == "hedge-dev.UnleashedRecomp"
               assert info["UIFileSharingEnabled"] is False
               assert info["LSSupportsOpeningDocumentsInPlace"] is False
@@ -210,7 +211,7 @@ jobs:
                   b"SoloGaia/Titan.bin",
                   b"ja/triangle_growl",
                   b"M8_11_1 begin",
-                  b"metal-pacing-1.0.25", b"super/jab", b"super/kick", b"super/heavy", b"super/slam",
+                  b"metal-pacing-1.0.26", b"voice_release_peak_ms=", b"super/jab", b"super/kick", b"super/heavy", b"super/slam",
                   b"checkpoint_batch_discarded", b"checkpoint_part_saved", b"acquire_over16ms=",
                   b"shield_budget_frames=", b"day_budget_frames=", b"slowest_acquire_ms=",
                   b"mixed_boss=", b"vertex_id=", b"variant_id=",
@@ -257,7 +258,7 @@ jobs:
           mv "out/Sonic World Adventure.ipa" "out/$IPA_NAME"
           shasum -a 256 "out/$IPA_NAME" > "out/$IPA_NAME.sha256"
 
-      - name: Compare optimized scene lists with generated PPC routines
+      - name: Verify audio retirement and compare optimized scene routines
         shell: bash
         run: |
           set -euo pipefail
@@ -266,12 +267,27 @@ jobs:
           from pathlib import Path
           import os
 
-          source = Path("UnleashedRecompLib/ppc/ppc_recomp.138.cpp").read_text()
+          def routine(unit, address):
+              source = Path(f"UnleashedRecompLib/ppc/ppc_recomp.{unit}.cpp").read_text()
+              start = source.index(f"PPC_FUNC_IMPL(__imp__sub_{address})")
+              end = source.index("\n}", start) + 2
+              return source[start:end]
+
+          # The decision must come after the last-reference test, and must
+          # advance the loop without releasing the object or erasing its slot.
+          release = routine(173, "82E59290").split("loc_82E5942C:")[1].split("loc_82E59480:")[0]
+          before, after = release.split("ApotosVoiceStopMidAsmHook(r31)")
+          assert "goto loc_82E59480;" in before
+          assert after.index("goto loc_82E59480;") < after.index("ctx.r3.u64 = PPC_LOAD_U32(r31.u32 + 0);")
+          print("Apotos audio hook verified in the generated sound manager")
           with (Path(os.environ["RUNNER_TEMP"]) / "scene_reference.inl").open("w") as output:
               for address in ("82B807A8", "82B7C318"):
-                  start = source.index(f"PPC_FUNC_IMPL(__imp__sub_{address})")
-                  end = source.index("\n}", start) + 2
-                  print(source[start:end], file=output)
+                  print(routine(138, address), file=output)
+              print(routine(169, "82E23F98"), file=output)
+              # Use the freshly generated lookup, without relying on a weak alias.
+              lookup = routine(169, "82E26498")
+              assert lookup.count("sub_82E23F98(ctx, base);") == 1
+              print(lookup.replace("sub_82E23F98(ctx, base);", "__imp__sub_82E23F98(ctx, base);"), file=output)
           PY
           clang++ -std=c++20 -O2 -ffp-model=strict -fno-strict-aliasing -UNDEBUG \
             -I "$RUNNER_TEMP" -I UnleashedRecompLib/ppc \

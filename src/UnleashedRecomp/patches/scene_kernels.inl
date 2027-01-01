@@ -84,3 +84,68 @@ PPC_FUNC(sub_82B7C318)
     ctx.r9.u64 = uint64_t(source) + 24;
     ctx.r10.u64 = uint64_t(previous) + 1;
 }
+
+// Scene visibility first checks the explicit per-object override. If no
+// override applies, test the 512-bit group mask and the 128-bit pass mask.
+// Keep the guest scratch registers and stack writes even on early returns.
+PPC_FUNC(sub_82E26498)
+{
+    PPC_FUNC_PROLOGUE();
+    const uint32_t sp = ctx.r1.u32;
+    PPC_STORE_U32(sp - 8, 0);
+    PPC_STORE_U64(sp - 24, 0);
+    PPC_STORE_U64(sp - 16, 0);
+    PPC_STORE_U32(sp - 112, sp);
+    ctx.r1.u32 = sp - 112;
+    ctx.r1.u64 += 112;
+    const uint32_t item = ctx.r3.u32, view = ctx.r4.u32;
+    const uint32_t info = PPC_LOAD_U32(item + 8);
+    const uint32_t scene = PPC_LOAD_U32(item + 4);
+    const uint32_t index = PPC_LOAD_U32(info + 32);
+    ctx.r4.u64 = index;
+    if (int32_t(index) >= 0)
+    {
+        const uint32_t first = PPC_LOAD_U32(scene + 80);
+        if (first)
+        {
+            const uint32_t end = PPC_LOAD_U32(scene + 84);
+            if (index < uint32_t(int32_t(end - first) >> 3))
+            {
+                const uint32_t entry = PPC_LOAD_U32(first + index * 8);
+                if (entry)
+                {
+                    const uint32_t mode = PPC_LOAD_U32(entry + 8);
+                    if (mode == 1 || mode == 2)
+                    {
+                        ctx.r10.u64 = index * 8;
+                        ctx.r3.u64 = mode - 1;
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    const uint32_t group = PPC_LOAD_U32(scene + 164);
+    const uint32_t layer = PPC_LOAD_U8(item + 14);
+    const uint32_t camera = group < 512 || layer < 128 ? PPC_LOAD_U32(view + 24) : 0;
+    uint32_t allowed = 1;
+    if (group < 512)
+    {
+        ctx.r8.u64 = camera;
+        ctx.r9.u64 = group / 64;
+        ctx.r6.u64 = PPC_LOAD_U32(scene + 160);
+        const auto mask = PPC_LOAD_U64(ctx.r6.u32 + 80 + camera * 64 + (group / 64) * 8);
+        allowed = (mask >> (group % 64)) & 1;
+    }
+    ctx.r7.u64 = ctx.r10.u64 = allowed;
+    if (layer < 128)
+    {
+        ctx.r8.u64 = camera;
+        ctx.r9.u64 = layer / 64;
+        ctx.r6.u64 = layer % 64;
+        const auto mask = PPC_LOAD_U64(scene + 112 + camera * 16 + (layer / 64) * 8);
+        allowed &= uint32_t(mask >> (layer % 64)) & 1;
+    }
+    ctx.r3.u64 = allowed;
+}

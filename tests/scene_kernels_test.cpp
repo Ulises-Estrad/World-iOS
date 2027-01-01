@@ -69,6 +69,36 @@ void distance(int trial, unsigned n)
     check(__imp__sub_82B807A8, sub_82B807A8, trial);
 }
 
+void visibility(int trial)
+{
+    auto* base = input.data();
+    initial.r3.u64 = 128;
+    initial.r4.u64 = 256;
+    initial.r1.u64 |= uint64_t(rng()) << 32; // scratch frame only updates the low word
+    constexpr unsigned scene = 1024, table = 8192;
+    constexpr uint32_t slots[] = {0, 1, 62, 63, 64, 65, 126, 127, 128, 129, 255, 510, 511, 512, 513, ~0u};
+    auto pick = [&] { return slots[rng() % std::size(slots)]; };
+    PPC_STORE_U32(128 + 4, scene);
+    PPC_STORE_U32(128 + 8, 512);
+    PPC_STORE_U8(128 + 14, uint8_t(pick()));
+    PPC_STORE_U32(256 + 24, rng() % 16);
+    PPC_STORE_U32(512 + 32, trial % 7 == 0 ? pick() : uint32_t(rng() % 18));
+    for (unsigned i = 0; i < 16; ++i)
+    {
+        PPC_STORE_U32(table + 8*i, trial % 3 == 0 ? 0 : 16384 + i*16);
+        PPC_STORE_U32(16384 + i*16 + 8, rng() % 4);
+        for (unsigned j = 0; j < 16; ++j)
+            PPC_STORE_U32(32768 + 80 + i*64 + j*4, rng());
+        for (unsigned j = 0; j < 4; ++j)
+            PPC_STORE_U32(scene + 112 + i*16 + j*4, rng());
+    }
+    PPC_STORE_U32(scene + 80, trial % 9 == 0 ? 0 : table);
+    PPC_STORE_U32(scene + 84, table + 8*(rng() % 17));
+    PPC_STORE_U32(scene + 160, 32768);
+    PPC_STORE_U32(scene + 164, pick());
+    check(__imp__sub_82E26498, sub_82E26498, trial);
+}
+
 void group(int trial, unsigned n)
 {
     auto* base = input.data();
@@ -105,7 +135,8 @@ int main()
         const unsigned n = (t % 9 < 4) ? t % 9 : rng() % 256;
         distance(t, n);
         group(t, n);
+        visibility(t);
     }
     initial.fpscr.setcsr(saved);
-    std::puts("scene kernels match 10000 guest calls");
+    std::puts("scene kernels match 15000 guest calls");
 }

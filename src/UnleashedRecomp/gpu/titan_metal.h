@@ -9,6 +9,31 @@ constexpr bool dayCourse(std::string_view stage)
     return stage.starts_with("ActD_") || stage.starts_with("BossDarkGaia1_");
 }
 
+// In warm Apotos a short GPU burst can end before two full one-second
+// reports arrive. Count late presents and busy asynchronous GPU samples
+// separately. A single late frame or display waits alone cannot trigger it.
+struct WarmPressure
+{
+    unsigned frames = 0, late = 0, busy = 0, windows = 0;
+
+    bool observe(bool eligible, double intervalMs, double gpuMs)
+    {
+        if (!eligible || !(intervalMs > 0.0 && intervalMs <= 80.0 && gpuMs > 0.0))
+        {
+            *this = {};
+            return false;
+        }
+        late += intervalMs > 17.5;
+        busy += gpuMs >= 15.0;
+        if (++frames < 12) return false;
+        windows = late >= 4 && busy >= 6 ? windows + 1 : 0;
+        frames = late = busy = 0;
+        if (windows < 2) return false;
+        *this = {};
+        return true;
+    }
+};
+
 // One sample per second of uninterrupted play. Ignore an isolated
 // hitch. Require sustained headroom before restoring the optional blur pass.
 struct BlurBudget

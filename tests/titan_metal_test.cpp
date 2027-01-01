@@ -35,6 +35,33 @@ int main()
     assert(!budget.update(true, 30, 30, 22));
     assert(!budget.update(true, 60, 40, 19));
 
+    WarmPressure pressure;
+    auto feed = [&](int count, double interval, double gpu, bool warm = true) {
+        unsigned starts = 0;
+        for (int i = 0; i < count; ++i)
+            starts += pressure.observe(warm, interval, gpu);
+        return starts;
+    };
+    assert(!feed(48, 16.7, 17.0)); // keeping up despite high GPU time
+    assert(!feed(48, 29.0, 11.6)); // display stalls
+    assert(!feed(48, 24.0, 18.0, false)); // cool, suspended or ineligible
+    assert(!feed(23, 20.71, 17.14));
+    assert(feed(1, 20.71, 17.14) == 1);
+    assert(!feed(12, 19.86, 15.64));
+    assert(!feed(1, 16.6, 15.0, false)); // pause or phase change
+    assert(!feed(12, 19.86, 15.64));
+    assert(!feed(1, 129.9, 17.2)); // a long gap starts a fresh sample
+    assert(!feed(12, 19.86, 15.64));
+    assert(!feed(1, 20.0, 0.0));
+    for (unsigned i = 0; i < 6; ++i)
+    {
+        assert(!feed(3, 25.0, 18.0));
+        assert(!feed(9, 16.6, 16.5));
+    }
+    // Adjacent timing samples need not be from the same frame.
+    for (int i = 0; i < 24; ++i)
+        assert(pressure.observe(true, i % 3 ? 16.67 : 23.0, i % 2 ? 16 : 14) == (i == 23));
+
     // Keep the normal direct path outside Titan. Brightness adjustments and
     // letterboxing continue to request their existing intermediate.
     static_assert(!needsIntermediate(false, false));
