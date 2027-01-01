@@ -465,10 +465,10 @@ index d104e81..5807ffa 100644
  }
 +
 diff --git a/UnleashedRecomp/gpu/video.cpp b/UnleashedRecomp/gpu/video.cpp
-index 79bca37..477a9cb 100644
+index 79bca37..cb0f640 100644
 --- a/UnleashedRecomp/gpu/video.cpp
 +++ b/UnleashedRecomp/gpu/video.cpp
-@@ -33,6 +33,17 @@
+@@ -33,6 +33,19 @@
  #include <sdl_listener.h>
  #include <xxHashMap.h>
  #include <os/process.h>
@@ -482,11 +482,30 @@ index 79bca37..477a9cb 100644
 +#include "frame_limiter_policy.h"
 +#include "performance_experiments.h"
 +#include "shader_warmup_tracker.h"
++#include "apotos_warmup.h"
++#include <kernel/ios_phase_cost.h>
 +#endif
  
  #if defined(ASYNC_PSO_DEBUG) || defined(PSO_CACHING)
  #include <magic_enum/magic_enum.hpp>
-@@ -345,6 +356,9 @@ static std::unique_ptr<RenderCommandFence> g_copyCommandFence;
+@@ -306,6 +319,16 @@ static Profiler g_gpuFrameProfiler;
+ static Profiler g_presentProfiler;
+ static Profiler g_updateDirectorProfiler;
+ static Profiler g_renderDirectorProfiler;
++#ifdef UNLEASHED_RECOMP_IOS
++static IOSPhase::Latest g_updateCost, g_renderCost;
++static int64_t DirectorThreadCpuNs()
++{
++    timespec ts{};
++    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) != 0)
++        return -1;
++    return int64_t(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
++}
++#endif
+ static Profiler g_frameFenceProfiler;
+ static Profiler g_presentWaitProfiler;
+ static Profiler g_swapChainAcquireProfiler;
+@@ -345,6 +368,9 @@ static std::unique_ptr<RenderCommandFence> g_copyCommandFence;
  
  static std::unique_ptr<RenderSwapChain> g_swapChain;
  static bool g_swapChainValid;
@@ -496,7 +515,7 @@ index 79bca37..477a9cb 100644
  
  static constexpr RenderFormat BACKBUFFER_FORMAT = RenderFormat::B8G8R8A8_UNORM;
  
-@@ -430,6 +444,51 @@ static Mutex g_pipelineCacheMutex;
+@@ -430,6 +456,51 @@ static Mutex g_pipelineCacheMutex;
  static std::atomic<uint32_t> g_compilingPipelineTaskCount;
  static std::atomic<uint32_t> g_pendingPipelineTaskCount;
  
@@ -548,7 +567,7 @@ index 79bca37..477a9cb 100644
  enum class PipelineTaskType
  {
      Null,
-@@ -449,6 +508,9 @@ static std::vector<PipelineTask> g_pipelineTaskQueue;
+@@ -449,6 +520,9 @@ static std::vector<PipelineTask> g_pipelineTaskQueue;
  
  static void EnqueuePipelineTask(PipelineTaskType type, const boost::shared_ptr<Hedgehog::Database::CDatabaseData>& databaseData)
  {
@@ -558,7 +577,7 @@ index 79bca37..477a9cb 100644
      // Precompiled pipelines deliberately do not increment
      // this counter to overlap the compilation with intro logos.
      if (type != PipelineTaskType::PrecompilePipelines)
-@@ -461,6 +523,9 @@ static void EnqueuePipelineTask(PipelineTaskType type, const boost::shared_ptr<H
+@@ -461,6 +535,9 @@ static void EnqueuePipelineTask(PipelineTaskType type, const boost::shared_ptr<H
  
      if ((++g_pendingPipelineTaskCount) == 1)
          g_pendingPipelineTaskCount.notify_one();
@@ -568,7 +587,7 @@ index 79bca37..477a9cb 100644
  }
  
  static const PipelineState g_pipelineStateCache[] =
-@@ -766,6 +831,7 @@ static void DestructTempResources()
+@@ -766,6 +843,7 @@ static void DestructTempResources()
  static std::thread::id g_presentThreadId = std::this_thread::get_id();
  static std::atomic<bool> g_readyForCommands;
  static std::atomic<bool> g_appSuspended = false;
@@ -576,7 +595,7 @@ index 79bca37..477a9cb 100644
  
  PPC_FUNC_IMPL(__imp__sub_824ECA00);
  PPC_FUNC(sub_824ECA00)
-@@ -982,7 +1048,11 @@ struct RenderCommand
+@@ -982,7 +1060,11 @@ struct RenderCommand
          {
              XXH64_hash_t hash;
              RenderPipeline* pipeline;
@@ -588,7 +607,27 @@ index 79bca37..477a9cb 100644
  
          struct
          {
-@@ -1422,8 +1492,10 @@ static void CreateImGuiBackend()
+@@ -1374,6 +1456,9 @@ static std::unique_ptr<RenderPipeline> g_imAdditivePipeline;
+ template<typename T>
+ static void ExecuteCopyCommandList(const T& function)
+ {
++#ifdef UNLEASHED_RECOMP_IOS
++    const auto copyStart = std::chrono::steady_clock::now();
++#endif
+     std::lock_guard lock(g_copyMutex);
+ 
+     g_copyCommandList->begin();
+@@ -1381,6 +1466,9 @@ static void ExecuteCopyCommandList(const T& function)
+     g_copyCommandList->end();
+     g_copyQueue->executeCommandLists(g_copyCommandList.get(), g_copyCommandFence.get());
+     g_copyQueue->waitForCommandFence(g_copyCommandFence.get());
++#ifdef UNLEASHED_RECOMP_IOS
++    IOSPhase::upload += std::chrono::steady_clock::now() - copyStart;
++#endif
+ }
+ 
+ static constexpr uint32_t PITCH_ALIGNMENT = 0x100;
+@@ -1422,8 +1510,10 @@ static void CreateImGuiBackend()
  #endif
  
      InitImGuiUtils();
@@ -599,7 +638,7 @@ index 79bca37..477a9cb 100644
      ButtonGuide::Init();
      MessageWindow::Init();
      OptionsMenu::Init();
-@@ -1572,6 +1644,15 @@ static void CreateImGuiBackend()
+@@ -1572,6 +1662,15 @@ static void CreateImGuiBackend()
  #endif
  }
  
@@ -615,7 +654,7 @@ index 79bca37..477a9cb 100644
  static void CheckSwapChain()
  {
      g_swapChain->setVsyncEnabled(Config::VSync);
-@@ -1585,12 +1666,9 @@ static void CheckSwapChain()
+@@ -1585,12 +1684,9 @@ static void CheckSwapChain()
          g_needsResize = g_swapChainValid;
      }
  
@@ -631,7 +670,7 @@ index 79bca37..477a9cb 100644
  
      if (g_needsResize)
          Video::ComputeViewportDimensions();
-@@ -1599,6 +1677,12 @@ static void CheckSwapChain()
+@@ -1599,6 +1695,12 @@ static void CheckSwapChain()
      g_backBuffer->height = Video::s_viewportHeight;
  }
  
@@ -644,7 +683,7 @@ index 79bca37..477a9cb 100644
  static void BeginCommandList()
  {
      g_renderTarget = g_backBuffer;
-@@ -1608,13 +1692,24 @@ static void BeginCommandList()
+@@ -1608,13 +1710,24 @@ static void BeginCommandList()
      g_pipelineState.renderTargetFormat = BACKBUFFER_FORMAT;
      g_pipelineState.depthStencilFormat = RenderFormat::UNKNOWN;
  
@@ -670,7 +709,7 @@ index 79bca37..477a9cb 100644
  
          if (usingIntermediaryTexture)
          {
-@@ -1853,6 +1948,13 @@ bool Video::CreateHostDevice(const char *sdlVideoDriver, bool graphicsApiRetry)
+@@ -1853,6 +1966,13 @@ bool Video::CreateHostDevice(const char *sdlVideoDriver, bool graphicsApiRetry)
          return false;
      }
  
@@ -684,7 +723,7 @@ index 79bca37..477a9cb 100644
  #ifdef UNLEASHED_RECOMP_D3D12
      if (graphicsApiRetry)
      {
-@@ -2161,6 +2263,7 @@ void Video::WaitForGPU()
+@@ -2161,6 +2281,7 @@ void Video::WaitForGPU()
  
  static uint32_t CreateDevice(uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, be<uint32_t>* a6)
  {
@@ -692,7 +731,7 @@ index 79bca37..477a9cb 100644
      g_xdbfTextureCache = std::unordered_map<uint16_t, GuestTexture *>();
  
      for (auto &achievement : g_xdbfWrapper.GetAchievements(XDBF_LANGUAGE_ENGLISH))
-@@ -2173,6 +2276,7 @@ static uint32_t CreateDevice(uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4,
+@@ -2173,6 +2294,7 @@ static uint32_t CreateDevice(uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4,
              LoadTexture((uint8_t *)achievement.pImageBuffer, achievement.ImageBufferSize).release();
      }
  
@@ -700,7 +739,7 @@ index 79bca37..477a9cb 100644
      // Move backbuffer to guest memory.
      assert(!g_memory.IsInMemoryRange(g_backBuffer) && g_backBufferHolder != nullptr);
      g_backBuffer = g_userHeap.AllocPhysical<GuestSurface>(std::move(*g_backBufferHolder));
-@@ -2221,9 +2325,11 @@ static void DestructResource(GuestResource* resource)
+@@ -2221,9 +2343,11 @@ static void DestructResource(GuestResource* resource)
      g_renderQueue.enqueue(cmd);
  }
  
@@ -712,7 +751,7 @@ index 79bca37..477a9cb 100644
      g_tempResources[g_frame].push_back(args.resource);
  }
  
-@@ -2618,6 +2724,8 @@ static void DrawFPS()
+@@ -2618,6 +2742,8 @@ static void DrawFPS()
      drawList->AddText(font, fontSize, textPos, IM_COL32_WHITE, fmt.c_str());
  }
  
@@ -721,7 +760,7 @@ index 79bca37..477a9cb 100644
  static void DrawImGui()
  {
      ImGui_ImplSDL2_NewFrame();
-@@ -2673,26 +2781,36 @@ static void DrawImGui()
+@@ -2673,26 +2799,36 @@ static void DrawImGui()
      ImGui::End();
  #endif
  
@@ -770,7 +809,7 @@ index 79bca37..477a9cb 100644
          g_renderQueue.enqueue(cmd);
      }
  }
-@@ -2704,9 +2822,15 @@ static void ProcDrawImGui(const RenderCommand& cmd)
+@@ -2704,9 +2840,15 @@ static void ProcDrawImGui(const RenderCommand& cmd)
      // Make sure the backbuffer is the current target.
      AddBarrier(g_backBuffer, RenderTextureLayout::COLOR_WRITE);
      FlushBarriers();
@@ -787,7 +826,7 @@ index 79bca37..477a9cb 100644
      auto pipeline = g_imPipeline.get();
  
      commandList->setGraphicsPipelineLayout(g_imPipelineLayout.get());
-@@ -2854,19 +2978,13 @@ static bool g_pendingWaitOnSwapChain = true;
+@@ -2854,19 +2996,13 @@ static bool g_pendingWaitOnSwapChain = true;
  
  void Video::HandleApplicationBackgroundState(bool isBackgrounded)
  {
@@ -814,7 +853,7 @@ index 79bca37..477a9cb 100644
  }
  
  void Video::WaitOnSwapChain()
-@@ -2887,8 +3005,141 @@ void Video::WaitOnSwapChain()
+@@ -2887,8 +3023,151 @@ void Video::WaitOnSwapChain()
  static bool g_shouldPrecompilePipelines;
  static std::atomic<bool> g_executedCommandList;
  
@@ -898,7 +937,10 @@ index 79bca37..477a9cb 100644
 +#ifdef UNLEASHED_RECOMP_IOS
 +            const auto waitStarted = now;
 +            const auto remainingNs = std::chrono::duration_cast<std::chrono::nanoseconds>(waitUntil - now).count();
-+            const auto sleepNs = FrameLimiterSleepNanoseconds(IOSPerformance::GetConfig().limiterSleep, remainingNs);
++            static FrameSleepGuard wakeGuard;
++            const auto& profile = IOSPerformance::GetConfig();
++            const auto sleepNs = profile.adaptiveSleep ? wakeGuard.SleepNs(remainingNs)
++                : FrameLimiterSleepNanoseconds(profile.limiterSleep, remainingNs);
 +            if (sleepNs > 0)
 +                std::this_thread::sleep_for(std::chrono::nanoseconds(sleepNs));
 +            const auto sleepEnded = std::chrono::steady_clock::now();
@@ -924,6 +966,13 @@ index 79bca37..477a9cb 100644
 +            const auto actualSleepNs = std::chrono::duration_cast<std::chrono::nanoseconds>(sleepEnded - waitStarted).count();
 +            const auto actualYieldNs = std::chrono::duration_cast<std::chrono::nanoseconds>(now - sleepEnded).count();
 +            const auto overshootNs = std::chrono::duration_cast<std::chrono::nanoseconds>(now - waitUntil).count();
++            if (profile.adaptiveSleep)
++            {
++                wakeGuard.Observe(sleepNs, actualSleepNs);
++                // Avoid a burst of short frames after a scheduler stall.
++                if (now - s_next > 4ms)
++                    s_next = now;
++            }
 +            g_limiterDiagnosticTotals.sleepNs += sleepNs > 0 ? actualSleepNs : 0;
 +            g_limiterDiagnosticTotals.yieldNs += actualYieldNs;
 +            ++g_limiterDiagnosticTotals.waitFrames;
@@ -956,7 +1005,7 @@ index 79bca37..477a9cb 100644
      g_readyForCommands = false;
  
      RenderCommand cmd;
-@@ -2909,7 +3160,32 @@ void Video::Present()
+@@ -2909,7 +3188,32 @@ void Video::Present()
  
      g_executedCommandList.wait(false);
      g_executedCommandList = false;
@@ -964,7 +1013,7 @@ index 79bca37..477a9cb 100644
 +    g_swapChainValid = g_frameHasDrawable;
 +    const double completedAcquireMs = g_frameHasDrawable ? g_swapChainAcquireProfiler.value.load() : 0.0;
 +#endif
- 
++
 +    // The render thread has submitted this frame and is awaiting BeginCommandList.
 +    // Pause and retire the old drawable here, with no competing GPU-list writer.
 +    while (g_appSuspended.load(std::memory_order_acquire))
@@ -975,7 +1024,7 @@ index 79bca37..477a9cb 100644
 +        g_swapChainValid = false;
 +        LOGN("iOS lifecycle: rebuilding drawable at safe frame boundary");
 +    }
-+
+ 
 +    // Move the 60 Hz cap ahead of presentation for the Super Sonic fights.
 +    // Dragoon uses its own short head start on the white Results frame.
 +    bool pacePresentation = false, paceDragoon = false;
@@ -989,7 +1038,7 @@ index 79bca37..477a9cb 100644
      if (g_swapChainValid)
      {
          if (g_pendingWaitOnSwapChain)
-@@ -2919,7 +3195,11 @@ void Video::Present()
+@@ -2919,7 +3223,11 @@ void Video::Present()
              g_presentWaitProfiler.End();
          }
  
@@ -1001,7 +1050,7 @@ index 79bca37..477a9cb 100644
          g_swapChainValid = g_swapChain->present(g_backBufferIndex, signalSemaphores, std::size(signalSemaphores));
      }
  
-@@ -2952,30 +3232,191 @@ void Video::Present()
+@@ -2952,30 +3260,195 @@ void Video::Present()
      cmd.type = RenderCommandType::BeginCommandList;
      g_renderQueue.enqueue(cmd);
  
@@ -1012,13 +1061,13 @@ index 79bca37..477a9cb 100644
 -        static std::chrono::steady_clock::time_point s_next;
 -
 -        auto now = std::chrono::steady_clock::now();
-+    if (!pacePresentation && !paceDragoon)
-+        LimitFrameRate(false);
- 
+-
 -        if (now < s_next)
 -        {
 -            std::this_thread::sleep_for(std::chrono::floor<std::chrono::milliseconds>(s_next - now - 2ms));
--
++    if (!pacePresentation && !paceDragoon)
++        LimitFrameRate(false);
+ 
 -            while ((now = std::chrono::steady_clock::now()) < s_next)
 -                std::this_thread::yield();
 +    g_presentProfiler.Reset();
@@ -1088,6 +1137,7 @@ index 79bca37..477a9cb 100644
 +        // without writing to disk on the very frame we are investigating.
 +        static struct {
 +            double offset, update, render, fence, wait, acquire, gpu;
++            IOSPhase::Sample updateCost, renderCost;
 +        } slowest{};
 +        static double gpuTimestampSum = 0.0;
 +        static double acquireSum = 0.0;
@@ -1119,7 +1169,7 @@ index 79bca37..477a9cb 100644
 +                slowest = {std::chrono::duration<double, std::milli>(now - reportStart).count(),
 +                    g_updateDirectorProfiler.value.load(), g_renderDirectorProfiler.value.load(),
 +                    g_frameFenceProfiler.value.load(), g_presentWaitProfiler.value.load(),
-+                    acquire, g_gpuFrameProfiler.value.load()};
++                    acquire, g_gpuFrameProfiler.value.load(), g_updateCost.Read(), g_renderCost.Read()};
 +            }
 +            if (IOSPerformance::blurBudgetEpoch.load(std::memory_order_relaxed) == IOSPerformance::GetStageEpoch())
 +            {
@@ -1147,7 +1197,8 @@ index 79bca37..477a9cb 100644
 +                reinterpret_cast<task_info_t>(&vm), &vmCount) == KERN_SUCCESS;
 +            IOSPerformance::Record(fmt::format(
 +                "IOS-EXPERIMENT-FRAME v1 frames={} elapsed_s={} frame_mean_ms={} frame_p50_ms={} frame_p95_ms={} frame_p99_ms={} frame_max_ms={} over33ms={} over50ms={} over1000ms={} percentile_bucket_ms=0.5 limiter_sleep_ms={} limiter_yield_ms={} limiter_wait_frames={} limiter_overshoot_ms={} limiter_max_overshoot_ms={} process_cpu_ms={} process_cpu_valid={} present_thread_cpu_ms={} present_thread_cpu_valid={} gpu_timestamp_ms={} gpu_timestamp_async=true thermal={} footprint_bytes={} memory_valid={} resolution={} fps_limit={} aa={} transparency_aa={} shadow_resolution={} gi_filter={} motion_blur={} epoch_start={} epoch_end={} mixed_stage={} loading_seen={} paused_seen={} acquire_ms={} acquire_over16ms={} titan_frames={} shield_budget_frames={} day_budget_frames={} "
-+                "boss={} mixed_boss={} slowest_offset_ms={} slowest_update_ms={} slowest_render_ms={} slowest_fence_ms={} slowest_wait_ms={} slowest_acquire_ms={} slowest_gpu_async_ms={}",
++                "boss={} mixed_boss={} slowest_offset_ms={} slowest_update_ms={} slowest_render_ms={} slowest_fence_ms={} slowest_wait_ms={} slowest_acquire_ms={} slowest_gpu_async_ms={} "
++                "update_cpu_ms={} update_contention_ms={} update_upload_ms={} render_cpu_ms={} render_contention_ms={} render_upload_ms={}",
 +                intervals.count, elapsed, double(intervals.sumNs) / double(intervals.count) / 1000000.0,
 +                intervals.PercentileMs(50), intervals.PercentileMs(95), intervals.PercentileMs(99), double(intervals.maxNs) / 1000000.0,
 +                intervals.over33ms, intervals.over50ms, intervals.over1000ms,
@@ -1164,7 +1215,9 @@ index 79bca37..477a9cb 100644
 +                static_cast<int>(Config::MotionBlur.Value), epochStart, epochEnd, epochStart != epochEnd, loadingSeen, pausedSeen,
 +                acquireSum / double(intervals.count), acquireOver16, titanFrames, shieldBudgetFrames, dayBudgetFrames,
 +                boss ? boss : "none", mixedBoss, slowest.offset, slowest.update, slowest.render,
-+                slowest.fence, slowest.wait, slowest.acquire, slowest.gpu));
++                slowest.fence, slowest.wait, slowest.acquire, slowest.gpu,
++                slowest.updateCost.cpuMs, slowest.updateCost.contentionMs, slowest.updateCost.uploadMs,
++                slowest.renderCost.cpuMs, slowest.renderCost.contentionMs, slowest.renderCost.uploadMs));
 +
 +            RetryDiagnosticSnapshot retry;
 +            {
@@ -1213,7 +1266,7 @@ index 79bca37..477a9cb 100644
  }
  
  void Video::StartPipelinePrecompilation()
-@@ -2995,7 +3436,7 @@ static void SetRootDescriptor(const UploadAllocation& allocation, size_t index)
+@@ -2995,7 +3468,7 @@ static void SetRootDescriptor(const UploadAllocation& allocation, size_t index)
  
  static void ProcExecuteCommandList(const RenderCommand& cmd)
  {
@@ -1222,7 +1275,7 @@ index 79bca37..477a9cb 100644
      {
          auto swapChainTexture = g_swapChain->getTexture(g_backBufferIndex);
          if (g_backBuffer->texture == g_intermediaryBackBufferTexture.get())
-@@ -3076,7 +3517,7 @@ static void ProcExecuteCommandList(const RenderCommand& cmd)
+@@ -3076,7 +3549,7 @@ static void ProcExecuteCommandList(const RenderCommand& cmd)
      commandList->writeTimestamp(g_queryPools[g_frame].get(), 1);
      commandList->end();
  
@@ -1231,7 +1284,7 @@ index 79bca37..477a9cb 100644
      {
          const RenderCommandList *commandLists[] = { commandList.get() };
          RenderCommandSemaphore *waitSemaphores[] = { g_acquireSemaphores[g_frame].get() };
-@@ -3097,12 +3538,17 @@ static void ProcExecuteCommandList(const RenderCommand& cmd)
+@@ -3097,12 +3570,17 @@ static void ProcExecuteCommandList(const RenderCommand& cmd)
  
      g_executedCommandList = true;
      g_executedCommandList.notify_one();
@@ -1249,7 +1302,7 @@ index 79bca37..477a9cb 100644
  }
  
  static GuestSurface* GetBackBuffer()
-@@ -3361,8 +3807,11 @@ static void StretchRect(GuestDevice* device, uint32_t flags, uint32_t, GuestText
+@@ -3361,8 +3839,11 @@ static void StretchRect(GuestDevice* device, uint32_t flags, uint32_t, GuestText
  static void SetTextureInRenderThread(uint32_t index, GuestTexture* texture);
  static void SetSurface(uint32_t index, GuestSurface* surface);
  
@@ -1261,7 +1314,7 @@ index 79bca37..477a9cb 100644
      const auto& args = cmd.stretchRect;
  
      const bool isDepthStencil = (args.flags & 0x4) != 0;
-@@ -3433,6 +3882,8 @@ static void SetRenderTarget(GuestDevice* device, uint32_t index, GuestSurface* r
+@@ -3433,6 +3914,8 @@ static void SetRenderTarget(GuestDevice* device, uint32_t index, GuestSurface* r
  static void ProcSetRenderTarget(const RenderCommand& cmd)
  {
      const auto& args = cmd.setRenderTarget;
@@ -1270,7 +1323,7 @@ index 79bca37..477a9cb 100644
  
      SetDirtyValue(g_dirtyStates.renderTargetAndDepthStencil, g_renderTarget, args.renderTarget);
      SetDirtyValue(g_dirtyStates.pipelineState, g_pipelineState.renderTargetFormat, args.renderTarget != nullptr ? args.renderTarget->format : RenderFormat::UNKNOWN);
-@@ -3455,6 +3906,8 @@ static void SetDepthStencilSurface(GuestDevice* device, GuestSurface* depthStenc
+@@ -3455,6 +3938,8 @@ static void SetDepthStencilSurface(GuestDevice* device, GuestSurface* depthStenc
  static void ProcSetDepthStencilSurface(const RenderCommand& cmd)
  {
      const auto& args = cmd.setDepthStencilSurface;
@@ -1279,7 +1332,7 @@ index 79bca37..477a9cb 100644
  
      SetDirtyValue(g_dirtyStates.renderTargetAndDepthStencil, g_depthStencil, args.depthStencil);
      SetDirtyValue(g_dirtyStates.pipelineState, g_pipelineState.depthStencilFormat, args.depthStencil != nullptr ? args.depthStencil->format : RenderFormat::UNKNOWN);
-@@ -4293,7 +4746,45 @@ static RenderPipeline* CreateGraphicsPipelineInRenderThread(PipelineState pipeli
+@@ -4293,7 +4778,45 @@ static RenderPipeline* CreateGraphicsPipelineInRenderThread(PipelineState pipeli
      auto& pipeline = g_pipelines[hash];
      if (pipeline == nullptr)
      {
@@ -1325,7 +1378,7 @@ index 79bca37..477a9cb 100644
  
  #ifdef ASYNC_PSO_DEBUG
          bool loading = *SWA::SGlobals::ms_IsLoading;
-@@ -4586,11 +5077,21 @@ static void ProcSetPixelShaderConstants(const RenderCommand& cmd)
+@@ -4586,11 +5109,21 @@ static void ProcSetPixelShaderConstants(const RenderCommand& cmd)
  static void ProcAddPipeline(const RenderCommand& cmd)
  {
      auto& args = cmd.addPipeline;
@@ -1347,7 +1400,7 @@ index 79bca37..477a9cb 100644
  #ifdef ASYNC_PSO_DEBUG
          ++g_pipelinesCreatedAsynchronously;
  #endif
-@@ -4600,18 +5101,17 @@ static void ProcAddPipeline(const RenderCommand& cmd)
+@@ -4600,18 +5133,17 @@ static void ProcAddPipeline(const RenderCommand& cmd)
  #ifdef ASYNC_PSO_DEBUG
          ++g_pipelinesDropped;
  #endif
@@ -1369,7 +1422,7 @@ index 79bca37..477a9cb 100644
      bool foundAny = PopulateBarriersForStretchRect(renderTarget, depthStencil);
  
      for (const auto surface : g_pendingMsaaResolves)
-@@ -4642,6 +5142,13 @@ static void FlushRenderStateForRenderThread()
+@@ -4642,6 +5174,13 @@ static void FlushRenderStateForRenderThread()
  
      SetFramebuffer(renderTarget, depthStencil, false);
      FlushViewport();
@@ -1383,7 +1436,7 @@ index 79bca37..477a9cb 100644
  
      auto& commandList = g_commandLists[g_frame];
  
-@@ -4775,9 +5282,12 @@ static void DrawPrimitive(GuestDevice* device, uint32_t primitiveType, uint32_t
+@@ -4775,9 +5314,12 @@ static void DrawPrimitive(GuestDevice* device, uint32_t primitiveType, uint32_t
      queue.submit();
  }
  
@@ -1396,7 +1449,7 @@ index 79bca37..477a9cb 100644
  
      SetPrimitiveType(args.primitiveType);
  
-@@ -4801,6 +5311,7 @@ static void ProcDrawPrimitive(const RenderCommand& cmd)
+@@ -4801,6 +5343,7 @@ static void ProcDrawPrimitive(const RenderCommand& cmd)
          commandList->drawIndexedInstanced(indexCount, args.primitiveCount / indexCount, 0, 0, 0);
      else
          commandList->drawInstanced(args.primitiveCount, 1, args.startVertex, 0);
@@ -1404,7 +1457,7 @@ index 79bca37..477a9cb 100644
  }
  
  static void DrawIndexedPrimitive(GuestDevice* device, uint32_t primitiveType, int32_t baseVertexIndex, uint32_t startIndex, uint32_t primCount)
-@@ -4818,8 +5329,18 @@ static void DrawIndexedPrimitive(GuestDevice* device, uint32_t primitiveType, in
+@@ -4818,8 +5361,18 @@ static void DrawIndexedPrimitive(GuestDevice* device, uint32_t primitiveType, in
      queue.submit();
  }
  
@@ -1423,7 +1476,7 @@ index 79bca37..477a9cb 100644
      const auto& args = cmd.drawIndexedPrimitive;
  
      uint32_t indexCount = CheckInstancing();
-@@ -4829,7 +5350,31 @@ static void ProcDrawIndexedPrimitive(const RenderCommand& cmd)
+@@ -4829,7 +5382,31 @@ static void ProcDrawIndexedPrimitive(const RenderCommand& cmd)
      SetPrimitiveType(args.primitiveType);
      FlushRenderStateForRenderThread();
  
@@ -1456,7 +1509,7 @@ index 79bca37..477a9cb 100644
  }
  
  static void DrawPrimitiveUP(GuestDevice* device, uint32_t primitiveType, uint32_t primitiveCount, void* vertexStreamZeroData, uint32_t vertexStreamZeroStride)
-@@ -4851,7 +5396,14 @@ static void DrawPrimitiveUP(GuestDevice* device, uint32_t primitiveType, uint32_
+@@ -4851,7 +5428,14 @@ static void DrawPrimitiveUP(GuestDevice* device, uint32_t primitiveType, uint32_
  
  static void ProcDrawPrimitiveUP(const RenderCommand& cmd)
  {
@@ -1471,7 +1524,7 @@ index 79bca37..477a9cb 100644
  
      uint32_t indexCount = CheckInstancing();
      if (indexCount > 0)
-@@ -4888,6 +5440,7 @@ static void ProcDrawPrimitiveUP(const RenderCommand& cmd)
+@@ -4888,6 +5472,7 @@ static void ProcDrawPrimitiveUP(const RenderCommand& cmd)
          g_commandLists[g_frame]->drawIndexedInstanced(indexCount, 1, 0, 0, 0);
      else
          g_commandLists[g_frame]->drawInstanced(args.primitiveCount, 1, 0, 0);
@@ -1479,7 +1532,7 @@ index 79bca37..477a9cb 100644
  }
  
  static const char* ConvertDeclUsage(uint32_t usage)
-@@ -5280,6 +5833,8 @@ static void SetStreamSource(GuestDevice* device, uint32_t index, GuestBuffer* bu
+@@ -5280,6 +5865,8 @@ static void SetStreamSource(GuestDevice* device, uint32_t index, GuestBuffer* bu
  static void ProcSetStreamSource(const RenderCommand& cmd)
  {
      const auto& args = cmd.setStreamSource;
@@ -1488,7 +1541,7 @@ index 79bca37..477a9cb 100644
  
      SetDirtyValue(g_dirtyStates.pipelineState, g_pipelineState.vertexStrides[args.index], uint8_t(args.buffer != nullptr ? args.stride : 0));
  
-@@ -5307,6 +5862,8 @@ static void SetIndices(GuestDevice* device, GuestBuffer* buffer)
+@@ -5307,6 +5894,8 @@ static void SetIndices(GuestDevice* device, GuestBuffer* buffer)
  static void ProcSetIndices(const RenderCommand& cmd)
  {
      const auto& args = cmd.setIndices;
@@ -1497,7 +1550,7 @@ index 79bca37..477a9cb 100644
  
      SetDirtyValue(g_dirtyStates.indices, g_indexBufferView.buffer, args.buffer != nullptr ? args.buffer->buffer->at(0) : RenderBufferReference{});
      SetDirtyValue(g_dirtyStates.indices, g_indexBufferView.format, args.buffer != nullptr ? args.buffer->format : RenderFormat::R16_UINT);
-@@ -6125,28 +6682,38 @@ PPC_FUNC(sub_8258C8A0)
+@@ -6125,28 +6714,38 @@ PPC_FUNC(sub_8258C8A0)
  PPC_FUNC_IMPL(__imp__sub_8258CAE0);
  PPC_FUNC(sub_8258CAE0)
  {
@@ -1533,8 +1586,7 @@ index 79bca37..477a9cb 100644
 -        };
 +        }
 +    };
--
-+
+ 
 +    // During a death, the timer and scene are already under CFxFade.
 +    // The two foreground gauges need the same opacity from job zero.
 +    if (TitanNative::ReadingDeathFade())
@@ -1552,7 +1604,37 @@ index 79bca37..477a9cb 100644
          union JobValues
          {
              struct
-@@ -6390,6 +6957,9 @@ struct PipelineStateQueueItem
+@@ -6249,17 +6848,29 @@ PPC_FUNC(sub_8258CAE0)
+ PPC_FUNC_IMPL(__imp__sub_824EB5B0);
+ PPC_FUNC(sub_824EB5B0)
+ {
++#ifdef UNLEASHED_RECOMP_IOS
++    const IOSPhase::Start cost{DirectorThreadCpuNs()};
++#endif
+     g_updateDirectorProfiler.Begin();
+     __imp__sub_824EB5B0(ctx, base);
+     g_updateDirectorProfiler.End();
++#ifdef UNLEASHED_RECOMP_IOS
++    g_updateCost.Finish(cost, DirectorThreadCpuNs());
++#endif
+ }
+ 
+ PPC_FUNC_IMPL(__imp__sub_824EB290);
+ PPC_FUNC(sub_824EB290)
+ {
++#ifdef UNLEASHED_RECOMP_IOS
++    const IOSPhase::Start cost{DirectorThreadCpuNs()};
++#endif
+     g_renderDirectorProfiler.Begin();
+     __imp__sub_824EB290(ctx, base);
+     g_renderDirectorProfiler.End();
++#ifdef UNLEASHED_RECOMP_IOS
++    g_renderCost.Finish(cost, DirectorThreadCpuNs());
++#endif
+ }
+ 
+ // World map disables VERT+, so scaling by width does not work for it.
+@@ -6390,6 +7001,9 @@ struct PipelineStateQueueItem
      XXH64_hash_t pipelineHash;
      PipelineState pipelineState;
      std::shared_ptr<PipelineTaskToken> token;
@@ -1562,7 +1644,7 @@ index 79bca37..477a9cb 100644
  #ifdef ASYNC_PSO_DEBUG
      std::string pipelineName;
  #endif
-@@ -6398,11 +6968,20 @@ struct PipelineStateQueueItem
+@@ -6398,11 +7012,20 @@ struct PipelineStateQueueItem
  static moodycamel::BlockingConcurrentQueue<PipelineStateQueueItem> g_pipelineStateQueue;
  
  static void CompilePipeline(XXH64_hash_t pipelineHash, const PipelineState& pipelineState
@@ -1583,7 +1665,7 @@ index 79bca37..477a9cb 100644
      auto pipeline = CreateGraphicsPipeline(pipelineState);
  #ifdef ASYNC_PSO_DEBUG
      pipeline->setName(pipelineName);
-@@ -6412,8 +6991,27 @@ static void CompilePipeline(XXH64_hash_t pipelineHash, const PipelineState& pipe
+@@ -6412,8 +7035,27 @@ static void CompilePipeline(XXH64_hash_t pipelineHash, const PipelineState& pipe
      RenderCommand cmd;
      cmd.type = RenderCommandType::AddPipeline;
      cmd.addPipeline.hash = pipelineHash;
@@ -1611,7 +1693,7 @@ index 79bca37..477a9cb 100644
  }
  
  static void PipelineCompilerThread()
-@@ -6451,6 +7049,9 @@ static void PipelineCompilerThread()
+@@ -6451,6 +7093,9 @@ static void PipelineCompilerThread()
  #endif
  
          CompilePipeline(queueItem.pipelineHash, queueItem.pipelineState
@@ -1621,7 +1703,7 @@ index 79bca37..477a9cb 100644
  #ifdef ASYNC_PSO_DEBUG
              , queueItem.pipelineName.c_str()
  #endif
-@@ -6498,6 +7099,7 @@ static void EnqueueGraphicsPipelineCompilation(
+@@ -6498,6 +7143,7 @@ static void EnqueueGraphicsPipelineCompilation(
  
      if (shouldCompile)
      {
@@ -1629,7 +1711,7 @@ index 79bca37..477a9cb 100644
          bool loading = *SWA::SGlobals::ms_IsLoading;
          if (!loading && isPrecompiledPipeline)
          {
-@@ -6509,7 +7111,9 @@ static void EnqueueGraphicsPipelineCompilation(
+@@ -6509,7 +7155,9 @@ static void EnqueueGraphicsPipelineCompilation(
              );
          }
          else
@@ -1639,7 +1721,7 @@ index 79bca37..477a9cb 100644
              if (tokenPair.sharedToken == nullptr && tokenPair.token.type != PipelineTaskType::Null)
                  tokenPair.sharedToken = std::make_shared<PipelineTaskToken>(std::move(tokenPair.token));
  
-@@ -6517,10 +7121,35 @@ static void EnqueueGraphicsPipelineCompilation(
+@@ -6517,10 +7165,35 @@ static void EnqueueGraphicsPipelineCompilation(
              queueItem.pipelineHash = hash;
              queueItem.pipelineState = pipelineState;
              queueItem.token = tokenPair.sharedToken;
@@ -1675,7 +1757,7 @@ index 79bca37..477a9cb 100644
          }
      }
  
-@@ -7091,27 +7720,85 @@ static void CompileParticleMaterialPipeline(const Hedgehog::Sparkle::CParticleMa
+@@ -7091,27 +7764,85 @@ static void CompileParticleMaterialPipeline(const Hedgehog::Sparkle::CParticleMa
      }
  }
  
@@ -1761,7 +1843,7 @@ index 79bca37..477a9cb 100644
  }
  
  // CModelData::CheckMadeAll
-@@ -7278,6 +7965,11 @@ static void PipelineTaskConsumerThread()
+@@ -7278,6 +8009,11 @@ static void PipelineTaskConsumerThread()
  
      std::vector<PipelineTask> localPipelineTaskQueue;
      std::unique_ptr<GuestThreadContext> ctx;
@@ -1773,7 +1855,7 @@ index 79bca37..477a9cb 100644
  
      while (true)
      {
-@@ -7296,9 +7988,26 @@ static void PipelineTaskConsumerThread()
+@@ -7296,9 +8032,26 @@ static void PipelineTaskConsumerThread()
          }
  
          bool allHandled = true;
@@ -1800,7 +1882,7 @@ index 79bca37..477a9cb 100644
              switch (type)
              {
              case PipelineTaskType::DatabaseData:
-@@ -7363,6 +8072,21 @@ static void PipelineTaskConsumerThread()
+@@ -7363,6 +8116,21 @@ static void PipelineTaskConsumerThread()
                  else
                  {
                      allHandled = false;
@@ -1822,7 +1904,7 @@ index 79bca37..477a9cb 100644
                  }
  
                  break;
-@@ -7370,6 +8094,9 @@ static void PipelineTaskConsumerThread()
+@@ -7370,6 +8138,9 @@ static void PipelineTaskConsumerThread()
  
              case PipelineTaskType::PrecompilePipelines:
              {
@@ -1832,7 +1914,18 @@ index 79bca37..477a9cb 100644
                  // Deliberately leaving the type null to account for the enqueue
                  // call not incrementing the compiling pipeline task counter.
                  PipelineTaskTokenPair tokenPair;
-@@ -7518,11 +8245,54 @@ static void PipelineTaskConsumerThread()
+@@ -7409,6 +8180,10 @@ static void PipelineTaskConsumerThread()
+                             EnqueueGraphicsPipelineCompilation(pipelineStateToCreate, tokenPair, name, true);
+                         };
+ 
++#ifdef UNLEASHED_RECOMP_IOS
++                    PrewarmApotosAlpha(pipelineState, SPEC_CONSTANT_ALPHA_TEST, createGraphicsPipeline);
++#endif
++
+                     // Compile both MSAA and non MSAA variants to work with reflection maps. The render formats are an assumption but it should hold true.
+                     if (Config::AntiAliasing != EAntiAliasing::None &&
+                         pipelineState.renderTargetFormat == RenderFormat::R16G16B16A16_FLOAT &&
+@@ -7518,11 +8293,54 @@ static void PipelineTaskConsumerThread()
                  break;
              }
              }
@@ -1887,7 +1980,7 @@ index 79bca37..477a9cb 100644
          std::this_thread::yield();
      }
  }
-@@ -8033,3 +8803,6 @@ GUEST_FUNCTION_STUB(sub_82BEA018);
+@@ -8033,3 +8851,6 @@ GUEST_FUNCTION_STUB(sub_82BEA018);
  GUEST_FUNCTION_STUB(sub_82BEA7C0);
  GUEST_FUNCTION_STUB(sub_82BFFF88); // D3DXFilterTexture
  GUEST_FUNCTION_STUB(sub_82BD96D0);
@@ -1923,6 +2016,203 @@ index 7623552..5b9a424 100644
  
              break;
          }
+diff --git a/UnleashedRecomp/kernel/imports.cpp b/UnleashedRecomp/kernel/imports.cpp
+index 91d795e..c729ec5 100644
+--- a/UnleashedRecomp/kernel/imports.cpp
++++ b/UnleashedRecomp/kernel/imports.cpp
+@@ -7,6 +7,10 @@
+ #include <cpu/guest_thread.h>
+ #include <apu/audio.h>
+ #include "function.h"
++#if defined(UNLEASHED_RECOMP_IOS_LAUNCHER)
++#include "ios_critical_section.h"
++#include "ios_phase_cost.h"
++#endif
+ #include "xex.h"
+ #include "xbox.h"
+ #include "heap.h"
+@@ -783,16 +787,9 @@ uint32_t KeSetAffinityThread(uint32_t Thread, uint32_t Affinity, be<uint32_t>* l
+ }
+ 
+ #if defined(UNLEASHED_RECOMP_IOS_LAUNCHER)
+-// libc++ implements atomic::wait with ulock on iOS. Keep ownership atomic, but
+-// use a hashed condition-variable wait table so the iOS build can distinguish
+-// a broken ownership protocol from an atomic-wait/ulock problem.
+-struct CriticalSectionWaitBucket
+-{
+-    std::mutex mutex;
+-    std::condition_variable condition;
+-    uint64_t generation{};
+-};
+-
++// Keep detailed hold tracing for debug builds. Recording every successful
++// lock in a process-wide hash table serializes unrelated game threads.
++#ifndef NDEBUG
+ struct CriticalSectionOwnerDiagnostic
+ {
+     uint32_t owner{};
+@@ -834,6 +831,8 @@ static CriticalSectionOwnerDiagnostic RemoveCriticalSectionOwner(XRTL_CRITICAL_S
+     return result;
+ }
+ 
++#endif
++
+ static CriticalSectionWaitBucket& GetCriticalSectionWaitBucket(const XRTL_CRITICAL_SECTION* cs)
+ {
+     static std::array<CriticalSectionWaitBucket, 256> buckets;
+@@ -847,46 +846,25 @@ static bool WaitForCriticalSectionOwnerChange(
+     uint32_t observedOwner,
+     uint32_t waitingThread)
+ {
+-    using namespace std::chrono_literals;
+-
+-    auto& bucket = GetCriticalSectionWaitBucket(cs);
+-    std::unique_lock lock(bucket.mutex);
+-    const uint64_t generation = bucket.generation;
+-
+-    if (owningThread.load(std::memory_order_relaxed) != observedOwner)
+-        return true;
+-
+-    const bool changed = bucket.condition.wait_for(lock, 2s, [&]
+-    {
+-        return bucket.generation != generation ||
+-            owningThread.load(std::memory_order_relaxed) != observedOwner;
+-    });
+-
++    const bool changed = GetCriticalSectionWaitBucket(cs).Wait(owningThread, observedOwner);
+     if (!changed)
+     {
+         const uint32_t actualOwner = owningThread.load(std::memory_order_relaxed);
+         const uint32_t ownerHostThread = GuestThread::FindHostThreadId(actualOwner);
+-        const CriticalSectionOwnerDiagnostic ownerDiagnostic = QueryCriticalSectionOwner(cs);
+-        lock.unlock();
++        uint32_t trackedOwner = 0;
++#ifndef NDEBUG
++        trackedOwner = QueryCriticalSectionOwner(cs).owner;
++#endif
+         LOGFN_WARNING(
+             "SYNC-CS-WAIT timeout cs=0x{:08X} waiter=0x{:08X} observedOwner=0x{:08X} actualOwner=0x{:08X} trackedOwner=0x{:08X} waiterHost=0x{:08X} ownerHost=0x{:08X} ownerActive={}",
+             g_memory.MapVirtual(cs), waitingThread, observedOwner, actualOwner,
+-            ownerDiagnostic.owner,
++            trackedOwner,
+             GuestThread::GetCurrentThreadId(), ownerHostThread, ownerHostThread != 0);
+     }
+ 
+     return changed;
+ }
+ 
+-static void WakeCriticalSectionWaiters(XRTL_CRITICAL_SECTION* cs)
+-{
+-    auto& bucket = GetCriticalSectionWaitBucket(cs);
+-    {
+-        std::lock_guard lock(bucket.mutex);
+-        ++bucket.generation;
+-    }
+-    bucket.condition.notify_all();
+-}
+ #endif
+ 
+ static bool IsCriticalSectionAtomicStorageValid(const XRTL_CRITICAL_SECTION* cs)
+@@ -946,12 +924,11 @@ void RtlLeaveCriticalSection(XRTL_CRITICAL_SECTION* cs)
+         return;
+ 
+ #if defined(UNLEASHED_RECOMP_IOS_LAUNCHER)
++#ifndef NDEBUG
+     const CriticalSectionOwnerDiagnostic ownerDiagnostic = RemoveCriticalSectionOwner(cs);
+ #endif
+-    owningThread.store(0, std::memory_order_release);
+-#if defined(UNLEASHED_RECOMP_IOS_LAUNCHER)
+-    WakeCriticalSectionWaiters(cs);
+-
++    GetCriticalSectionWaitBucket(cs).Release(owningThread);
++#ifndef NDEBUG
+     const auto heldFor = std::chrono::steady_clock::now() - ownerDiagnostic.acquiredAt;
+     if (ownerDiagnostic.owner != 0 && heldFor >= std::chrono::seconds(5))
+     {
+@@ -960,7 +937,9 @@ void RtlLeaveCriticalSection(XRTL_CRITICAL_SECTION* cs)
+             g_memory.MapVirtual(cs), thisThread,
+             std::chrono::duration_cast<std::chrono::milliseconds>(heldFor).count());
+     }
++#endif
+ #else
++    owningThread.store(0, std::memory_order_release);
+     owningThread.notify_one();
+ #endif
+ }
+@@ -975,7 +954,11 @@ void RtlEnterCriticalSection(XRTL_CRITICAL_SECTION* cs)
+ 
+     std::atomic_ref owningThread(cs->OwningThread);
+     uint32_t currentOwner = owningThread.load(std::memory_order_acquire);
++#if defined(UNLEASHED_RECOMP_IOS_LAUNCHER)
++    std::chrono::steady_clock::time_point contentionStart{};
++#else
+     const auto contentionStart = std::chrono::steady_clock::now();
++#endif
+     bool contended = false;
+     while (true)
+     {
+@@ -990,13 +973,16 @@ void RtlEnterCriticalSection(XRTL_CRITICAL_SECTION* cs)
+            if (owningThread.compare_exchange_weak(currentOwner, thisThread, std::memory_order_acquire, std::memory_order_relaxed))
+            {
+                cs->RecursionCount = 1;
+-#if defined(UNLEASHED_RECOMP_IOS_LAUNCHER)
++#if defined(UNLEASHED_RECOMP_IOS_LAUNCHER) && !defined(NDEBUG)
+                RecordCriticalSectionOwner(cs, thisThread);
+ #endif
+ 
+                if (contended)
+                {
+                    const auto duration = std::chrono::steady_clock::now() - contentionStart;
++#if defined(UNLEASHED_RECOMP_IOS_LAUNCHER)
++                   IOSPhase::contention += duration;
++#endif
+                    if (duration >= std::chrono::seconds(2))
+                    {
+                        LOGFN_WARNING(
+@@ -1010,10 +996,15 @@ void RtlEnterCriticalSection(XRTL_CRITICAL_SECTION* cs)
+            continue;
+         }
+ 
+-        contended = true;
+ #if defined(UNLEASHED_RECOMP_IOS_LAUNCHER)
++        if (!contended)
++        {
++            contentionStart = std::chrono::steady_clock::now();
++            contended = true;
++        }
+         WaitForCriticalSectionOwnerChange(cs, owningThread, currentOwner, thisThread);
+ #else
++        contended = true;
+         owningThread.wait(currentOwner, std::memory_order_relaxed);
+ #endif
+         currentOwner = owningThread.load(std::memory_order_acquire);
+@@ -1059,7 +1050,7 @@ uint32_t RtlInitializeCriticalSection(XRTL_CRITICAL_SECTION* cs)
+     cs->LockCount = -1;
+     cs->RecursionCount = 0;
+     cs->OwningThread = 0;
+-#if defined(UNLEASHED_RECOMP_IOS_LAUNCHER)
++#if defined(UNLEASHED_RECOMP_IOS_LAUNCHER) && !defined(NDEBUG)
+     RemoveCriticalSectionOwner(cs);
+ #endif
+ 
+@@ -1536,7 +1527,7 @@ bool RtlTryEnterCriticalSection(XRTL_CRITICAL_SECTION* cs)
+         previousOwner, thisThread, std::memory_order_acquire, std::memory_order_relaxed))
+     {
+         cs->RecursionCount = 1;
+-#if defined(UNLEASHED_RECOMP_IOS_LAUNCHER)
++#if defined(UNLEASHED_RECOMP_IOS_LAUNCHER) && !defined(NDEBUG)
+         RecordCriticalSectionOwner(cs, thisThread);
+ #endif
+         return true;
+@@ -1554,7 +1545,7 @@ void RtlInitializeCriticalSectionAndSpinCount(XRTL_CRITICAL_SECTION* cs, uint32_
+     cs->LockCount = -1;
+     cs->RecursionCount = 0;
+     cs->OwningThread = 0;
+-#if defined(UNLEASHED_RECOMP_IOS_LAUNCHER)
++#if defined(UNLEASHED_RECOMP_IOS_LAUNCHER) && !defined(NDEBUG)
+     RemoveCriticalSectionOwner(cs);
+ #endif
+ }
 diff --git a/UnleashedRecomp/kernel/io/file_system.cpp b/UnleashedRecomp/kernel/io/file_system.cpp
 index a765d12..f880b50 100644
 --- a/UnleashedRecomp/kernel/io/file_system.cpp
@@ -4137,7 +4427,7 @@ index 817db38..0b3f965 100644
          <true />
          <key>LSApplicationCategoryType</key>
 diff --git a/UnleashedRecomp/res/version.txt b/UnleashedRecomp/res/version.txt
-index d9130f4..e34d5e2 100644
+index d9130f4..812f298 100644
 --- a/UnleashedRecomp/res/version.txt
 +++ b/UnleashedRecomp/res/version.txt
 @@ -1,4 +1,4 @@
@@ -4145,7 +4435,7 @@ index d9130f4..e34d5e2 100644
  VERSION_MAJOR=1
  VERSION_MINOR=0
 -VERSION_REVISION=3
-+VERSION_REVISION=23
++VERSION_REVISION=24
 diff --git a/UnleashedRecomp/ui/game_window.cpp b/UnleashedRecomp/ui/game_window.cpp
 index 5f1259a..fc2d1f1 100644
 --- a/UnleashedRecomp/ui/game_window.cpp

@@ -62,6 +62,13 @@ class SimultaneousEvents(unittest.TestCase):
                          "loading_seen=false paused_seen=false epoch_start=3 epoch_end=3 "
                          "memory_valid=true footprint_bytes=10 frame_max_ms=20 frame_p95_ms=17", 6000)
 
+    def test_paced_profile_is_recognized_and_kept_separate(self):
+        old = self.window()
+        paced = old.replace("profile=retry ", "profile=retry-paced ").replace("session=1 ", "session=2 ")
+        report = summarize([old, paced])
+        self.assertEqual(report["accepted_windows"], 2)
+        self.assertEqual(len(report["groups"]), 2)
+
     def test_same_millisecond_keeps_both_phase_changes(self):
         stage = self.line("IOS-LAB-PHASE", "event=stage")
         load = self.line("IOS-LAB-PHASE", "event=loading", loading="true")

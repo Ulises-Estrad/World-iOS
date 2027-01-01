@@ -16,12 +16,13 @@
 
 namespace IOSPerformance
 {
-inline constexpr const char* Build = "metal-pacing-1.0.23";
+inline constexpr const char* Build = "metal-pacing-1.0.24";
 struct Config
 {
     bool retryBackoff = false;
     bool clearStateCache = false;
     bool limiterSleep = false;
+    bool adaptiveSleep = false;
     std::string profile = "baseline";
     bool valid = true;
     bool defaulted = false;
@@ -41,7 +42,7 @@ inline const Config& GetConfig()
         {
             // Avoid polling an unresolved database item millions of times.
             // Explicit profiles still override this default.
-            name = "retry";
+            name = "retry-paced";
             c.defaulted = true;
         }
         else
@@ -62,6 +63,7 @@ inline const Config& GetConfig()
         c.retryBackoff = choice.retryBackoff;
         c.clearStateCache = choice.clearStateCache;
         c.limiterSleep = choice.limiterSleep;
+        c.adaptiveSleep = choice.adaptiveSleep;
         return c;
     }();
     return config;

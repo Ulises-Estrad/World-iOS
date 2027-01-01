@@ -9,6 +9,7 @@ struct ProfileSelection
     bool retryBackoff;
     bool clearStateCache;
     bool limiterSleep;
+    bool adaptiveSleep = false;
 };
 
 // Exact named profiles make ablation comparisons reproducible. Unknown input
@@ -16,6 +17,7 @@ struct ProfileSelection
 constexpr ProfileSelection ParseProfile(std::string_view name)
 {
     if (name == "baseline") return {true, false, false, false};
+    if (name == "retry-paced") return {true, true, false, true, true};
     if (name == "retry") return {true, true, false, false};
     if (name == "clear-cache") return {true, false, true, false};
     if (name == "limiter") return {true, false, false, true};

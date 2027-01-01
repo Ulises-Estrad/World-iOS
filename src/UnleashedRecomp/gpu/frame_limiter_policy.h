@@ -15,6 +15,32 @@ constexpr int64_t FrameLimiterSleepNanoseconds(bool finerSleep, int64_t remainin
     return finerSleep ? sleepNs : sleepNs / 1000000 * 1000000;
 }
 
+// Spend most of a capped frame asleep. Learn the scheduler's wake-up
+// lag from actual sleeps, keeping a small margin for the final yield.
+// Grow immediately after a late wake and relax slowly on quieter frames.
+class FrameSleepGuard
+{
+    int64_t guardNs = 1500000;
+
+public:
+    constexpr int64_t SleepNs(int64_t remainingNs) const
+    {
+        return remainingNs > guardNs ? remainingNs - guardNs : 0;
+    }
+
+    constexpr void Observe(int64_t requestedNs, int64_t actualNs)
+    {
+        if (requestedNs <= 0 || actualNs < requestedNs)
+            return;
+        const auto lag = actualNs - requestedNs;
+        const auto desired = lag >= 2150000 ? 2500000 : lag + 350000;
+        const auto eased = guardNs - 10000;
+        guardNs = desired > eased ? desired : eased;
+        if (guardNs < 500000)
+            guardNs = 500000;
+    }
+};
+
 // Bounded, allocation-free per-frame collection. Percentiles are upper bounds
 // of 0.5-ms buckets; values over 1000 ms use the measured maximum instead.
 struct FrameIntervalHistogram

@@ -93,6 +93,13 @@ jobs:
             "$GITHUB_WORKSPACE/tests/titan_metal_test.cpp" \
             -o "$RUNNER_TEMP/titan-metal-test"
           "$RUNNER_TEMP/titan-metal-test"
+          for test in apotos_warmup ios_critical_section frame_sleep_guard ios_phase_cost; do
+            clang++ -std=c++20 -Wall -Wextra -Werror -pthread -UNDEBUG \
+              -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/gpu" \
+              -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/kernel" \
+              "$GITHUB_WORKSPACE/tests/${test}_test.cpp" -o "$RUNNER_TEMP/$test"
+            "$RUNNER_TEMP/$test"
+          done
 
       - name: Test Arcade stage music policy
         run: |
@@ -175,7 +182,7 @@ jobs:
               assert info["CFBundleDisplayName"] == "Sonic World Adventure"
               assert info["CFBundleName"] == "Sonic World Adventure"
               assert info["CFBundleExecutable"] == "Sonic Unleashed"
-              assert info["CFBundleShortVersionString"] == "1.0.23"
+              assert info["CFBundleShortVersionString"] == "1.0.24"
               assert info["CFBundleIdentifier"] == "hedge-dev.UnleashedRecomp"
               assert info["UIFileSharingEnabled"] is False
               assert info["LSSupportsOpeningDocumentsInPlace"] is False
@@ -197,12 +204,13 @@ jobs:
                   b"SoloGaia/Titan.bin",
                   b"ja/triangle_growl",
                   b"M8_11_1 begin",
-                  b"metal-pacing-1.0.23", b"super/jab", b"super/kick", b"super/heavy", b"super/slam",
+                  b"metal-pacing-1.0.24", b"super/jab", b"super/kick", b"super/heavy", b"super/slam",
                   b"checkpoint_batch_discarded", b"checkpoint_part_saved", b"acquire_over16ms=",
                   b"shield_budget_frames=", b"day_budget_frames=", b"slowest_acquire_ms=",
                   b"mixed_boss=", b"vertex_id=", b"variant_id=",
                   b"SDL_TOUCH_MOUSE_EVENTS",
                   b"IOS-SHADER-WARMUP v1",
+                  b"update_contention_ms=", b"render_upload_ms=",
                   b"IOS-SHADER-FALLBACK v1",
                   b"IOS-SHADER-ARCHIVE v1",
                   b"IOS-LAB-CONFIG v1",

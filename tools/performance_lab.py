@@ -2,7 +2,7 @@
 
 Only the explicit ``profile`` subcommand writes to the phone. Collect never
 changes phone files; analyze works offline and never imports device libraries.
-Build 1.0.23 defaults to profile "retry" when its profile file is absent.
+Build 1.0.24 defaults to profile "retry-paced" when its profile file is absent.
 Invalid file contents fall back to baseline. This helper never writes a default.
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-PROFILES = ("baseline", "retry", "clear-cache", "limiter", "all",
+PROFILES = ("baseline", "retry", "retry-paced", "clear-cache", "limiter", "all",
             "all-no-retry", "all-no-clear-cache", "all-no-limiter")
 REMOTE_LOGS = "/Documents/PerformanceLab"
 REMOTE_PROFILE = "/Documents/performance-profile.txt"

@@ -1,5 +1,5 @@
 diff --git a/plume_metal.cpp b/plume_metal.cpp
-index 2abe67c..7b96293 100644
+index 2abe67c..9d0f8c4 100644
 --- a/plume_metal.cpp
 +++ b/plume_metal.cpp
 @@ -16,7 +16,17 @@
@@ -734,11 +734,11 @@ index 2abe67c..7b96293 100644
 -        assert(srcTexture != nullptr);
 +        resolveColor(dstTexture, srcTexture, false);
 +    }
- 
++
 +    bool MetalCommandList::resolveAndKeep(const RenderTexture *dstTexture, const RenderTexture *srcTexture) {
 +        return resolveColor(dstTexture, srcTexture, true);
 +    }
-+
+ 
 +    bool MetalCommandList::resolveColor(const RenderTexture *dstTexture, const RenderTexture *srcTexture, bool preserve) {
          MetalAutoreleasePool releasePool;
 -        const MetalTexture *dst = static_cast<const MetalTexture *>(dstTexture);
@@ -829,14 +829,39 @@ index 2abe67c..7b96293 100644
 +            performance::count(performance::renderEncoderStarts);
              activeRenderEncoder->setLabel(MTLSTR("Graphics Render Encoder"));
  
-@@ -3696,4 +4166,6 @@ namespace plume {
+@@ -3685,17 +4155,22 @@ namespace plume {
+         assert(commandListCount > 0);
+ 
+-        // Create a new command buffer to encode the wait semaphores into
+         MetalAutoreleasePool releasePool;
+-        MTL::CommandBuffer* cmdBuffer = mtl->commandBufferWithUnretainedReferences();
+-        cmdBuffer->setLabel(MTLSTR("Wait Command Buffer"));
+-        cmdBuffer->enqueue();
++        // Texture uploads have a completion fence but no input semaphore.
++        // Submit that work directly instead of queuing an empty wait buffer.
++        if (waitSemaphoreCount != 0) {
++            MTL::CommandBuffer* cmdBuffer = mtl->commandBufferWithUnretainedReferences();
++            cmdBuffer->setLabel(MTLSTR("Wait Command Buffer"));
++            cmdBuffer->enqueue();
++
++            for (uint32_t i = 0; i < waitSemaphoreCount; i++) {
++                MetalCommandSemaphore *interfaceSemaphore = static_cast<MetalCommandSemaphore *>(waitSemaphores[i]);
++                cmdBuffer->encodeWait(interfaceSemaphore->mtl, interfaceSemaphore->mtlEventValue++);
++            }
+ 
+-        for (uint32_t i = 0; i < waitSemaphoreCount; i++) {
+-            MetalCommandSemaphore *interfaceSemaphore = static_cast<MetalCommandSemaphore *>(waitSemaphores[i]);
+-            cmdBuffer->encodeWait(interfaceSemaphore->mtl, interfaceSemaphore->mtlEventValue++);
++            performance::count(performance::queueWaitCommandBufferCommits);
++            performance::count(performance::commandBufferCommits);
++            cmdBuffer->commit();
          }
  
-+        performance::count(performance::queueWaitCommandBufferCommits);
-+        performance::count(performance::commandBufferCommits);
-         cmdBuffer->commit();
+-        cmdBuffer->commit();
+-
+         // Commit all command lists except the last one
  
-@@ -3797,5 +4269,12 @@ namespace plume {
+@@ -3797,5 +4272,12 @@ namespace plume {
          const std::string deviceName(mtl->name()->utf8String());
          description.name = deviceName;
 +#if PLUME_IOS
@@ -849,13 +874,13 @@ index 2abe67c..7b96293 100644
 +#endif
          description.driverVersion = 1; // Unavailable
          description.vendor = mtl->supportsFamily(MTL::GPUFamilyApple1) ? RenderDeviceVendor::APPLE : getRenderDeviceVendor(mtl->registryID());
-@@ -3857,4 +4336,5 @@ namespace plume {
+@@ -3857,4 +4339,5 @@ namespace plume {
      MetalDevice::~MetalDevice() {
          MetalAutoreleasePool releasePool;
 +        pipelineArchive.reset();
          if (timestampCounterSet != nullptr) {
              timestampCounterSet->release();
-@@ -3869,4 +4349,8 @@ namespace plume {
+@@ -3869,4 +4352,8 @@ namespace plume {
          clearColorFunction->release();
          clearDepthFunction->release();
 +        if (colorClearNoWriteState != nullptr) {
@@ -864,7 +889,7 @@ index 2abe67c..7b96293 100644
 +        }
          sharedBlitDescriptor->release();
  
-@@ -3879,4 +4363,25 @@ namespace plume {
+@@ -3879,4 +4366,25 @@ namespace plume {
      }
  
 +    void MetalDevice::configurePipelineCache(const std::string& directory, const std::string& namespaceKey) {
@@ -890,7 +915,7 @@ index 2abe67c..7b96293 100644
 +
      std::unique_ptr<RenderDescriptorSet> MetalDevice::createDescriptorSet(const RenderDescriptorSetDesc &desc) {
          return std::make_unique<MetalDescriptorSet>(this, desc);
-@@ -4110,4 +4615,10 @@ namespace plume {
+@@ -4110,4 +4618,10 @@ namespace plume {
          clearDepthFunction = clearShaderLibrary->newFunction(MTLSTR("clearDepthFrag"));
  
 +        // Immutable and device-owned, like the other cached pipeline states.
@@ -901,7 +926,7 @@ index 2abe67c..7b96293 100644
 +
          // Create depth stencil clear states
          MTL::StencilDescriptor *stencilDescriptor = MTL::StencilDescriptor::alloc()->init();
-@@ -4161,5 +4672,7 @@ namespace plume {
+@@ -4161,5 +4675,7 @@ namespace plume {
              if (residencySet != nullptr) {
                  residencySet->addAllocation(resource);
 +                performance::count(performance::residencyAdds);
@@ -909,7 +934,7 @@ index 2abe67c..7b96293 100644
 +                performance::count(performance::residencyCommits);
              }
              if (addressable) {
-@@ -4174,5 +4687,7 @@ namespace plume {
+@@ -4174,5 +4690,7 @@ namespace plume {
              if (residencySet != nullptr) {
                  residencySet->removeAllocation(resource);
 +                performance::count(performance::residencyRemoves);
