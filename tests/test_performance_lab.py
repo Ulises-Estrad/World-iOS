@@ -74,3 +74,36 @@ class SimultaneousEvents(unittest.TestCase):
         self.assertEqual(report["conflicting_record_keys"], 1)
         self.assertEqual(report["accepted_windows"], 0)
         self.assertEqual(report["excluded_reasons"]["conflicting_duplicate"], 1)
+
+    def test_profile_counters_and_adjacent_samples(self):
+        a = self.window() + (" day_budget_frames=75 shield_budget_frames=0 acquire_over16ms=17"
+                             " slowest_offset_ms=4800 slowest_update_ms=3 slowest_render_ms=15")
+        b = self.window().replace("monotonic_ms=6000", "monotonic_ms=11000")
+        b = b.replace("frame_max_ms=20", "frame_max_ms=83.4") + (
+            " day_budget_frames=20 shield_budget_frames=0 acquire_over16ms=8"
+            " slowest_offset_ms=805 slowest_update_ms=76.6 slowest_render_ms=6.2"
+            " slowest_wait_ms=0 slowest_fence_ms=nan slowest_gpu_async_ms=-1")
+        group, = summarize([b, a])["groups"]
+        self.assertEqual(group["day_budget_frames"], 95)
+        self.assertEqual(group["shield_budget_frames"], 0)
+        self.assertEqual(group["acquire_over16ms"], 25)
+        self.assertEqual(group["slowest_adjacent_samples"], {
+            "session": "1", "monotonic_ms": 6805, "update_ms": 76.6, "render_ms": 6.2, "wait_ms": 0})
+
+    def test_missing_timing_stays_missing(self):
+        group, = summarize([self.window()])["groups"]
+        self.assertNotIn("slowest_adjacent_samples", group)
+        self.assertNotIn("day_budget_frames", group)
+        bad = self.window() + (" day_budget_frames=301 shield_budget_frames=-1 acquire_over16ms=4.5"
+                               " slowest_offset_ms=6100 slowest_update_ms=7")
+        group, = summarize([bad])["groups"]
+        for name in ("day_budget_frames", "shield_budget_frames", "acquire_over16ms",
+                     "slowest_adjacent_samples"):
+            self.assertNotIn(name, group)
+
+    def test_missing_window_disables_totals(self):
+        a = self.window() + " day_budget_frames=39 slowest_offset_ms=3000 slowest_update_ms=13"
+        b = self.window().replace("monotonic_ms=6000", "monotonic_ms=11000")
+        group, = summarize([a, b.replace("frame_max_ms=20", "frame_max_ms=56")])["groups"]
+        self.assertNotIn("day_budget_frames", group)
+        self.assertNotIn("slowest_adjacent_samples", group)

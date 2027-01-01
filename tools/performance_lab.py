@@ -330,6 +330,25 @@ def summarize(lines: list[str]) -> dict[str, Any]:
             values = [number(f["data"].get(metric)) for f in frames]
             if all(value is not None and value >= 0 for value in values):
                 result[metric] = sum(values)
+        # These counters describe one window. Keep them absent on older
+        # captures or when even one sample is missing or outside its bounds.
+        for metric in ("day_budget_frames", "shield_budget_frames", "acquire_over16ms"):
+            values = [number(f["data"].get(metric)) for f in frames]
+            if all(x is not None and x.is_integer() and 0 <= x <= int(f["data"]["frames"])
+                   for f, x in zip(frames, values)):
+                result[metric] = int(sum(values))
+        # All readings must come from the same present interval. They may
+        # overlap and GPU timestamps can lag by one or more frames.
+        worst = max(frames, key=lambda f: float(f["data"]["frame_max_ms"]))
+        offset = number(worst["data"].get("slowest_offset_ms"))
+        if offset is not None and 0 <= offset <= worst["time"] - worst["start"] + 1:
+            adjacent = {"session": worst["prefix"]["session"],
+                        "monotonic_ms": round(worst["start"] + offset, 3)}
+            for field in ("update_ms", "render_ms", "fence_ms", "wait_ms", "acquire_ms", "gpu_async_ms"):
+                value = number(worst["data"].get("slowest_" + field))
+                if value is not None and value >= 0:
+                    adjacent[field] = value
+            result["slowest_adjacent_samples"] = adjacent
         gpu = [number(f["data"].get("gpu_timestamp_ms")) for f in frames]
         valid_gpu = [value for value in gpu if value is not None and value >= 0]
         if valid_gpu:
