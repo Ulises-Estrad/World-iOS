@@ -312,6 +312,22 @@ static bool visible()
     return active || holdResults;
 }
 
+static void resetAttempt()
+{
+    auto &r = *runtime;
+    PhoenixRoute::hud = PhoenixRoute::Hud::Intro;
+    gauge = 100.f;
+    nativeBoost = false;
+    r.session = {};
+    r.session.fight.timing = TitanFlight::AttackTiming::fresh();
+    r.session.fight.startTrial(PhoenixRoute::trial);
+    r.last = std::chrono::steady_clock::now();
+    // Publish the entrance while the native loading screen still owns
+    // the frame. Its release may precede the next director update.
+    lock_guard guard(r.lock);
+    r.snapshot = r.session;
+}
+
 static bool step(bool start, unsigned (*poll)(float *, float *, float *, float *), float effects)
 {
     using Clock = std::chrono::steady_clock;
@@ -344,22 +360,12 @@ static bool step(bool start, unsigned (*poll)(float *, float *, float *, float *
             return false;
         }
         clearPlayerDraws();
-        PhoenixRoute::hud = PhoenixRoute::Hud::Intro;
         holdResults = pendingWorld = false;
         composited = false;
-        nativeBoost=false;
-        runtime->session = {};
-        runtime->session.fight.timing = TitanFlight::AttackTiming::fresh();
-        runtime->session.fight.startTrial(PhoenixRoute::trial);
-        {
-            lock_guard lock(runtime->lock);
-            runtime->snapshot = runtime->session;
-        }
-        runtime->last = Clock::now();
+        resetAttempt();
         menu = leaving = abandon = false;
         retryRequested = renderError = finishing = blockPause = false;
         shieldGaugeBeforeEntry = 100.f;
-        gauge = 100.f;
         resultFadeStart = 0;
         sharedGauge = ready.load();
         active = true;
@@ -412,19 +418,17 @@ static bool step(bool start, unsigned (*poll)(float *, float *, float *, float *
     // scene or a paused frame. Keep the mouth, camera and audio in phase.
     if (r.audio.suspended.exchange(suspended))
         dt = std::min(dt, 1. / 60.);
+    if ((!pause || respawn == Respawn::Loading) && retryRequested.exchange(false))
+    {
+        resetAttempt();
+        s.previous = pad.held;
+        r.audio.reset();
+        dt = 0;
+    }
     if (pause)
     {
         s.suspend(pad.held);
         return true;
-    }
-    if (retryRequested.exchange(false))
-    {
-        s = {};
-        s.fight.timing = TitanFlight::AttackTiming::fresh();
-        s.fight.startTrial(PhoenixRoute::trial);
-        s.previous = pad.held;
-        r.audio.reset();
-        dt = 0;
     }
     s.japanese = Config::VoiceLanguage.Value == EVoiceLanguage::Japanese;
     const auto *arena = (s.fight.cityTrial || s.fight.trial == 2) && r.floors[s.fight.trialSlot()] ?

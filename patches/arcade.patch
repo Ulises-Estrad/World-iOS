@@ -465,7 +465,7 @@ index d104e81..5807ffa 100644
  }
 +
 diff --git a/UnleashedRecomp/gpu/video.cpp b/UnleashedRecomp/gpu/video.cpp
-index 79bca37..6e3ac34 100644
+index 79bca37..477a9cb 100644
 --- a/UnleashedRecomp/gpu/video.cpp
 +++ b/UnleashedRecomp/gpu/video.cpp
 @@ -33,6 +33,17 @@
@@ -717,7 +717,7 @@ index 79bca37..6e3ac34 100644
  }
  
 +#include <patches/story.h>
-+namespace TitanNative{ void Paint(); void Render(); void BeforeHUD(); bool DragoonHandoff(); bool DragoonPacing(); }
++namespace TitanNative{ void Paint(); void Render(); void BeforeHUD(); bool DragoonHandoff(); bool DragoonPacing(); bool ReadingDeathFade(); void ObserveDeathFade(float alpha); }
  static void DrawImGui()
  {
      ImGui_ImplSDL2_NewFrame();
@@ -1008,13 +1008,13 @@ index 79bca37..6e3ac34 100644
 -    if (Config::FPS >= FPS_MIN && Config::FPS < FPS_MAX)
 -    {
 -        using namespace std::chrono_literals;
-+    if (!pacePresentation && !paceDragoon)
-+        LimitFrameRate(false);
- 
+-
 -        static std::chrono::steady_clock::time_point s_next;
 -
 -        auto now = std::chrono::steady_clock::now();
--
++    if (!pacePresentation && !paceDragoon)
++        LimitFrameRate(false);
+ 
 -        if (now < s_next)
 -        {
 -            std::this_thread::sleep_for(std::chrono::floor<std::chrono::milliseconds>(s_next - now - 2ms));
@@ -1497,7 +1497,62 @@ index 79bca37..6e3ac34 100644
  
      SetDirtyValue(g_dirtyStates.indices, g_indexBufferView.buffer, args.buffer != nullptr ? args.buffer->buffer->at(0) : RenderBufferReference{});
      SetDirtyValue(g_dirtyStates.indices, g_indexBufferView.format, args.buffer != nullptr ? args.buffer->format : RenderFormat::R16_UINT);
-@@ -6390,6 +6947,9 @@ struct PipelineStateQueueItem
+@@ -6125,28 +6682,38 @@ PPC_FUNC(sub_8258C8A0)
+ PPC_FUNC_IMPL(__imp__sub_8258CAE0);
+ PPC_FUNC(sub_8258CAE0)
+ {
+-    if (g_needsResize)
++    auto traverseFxJobs = [&]<typename TCallback>(const TCallback& callback)
+     {
+-        // Backup job values. These get modified by cutscenes,
+-        // and resizing will cause the values to be forgotten.
+-        auto traverseFxJobs = [&]<typename TCallback>(const TCallback& callback)
++        uint32_t scheduler = PPC_LOAD_U32(ctx.r3.u32 + 0xE0);
++        if (scheduler != NULL)
+         {
+-            uint32_t scheduler = PPC_LOAD_U32(ctx.r3.u32 + 0xE0);
+-            if (scheduler != NULL)
++            uint32_t member = PPC_LOAD_U32(scheduler + 0x8);
++            if (member != NULL)
+             {
+-                uint32_t member = PPC_LOAD_U32(scheduler + 0x8);
+-                if (member != NULL)
++                for (uint32_t it = PPC_LOAD_U32(member + 0x24); it != PPC_LOAD_U32(member + 0x28); it += 8)
+                 {
+-                    for (uint32_t it = PPC_LOAD_U32(member + 0x24); it != PPC_LOAD_U32(member + 0x28); it += 8)
+-                    {
+-                        uint32_t job = PPC_LOAD_U32(it);
+-                        if (job != NULL)
+-                            callback(job);
+-                    }
++                    uint32_t job = PPC_LOAD_U32(it);
++                    if (job != NULL)
++                        callback(job);
+                 }
+             }
+-        };
++        }
++    };
+-
++
++    // During a death, the timer and scene are already under CFxFade.
++    // The two foreground gauges need the same opacity from job zero.
++    if (TitanNative::ReadingDeathFade())
++    {
++        traverseFxJobs([&](uint32_t job)
++        {
++            if (PPC_LOAD_U32(job) == 0x820CA6F8 && PPC_LOAD_U32(job + 0x48) == 0)
++                TitanNative::ObserveDeathFade(std::bit_cast<float>(PPC_LOAD_U32(job + 0x60)));
++        });
++    }
++    if (g_needsResize)
++    {
++        // Backup job values. These get modified by cutscenes,
++        // and resizing will cause the values to be forgotten.
+         union JobValues
+         {
+             struct
+@@ -6390,6 +6957,9 @@ struct PipelineStateQueueItem
      XXH64_hash_t pipelineHash;
      PipelineState pipelineState;
      std::shared_ptr<PipelineTaskToken> token;
@@ -1507,7 +1562,7 @@ index 79bca37..6e3ac34 100644
  #ifdef ASYNC_PSO_DEBUG
      std::string pipelineName;
  #endif
-@@ -6398,11 +6958,20 @@ struct PipelineStateQueueItem
+@@ -6398,11 +6968,20 @@ struct PipelineStateQueueItem
  static moodycamel::BlockingConcurrentQueue<PipelineStateQueueItem> g_pipelineStateQueue;
  
  static void CompilePipeline(XXH64_hash_t pipelineHash, const PipelineState& pipelineState
@@ -1528,7 +1583,7 @@ index 79bca37..6e3ac34 100644
      auto pipeline = CreateGraphicsPipeline(pipelineState);
  #ifdef ASYNC_PSO_DEBUG
      pipeline->setName(pipelineName);
-@@ -6412,8 +6981,27 @@ static void CompilePipeline(XXH64_hash_t pipelineHash, const PipelineState& pipe
+@@ -6412,8 +6991,27 @@ static void CompilePipeline(XXH64_hash_t pipelineHash, const PipelineState& pipe
      RenderCommand cmd;
      cmd.type = RenderCommandType::AddPipeline;
      cmd.addPipeline.hash = pipelineHash;
@@ -1556,7 +1611,7 @@ index 79bca37..6e3ac34 100644
  }
  
  static void PipelineCompilerThread()
-@@ -6451,6 +7039,9 @@ static void PipelineCompilerThread()
+@@ -6451,6 +7049,9 @@ static void PipelineCompilerThread()
  #endif
  
          CompilePipeline(queueItem.pipelineHash, queueItem.pipelineState
@@ -1566,7 +1621,7 @@ index 79bca37..6e3ac34 100644
  #ifdef ASYNC_PSO_DEBUG
              , queueItem.pipelineName.c_str()
  #endif
-@@ -6498,6 +7089,7 @@ static void EnqueueGraphicsPipelineCompilation(
+@@ -6498,6 +7099,7 @@ static void EnqueueGraphicsPipelineCompilation(
  
      if (shouldCompile)
      {
@@ -1574,7 +1629,7 @@ index 79bca37..6e3ac34 100644
          bool loading = *SWA::SGlobals::ms_IsLoading;
          if (!loading && isPrecompiledPipeline)
          {
-@@ -6509,7 +7101,9 @@ static void EnqueueGraphicsPipelineCompilation(
+@@ -6509,7 +7111,9 @@ static void EnqueueGraphicsPipelineCompilation(
              );
          }
          else
@@ -1584,7 +1639,7 @@ index 79bca37..6e3ac34 100644
              if (tokenPair.sharedToken == nullptr && tokenPair.token.type != PipelineTaskType::Null)
                  tokenPair.sharedToken = std::make_shared<PipelineTaskToken>(std::move(tokenPair.token));
  
-@@ -6517,10 +7111,35 @@ static void EnqueueGraphicsPipelineCompilation(
+@@ -6517,10 +7121,35 @@ static void EnqueueGraphicsPipelineCompilation(
              queueItem.pipelineHash = hash;
              queueItem.pipelineState = pipelineState;
              queueItem.token = tokenPair.sharedToken;
@@ -1620,7 +1675,7 @@ index 79bca37..6e3ac34 100644
          }
      }
  
-@@ -7091,27 +7710,85 @@ static void CompileParticleMaterialPipeline(const Hedgehog::Sparkle::CParticleMa
+@@ -7091,27 +7720,85 @@ static void CompileParticleMaterialPipeline(const Hedgehog::Sparkle::CParticleMa
      }
  }
  
@@ -1706,7 +1761,7 @@ index 79bca37..6e3ac34 100644
  }
  
  // CModelData::CheckMadeAll
-@@ -7278,6 +7955,11 @@ static void PipelineTaskConsumerThread()
+@@ -7278,6 +7965,11 @@ static void PipelineTaskConsumerThread()
  
      std::vector<PipelineTask> localPipelineTaskQueue;
      std::unique_ptr<GuestThreadContext> ctx;
@@ -1718,7 +1773,7 @@ index 79bca37..6e3ac34 100644
  
      while (true)
      {
-@@ -7296,9 +7978,26 @@ static void PipelineTaskConsumerThread()
+@@ -7296,9 +7988,26 @@ static void PipelineTaskConsumerThread()
          }
  
          bool allHandled = true;
@@ -1745,7 +1800,7 @@ index 79bca37..6e3ac34 100644
              switch (type)
              {
              case PipelineTaskType::DatabaseData:
-@@ -7363,6 +8062,21 @@ static void PipelineTaskConsumerThread()
+@@ -7363,6 +8072,21 @@ static void PipelineTaskConsumerThread()
                  else
                  {
                      allHandled = false;
@@ -1767,7 +1822,7 @@ index 79bca37..6e3ac34 100644
                  }
  
                  break;
-@@ -7370,6 +8084,9 @@ static void PipelineTaskConsumerThread()
+@@ -7370,6 +8094,9 @@ static void PipelineTaskConsumerThread()
  
              case PipelineTaskType::PrecompilePipelines:
              {
@@ -1777,7 +1832,7 @@ index 79bca37..6e3ac34 100644
                  // Deliberately leaving the type null to account for the enqueue
                  // call not incrementing the compiling pipeline task counter.
                  PipelineTaskTokenPair tokenPair;
-@@ -7518,11 +8235,54 @@ static void PipelineTaskConsumerThread()
+@@ -7518,11 +8245,54 @@ static void PipelineTaskConsumerThread()
                  break;
              }
              }
@@ -1832,7 +1887,7 @@ index 79bca37..6e3ac34 100644
          std::this_thread::yield();
      }
  }
-@@ -8033,3 +8793,6 @@ GUEST_FUNCTION_STUB(sub_82BEA018);
+@@ -8033,3 +8803,6 @@ GUEST_FUNCTION_STUB(sub_82BEA018);
  GUEST_FUNCTION_STUB(sub_82BEA7C0);
  GUEST_FUNCTION_STUB(sub_82BFFF88); // D3DXFilterTexture
  GUEST_FUNCTION_STUB(sub_82BD96D0);

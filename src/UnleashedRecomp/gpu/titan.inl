@@ -1345,6 +1345,12 @@ static bool restartShield = false;
 // death. The player callback consumes it once, with a live context.
 enum class Respawn { Play, Request, Fade, Loading };
 static std::atomic<Respawn> respawn{Respawn::Play};
+static std::atomic<float> deathFade{0.f};
+bool ReadingDeathFade() { return respawn == Respawn::Fade; }
+void ObserveDeathFade(float alpha)
+{
+    if (std::isfinite(alpha)) deathFade = sat(alpha);
+}
 static bool restartLoading()
 {
     return App::s_isLoading && fighting && !leaving;
@@ -1401,7 +1407,7 @@ static void hud(View &g, Battle &b)
         g.box(0, 0, 1280, 720, 0xffffff, ease(elapsed / float(WinFade)));
     }
 }
-void Paint()
+static void paintHud()
 {
     shieldWarmup = false;
     if (restartLoading()) return;
@@ -1485,6 +1491,22 @@ void Paint()
         return;
     }
     hud(*current, *live);
+}
+void Paint()
+{
+    if (!ReadingDeathFade()) return paintHud();
+    auto *draw = ImGui::GetForegroundDrawList();
+    const int first = draw->VtxBuffer.Size;
+    paintHud();
+    // A black screen fade dims the colour of every layer equally. Keep
+    // the alpha of the stacked gauge sprites and leave native UI alone.
+    const float light = 1.f - deathFade.load();
+    for (int i = first; i < draw->VtxBuffer.Size; ++i)
+    {
+        auto &c = draw->VtxBuffer[i].col;
+        c = IM_COL32(int((c & 255) * light), int(((c >> 8) & 255) * light),
+                     int(((c >> 16) & 255) * light), c >> 24);
+    }
 }
 // Submit the frozen world, including beam, impacts and hydras, before the
 // first CSD batch. Native pause tint and prompts then cover every entity.
@@ -2656,7 +2678,9 @@ void TitanUpdateExit(bool loading, const void *scene)
 bool TitanTakeDeath()
 {
     auto expected = TitanNative::Respawn::Request;
-    return TitanNative::respawn.compare_exchange_strong(expected, TitanNative::Respawn::Fade);
+    if (!TitanNative::respawn.compare_exchange_strong(expected, TitanNative::Respawn::Fade)) return false;
+    TitanNative::deathFade = 0.f;
+    return true;
 }
 void TitanRestartCheckpoint()
 {
@@ -2712,10 +2736,21 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
         respawn = Respawn::Play;
     if (respawn != Respawn::Play)
     {
-        if (App::s_isLoading) respawn = Respawn::Loading;
-        if (App::s_isLoading || respawn != Respawn::Loading) return true;
-        retryRequested = true;
-        respawn = Respawn::Play;
+        // Reset on the first loading update. The native wipe can release
+        // the image before the director receives another playable tick.
+        if (App::s_isLoading)
+        {
+            if (respawn == Respawn::Loading) return true;
+            respawn = Respawn::Loading;
+            retryRequested = true;
+        }
+        else
+        {
+            if (respawn != Respawn::Loading) return true;
+            respawn = Respawn::Play;
+            last = Clock::now();
+            if (PhoenixArcade::active) PhoenixArcade::runtime->last = last;
+        }
     }
     if (PhoenixRoute::selected || PhoenixArcade::active)
         return PhoenixArcade::step(start, poll, volume);
@@ -2800,8 +2835,8 @@ bool StepBattle(bool start, unsigned (*poll)(float *, float *, float *, float *)
     unsigned buttons = poll(&x, &y, &rx, &ry);
     taps = TitanFlight::Combat::filter(taps | (buttons & ~old),buttons);
     old = buttons;
-    bool suspended = menu || (buttons & 128) || (Egg::active && App::s_isLoading);
-    if (!suspended && retryRequested.exchange(false))
+    bool suspended = menu || (buttons & 128) || (Egg::active && App::s_isLoading) || respawn == Respawn::Loading;
+    if ((!suspended || respawn == Respawn::Loading) && retryRequested.exchange(false))
     {
         if (!Egg::active)
         {
