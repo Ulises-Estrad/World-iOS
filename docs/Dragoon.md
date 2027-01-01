@@ -28,13 +28,13 @@ Each drill approach takes 43–69 ticks from the ice miss to contact. The windup
 
 You can [attack while steering](SuperCombat.md). Release boost before striking. Taking damage clears all charges. A hit within 14 arena units chips the armor, even between volleys. Landing both punches and both kick arcs earns one charge. Three charges allow Triangle at close range. A successful drill parry keeps the machine still for ten seconds and exposes it to full damage. Steering releases the automatic approach. The parry preserves earned charges. When the window expires, progress on the unfinished round resets and Dragoon powers up again.
 
-Egg Dragoon starts with 9,600 HP. Each hit takes up to 48 HP in flight and 144 HP against the stalled machine. Repeated hits taper as the armor weakens, leaving enough HP for every hit of the finisher. On a clean round with twelve full-strength contacts, each of the 64 Triangle punches takes 23 HP. The barrage lasts 3.3 seconds. Sonic darts across the armor, alternating fists, and returns for the right-hand launch punch.
+Egg Dragoon starts with 9,600 HP. A normal hit takes 48 HP in flight or 144 HP against the stalled machine, down to 1 HP. A full Triangle barrage deals 1,472 HP in 64 punches of 23 HP each. Only the last punch can take the last point. The barrage lasts 3.3 seconds. Sonic darts across the armor, alternating fists, and returns for the right-hand launch punch.
 
-Each completed round takes one third of Eggman’s health. After each of the first two knockbacks, Dragoon repeats the entrance motion. The jets flare as the arms snap apart. The machine turns and settles into its normal hover before winding up again. The drill and the camera swing from the opposite side in round two and switch back for round three. The third barrage launches Dragoon across the cavern, where it explodes.
+Twelve contacts against a stalled Dragoon plus one barrage take 3,200 HP. Extra damage carries over. After each nonlethal knockback, Dragoon repeats the entrance motion. The jets flare as the arms snap apart. The machine turns and settles into its normal hover before winding up again. The drill and the camera swing from the opposite side in round two and switch back for round three. The lethal barrage launches Dragoon across the cavern, where it explodes.
 
 ## Time ranks
 
-The clock starts when the entrance releases control. It stops on the last punch of round three. Boosting, missed attacks, combos, Triangle and both recoveries count toward the time. Pausing stops the simulation. A retry resets the clock. The explosion and Results animation add no time.
+The clock starts when the entrance releases control. It stops on the knockout punch. Boosting, missed attacks, combos, Triangle and all recoveries count toward the time. Pausing stops the simulation. A retry resets the clock. The explosion and Results animation add no time.
 
 | Rank | Latest finish |
 | --- | --- |

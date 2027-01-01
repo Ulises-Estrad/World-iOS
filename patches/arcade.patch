@@ -4082,7 +4082,7 @@ index 817db38..0b3f965 100644
          <true />
          <key>LSApplicationCategoryType</key>
 diff --git a/UnleashedRecomp/res/version.txt b/UnleashedRecomp/res/version.txt
-index d9130f4..9ba9677 100644
+index d9130f4..e34d5e2 100644
 --- a/UnleashedRecomp/res/version.txt
 +++ b/UnleashedRecomp/res/version.txt
 @@ -1,4 +1,4 @@
@@ -4090,7 +4090,7 @@ index d9130f4..9ba9677 100644
  VERSION_MAJOR=1
  VERSION_MINOR=0
 -VERSION_REVISION=3
-+VERSION_REVISION=22
++VERSION_REVISION=23
 diff --git a/UnleashedRecomp/ui/game_window.cpp b/UnleashedRecomp/ui/game_window.cpp
 index 5f1259a..fc2d1f1 100644
 --- a/UnleashedRecomp/ui/game_window.cpp

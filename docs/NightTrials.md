@@ -9,7 +9,7 @@ Open the regular World Map and scroll to the last row in Apotos, Holoska, Empire
 
 Both fights last **three rounds**. Tap **L1 + R1** just before each contact. Use [Super Sonic’s shared moves](SuperCombat.md) while steering. Release boost before striking. You can swing at any distance. Only a connected **× × ○** with both punches and both kick arcs earns a charge. Land three full strings and press **△** in reach to finish the round.
 
-Four consecutive parries stagger the boss for ten seconds. During that opening the boss stops attacking and a full combo does 14% of the round’s health instead of 6%. You keep charges you earned before the stagger. If the boss gets up before you start Triangle, it keeps the damage and your charges reset. The right stick controls the camera.
+Four consecutive parries stagger the boss for ten seconds. During that opening the boss stops attacking. A full combo deals 4⅔ HP to a staggered target and 2 HP to an unguarded moving target. You keep charges you earned before the stagger. If the boss gets up before you start Triangle, it keeps the damage and your charges reset. The right stick controls the camera.
 
 * **Titan** opens each round with an unblockable shockwave. The first follow-up has equal odds of a left-hand sweep or a three-hit mallet attack. Later choices have a 75% chance of switching moves. The mallet stays in the right hand throughout. Each contact counts separately. The fourth consecutive parry staggers Titan immediately, including partway through a mallet sequence.
 * **Big Mother** opens with a body slam. The stretch punches go right, left, right in the first and third rounds and left, right, left in the second. Parry each descending palm, then the spinning sweep. Failing to parry any of the four attacks breaks the streak on both routes.
@@ -33,7 +33,7 @@ The windup varies from one attack to the next. Follow the arm or club as it come
 
 Each encounter has its own timing state. Only entering an attack draws a new timing. Pausing or displaying a frame again cannot change it. The two gaps in Titan’s triple differ by at least seven ticks. The finisher contacts stay on fixed animation keys.
 
-The first two finishers take the health bar to two thirds and one third. The boss gets up and Sonic needs to build three fresh charges. The third finisher leads to Results. Boost remains available during normal flight.
+A full Triangle attack takes 19⅓ HP from the 100 HP gauge. Extra hits carry across the old thirds. A surviving boss gets up and Sonic needs to build three fresh charges. A lethal slam leads to Results. Boost remains available during normal flight.
 
 ## Boss intros
 

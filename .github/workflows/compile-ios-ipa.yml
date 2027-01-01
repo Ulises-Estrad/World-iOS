@@ -102,7 +102,7 @@ jobs:
             "$GITHUB_WORKSPACE/tests/arcade_music_test.cpp" \
             -o "$RUNNER_TEMP/arcade-music-test"
           "$RUNNER_TEMP/arcade-music-test"
-          for test in dragoon_fight dragoon_route dragoon_label; do
+          for test in dragoon_fight dragoon_route dragoon_label triangle_damage super_stage; do
             clang++ -std=c++20 -Wall -Wextra -Werror \
               -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/gpu" \
               -I "$RUNNER_TEMP/UnleashedRecomp/UnleashedRecomp/patches" \
@@ -170,7 +170,7 @@ jobs:
               assert info["CFBundleDisplayName"] == "Sonic World Adventure"
               assert info["CFBundleName"] == "Sonic World Adventure"
               assert info["CFBundleExecutable"] == "Sonic Unleashed"
-              assert info["CFBundleShortVersionString"] == "1.0.22"
+              assert info["CFBundleShortVersionString"] == "1.0.23"
               assert info["CFBundleIdentifier"] == "hedge-dev.UnleashedRecomp"
               assert info["UIFileSharingEnabled"] is False
               assert info["LSSupportsOpeningDocumentsInPlace"] is False
@@ -198,7 +198,8 @@ jobs:
                   b"SoloGaia/Titan.bin",
                   b"ja/triangle_growl",
                   b"M8_11_1 begin",
-                  b"metal-pacing-1.0.22", b"super/jab", b"super/kick", b"super/heavy", b"super/slam",
+                  b"BossSuperTitan", b"BossSuperMother", b"BossSuperGuardian", b"BossSuperMaster", b"BossSuperPhoenix",
+                  b"metal-pacing-1.0.23", b"super/jab", b"super/kick", b"super/heavy", b"super/slam",
                   b"checkpoint_batch_discarded", b"checkpoint_part_saved", b"acquire_over16ms=",
                   b"shield_budget_frames=", b"day_budget_frames=", b"slowest_acquire_ms=",
                   b"mixed_boss=", b"vertex_id=", b"variant_id=",

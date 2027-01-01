@@ -117,6 +117,11 @@ struct Fight : TitanFlight::Combat
         return hits;
     }();
     static constexpr int LastPunch=Contacts.back();
+    // Keep the three stalled XXO strings + barrage total. Every barrage
+    // punches for the same amount, including across an armour boundary.
+    static constexpr int BarrageDamage=RoundHP-Required*4*StrikeDamage;
+    static constexpr int PunchDamage=BarrageDamage/int(Contacts.size());
+    static_assert(PunchDamage*int(Contacts.size())==BarrageDamage);
     static constexpr float ArenaRadius = 25.f, IceSpeed = 3.05f, Cruise = TitanFlight::Cruise;
     // The mantle is ten units below the original origin. Raise the flight
     // volume together with the intro, aim limits and stagger positions.
@@ -260,6 +265,12 @@ struct Fight : TitanFlight::Combat
     }
     int bossPoints() const { return (Rounds-round)*RoundHP - roundDamage; }
     float bossHealth() const { return 100.f*bossPoints()/BossHP; }
+    void settleDamage()
+    {
+        const int spent=roundDamage/RoundHP;
+        round+=spent;
+        roundDamage-=spent*RoundHP;
+    }
     void hitArmour(int barrageIndex = -1)
     {
         if (!vulnerable() && !(barrageIndex<0 && canStrike() && withinReach())) return;
@@ -270,9 +281,8 @@ struct Fight : TitanFlight::Combat
         }
         else
         {
-            // Integer division reserves the last point for the last punch
-            // even when there are fewer HP than contacts in the barrage.
-            roundDamage += (RoundHP-roundDamage)/(int(Contacts.size())-barrageIndex);
+            const int reserve=barrageIndex==int(Contacts.size())-1 ? 0 : 1;
+            roundDamage += std::min(PunchDamage,std::max(0,bossPoints()-reserve));
         }
     }
     void enter(Phase next)
@@ -291,9 +301,7 @@ struct Fight : TitanFlight::Combat
             if (!ready()) return;
             // Normal hits can cross armour segments. Commit those only now,
             // without changing the drill side or cannon pattern mid-attack.
-            const int spent=roundDamage/RoundHP;
-            round+=spent;
-            roundDamage-=spent*RoundHP;
+            settleDamage();
             shots={};
             beamCount=0;
             malfunction=true;
@@ -875,7 +883,7 @@ struct Fight : TitanFlight::Combat
             enter(Phase::Storm);
             // Aim the last combination above the lower ring of rocks.
             Point level=unit({direction.x,0,direction.z});
-            direction=unit(level+Point{0,lastRound() ? .14f : .04f,0});
+            direction=unit(level+Point{0,bossPoints()<=BarrageDamage ? .14f : .04f,0});
             cue=Cue::Flurry;
             return;
         }
@@ -1127,8 +1135,8 @@ struct Fight : TitanFlight::Combat
                 {
                     // This same contact releases the machine. No extra
                     // wind-up, enlarged projection or attached push.
-                    ++round;
-                    roundDamage=charges=0;
+                    settleDamage();
+                    charges=0;
                     enter(finishing() ? Phase::Launch : Phase::Knockback);
                     pose=contactPose(i);
                     break;

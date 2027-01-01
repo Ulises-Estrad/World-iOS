@@ -64,3 +64,18 @@ the original expression on Results.
 Egg Dragoon can be overtaken
 during cannon fire. Release boost before attacking and keep steering to stay
 within reach. A successful drill parry opens the stationary attack window.
+
+## Standalone Super Sonic stages
+
+Each of these World Map choices calls its own native entry and creates a stage document for its own country. The [route table](../src/UnleashedRecomp/patches/super_stage.h) maps those entries to the names below. Loading, pause, retry, rank and return to the map use the stage's native sequence.
+
+| Encounter | Map call | Stage name |
+| --- | --- | --- |
+| Titan | `GoToMykonosETF` | `BossSuperTitan` |
+| Big Mother | `GoToSnowETF` | `BossSuperMother` |
+| Master | `GoToNYETF` | `BossSuperMaster` |
+| Dark Guardian | `GoToPetraBoss` | `BossSuperGuardian` |
+| Dark Gaia Phoenix | `GoToChinaBoss` | `BossSuperPhoenix` |
+| Egg Dragoon | `GoToEggManLandBoss` | `BossEggDragoon` |
+
+The five new stages still read the common player data in `#BossEggDragoon`. That pack supplies stage settings, lighting, Super Sonic and the HUD. It contains no boss director, terrain or cutscene. Identify an encounter from the document and the active fight in the frame log. Reading that shared pack by itself cannot identify a fight.

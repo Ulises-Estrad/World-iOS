@@ -1,5 +1,6 @@
 #pragma once
 #include "super_records.h"
+#include "super_stage.h"
 #include <atomic>
 #include <cstdint>
 #include <mutex>
@@ -13,8 +14,7 @@ namespace PhoenixRoute
 {
 inline constexpr char resultBank[] = "bgm_sys_result";
 
-// Only the courtyard is visible on this route. These emitters belong to
-// the shield arena that supplies the player, clock and Results director.
+// Keep the shield emitters out of standalone Super Sonic stages.
 inline constexpr bool hiddenArenaEffect(std::string_view name)
 {
     return name.starts_with("boss_dg1_map_") || name == "boss_dg2_barrier_open" ||
@@ -50,8 +50,8 @@ inline constexpr std::uint32_t timeRank(float seconds)
 inline constexpr std::string_view sequence = "GoToChinaBoss";
 inline constexpr unsigned trialFor(std::string_view seq)
 {
-    return seq == "GoToMykonosETF" ? 1 : seq == "GoToSnowETF" ? 2 :
-           seq == "GoToNYETF" ? 4 : seq == "GoToPetraBoss" ? 8 : 0;
+    const auto* mission = SuperStage::forSequence(seq);
+    return mission ? mission->trial : 0;
 }
 inline std::atomic<unsigned> trial{0}, trialCatalog{0}, trialSequences{0};
 inline bool trialsInstalled(const std::filesystem::path &root, unsigned route = 1)
@@ -238,17 +238,57 @@ inline void prepare(std::string_view filename, char *bytes, size_t size)
         if (compact.find(row) != compact.npos && replace(bytes + day, original.size(), compact))
             catalogReady = true;
     }
-    constexpr std::string_view suffix=".seq.xml";
-    const auto slot = filename.ends_with(suffix) ? trialFor(filename.substr(0,filename.size()-suffix.size())) : 0u;
-    if ((slot && xml.find("<MicroSequence>") != xml.npos) ||
-        (filename == "GoToChinaBoss.seq.xml" && xml.find("SR_Usual_ChinaNightBoss") != xml.npos))
+    if (filename == "ArchiveTree.xml")
     {
-        // The existing Super Sonic document supplies the timer, pause, retry and native
-        // results dispatch. No night stage, Werehog scripts or story clear/autosave.
-        constexpr std::string_view route =
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?><MicroSequence>"
-            "<SequenceUnit><type>MicroSequence</type><param><FileName>SR_EnterEggManLandBoss</FileName></"
-            "param></SequenceUnit>"
+        // These nodes use the same player resources as Dragoon. Register
+        // them in the main tree, which has room after removing indentation.
+        const auto at = xml.find("<Include>OtherArchiveTree.xml</Include>");
+        const auto boss = xml.find("<Value>BossEggDragoon</Value>");
+        if (at == xml.npos || boss == xml.npos || boss >= at) return;
+        std::string tree(xml);
+        for (auto& mission : SuperStage::missions)
+        {
+            if (xml.find(mission.archive) != xml.npos) return;
+            tree.insert(at, SuperStage::node(mission.archive));
+        }
+        // The native boss lookup expands BossCommon from the Boss
+        // parameter list before it looks up the stage resources.
+        for (auto& mission : SuperStage::missions)
+            tree.insert(boss, "<Value>" + std::string(mission.archive) + "</Value>");
+        std::erase(tree, '\t');
+        std::erase(tree, '\r');
+        std::erase(tree, '\n');
+        // The original night route also claimed the player pack. Keeping
+        // that link would pull in the Werehog and Eggmanland enemy banks.
+        constexpr std::string_view night =
+            "<Node><DefArchive>ActN_EggmanLand_Boss</DefArchive>"
+            "<DefAppend>ActN_EggmanLand_Boss</DefAppend><Append>EvilActionCommonGeneral</Append></Node>";
+        if (const auto pos = tree.find(night); pos != tree.npos) tree.erase(pos, night.size());
+        if (replace(bytes, size, tree)) SuperStage::archives = true;
+        return;
+    }
+    constexpr std::string_view suffix = ".seq.xml";
+    if (!filename.ends_with(suffix)) return;
+    const auto stem = filename.substr(0, filename.size()-suffix.size());
+    for (auto& mission : SuperStage::missions)
+    {
+        if (stem != mission.entry) continue;
+        const auto original = "<ArchiveName>" + std::string(mission.original) + "</ArchiveName>";
+        if (xml.find(original) != xml.npos &&
+            replace(bytes, size, SuperStage::stage(mission.country, mission.archive)))
+            SuperStage::entries.fetch_or(mission.bit());
+        return;
+    }
+    const auto* mission = SuperStage::forSequence(stem);
+    if (!mission) return;
+    const auto slot = mission->trial;
+    if ((slot && xml.find("<MicroSequence>") != xml.npos) ||
+        (!slot && xml.find("SR_Usual_ChinaNightBoss") != xml.npos))
+    {
+        std::string route = R"(<?xml version="1.0" encoding="utf-8"?><MicroSequence>)"
+            "<SequenceUnit><type>MicroSequence</type><param><FileName>";
+        route.append(mission->entry);
+        route += "</FileName></param></SequenceUnit>"
             "<SequenceUnit><type>RegisterClearFlag</type><param><FlagName /></param></SequenceUnit>"
             "<SequenceUnit><type>WaitStageEnd</type><param><WhenTerminate>GoToWorldMap</WhenTerminate>"
             "<WhenAbort>GoToWorldMap</WhenAbort></param></SequenceUnit>"

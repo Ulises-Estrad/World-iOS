@@ -469,7 +469,8 @@ bool installed(const ArcadeNative::Stage& stage) {
         !DragoonRoute::arenaAvailable(GetGamePath())) return false;
     if (trial && (!(trial & PhoenixRoute::trialCatalog & PhoenixRoute::trialSequences) ||
                   !PhoenixRoute::trialsInstalled(GetGamePath(), trial))) return false;
-    if (trial || stage.sequence == PhoenixRoute::sequence) return PhoenixRoute::available(GetGamePath());
+    if (trial || stage.sequence == PhoenixRoute::sequence)
+        return SuperStage::ready(stage.sequence) && PhoenixRoute::available(GetGamePath());
     if (stage.sequence == DragoonRoute::sequence) return DragoonRoute::available(GetGamePath());
     return true;
 }

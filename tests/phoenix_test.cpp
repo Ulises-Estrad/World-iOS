@@ -1244,10 +1244,16 @@ int main()
             b.advance({});
             float amount = health - b.bossHealth();
             if (b.phase == Phase::Down)
-                assert(amount > maxPass && b.passHits == Fight::Passes);
+            {
+                assert(b.passHits == Fight::Passes && amount > 0);
+                if (!last) assert(amount > maxPass);
+                assert(std::abs(b.bossHealth() - std::max(0.f, remaining - 58.f/3)) < .001f);
+            }
             else if (b.passHits != hits)
             {
-                assert(b.passHits == hits + 1 && amount > 0 && cueCount(b, "super/kick") == 1);
+                assert(b.passHits == hits + 1 && cueCount(b, "super/kick") == 1);
+                const float expected = std::max(1.f, remaining - (29.f/3)*b.passHits/Fight::Passes);
+                assert(std::abs(b.bossHealth()-expected) < .001f);
                 maxPass = std::max(maxPass, amount);
             }
             else
@@ -1300,7 +1306,9 @@ int main()
             assert(b.effectIndex == waves + (b.phase == Phase::Ignite ? 1 : 0));
         }
         assert(rises == int(!last));
-        remaining = 100.f * (Fight::Rounds - r - 1) / Fight::Rounds;
+        // The opening kick and single jab also landed. Preserve those
+        // contacts after the fixed finisher and across the recovery.
+        remaining = std::max(0.f, remaining - 58.f/3);
         assert(std::abs(b.bossHealth() - remaining) < .001f);
         assert(last ? (faded >= 70 && white == 1 && b.whiteout() == 1) : (!faded && !white));
         assert(frames == (last ? Fight::Knockout : Fight::Recover) + 2);

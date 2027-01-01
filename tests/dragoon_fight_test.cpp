@@ -1004,7 +1004,8 @@ static void earlyTriangle()
             if (f.cue!=Cue::Punch) assert(delta==0);
             else
             {
-                assert(delta==pool/64 || delta==(pool+63)/64);
+                const int floor = count == 63 ? 0 : 1;
+                assert(delta == std::min(23,hp-floor));
                 ++count;
             }
         }

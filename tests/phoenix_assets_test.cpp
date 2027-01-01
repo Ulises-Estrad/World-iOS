@@ -459,6 +459,7 @@ static void checkFinalGlide()
         {
             Fight b;
             b.round = Fight::Rounds - 1;
+            b.normalHit(42); // Three complete open-target strings before the lethal glide.
             b.origin = Y * 22 + Z * radius;
             b.axis = Fight::approach(b.origin, radial(i * Pi / 20), 10, 59);
             b.side = cross(Y, b.axis);
@@ -867,7 +868,8 @@ int main(int argc, char **argv)
     assert(catalogReady && stage.find("<dayBoss>") < stage.find("</day>"));
     std::string launch = "SR_Usual_ChinaNightBoss" + std::string(600, ' ');
     prepare("GoToChinaBoss.seq.xml", launch.data(), launch.size());
-    assert(sequenceReady && launch.find("SR_EnterEggManLandBoss") != launch.npos);
+    assert(sequenceReady && launch.find("SR_EnterChinaNightBoss") != launch.npos);
+    assert(launch.find("SR_EnterEggManLandBoss") == launch.npos);
     assert(launch.find("AutoSave") == launch.npos);
     if (argc != 4)
         return 0;

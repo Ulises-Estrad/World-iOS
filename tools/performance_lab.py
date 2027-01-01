@@ -2,7 +2,7 @@
 
 Only the explicit ``profile`` subcommand writes to the phone. Collect never
 changes phone files; analyze works offline and never imports device libraries.
-Build 1.0.22 defaults to profile "retry" when its profile file is absent.
+Build 1.0.23 defaults to profile "retry" when its profile file is absent.
 Invalid file contents fall back to baseline. This helper never writes a default.
 """
 from __future__ import annotations
@@ -146,11 +146,36 @@ def context_reasons(record: dict[str, Any]) -> list[str]:
     return reasons
 
 
+BOSS_NAMES = {
+    "titan": "Titan", "mother": "Big Mother", "master": "Master",
+    "phoenix": "Dark Gaia Phoenix", "guardian": "Dark Guardian",
+    "egg_dragoon": "Egg Dragoon", "gaia_duel": "Perfect Dark Gaia (duel)",
+    "gaia_shield": "Perfect Dark Gaia (shield)",
+}
+STAGE_BOSSES = {
+    "BossSuperTitan": "titan", "BossSuperMother": "mother", "BossSuperMaster": "master",
+    "BossSuperPhoenix": "phoenix", "BossSuperGuardian": "guardian",
+}
+
+
+def encounter_name(stage: str, boss: str) -> str:
+    # Builds through 90 used BossEggDragoon as the document name for
+    # six missions. In older logs it cannot identify the actual opponent.
+    if boss in BOSS_NAMES:
+        return BOSS_NAMES[boss]
+    if stage in STAGE_BOSSES:
+        return BOSS_NAMES[STAGE_BOSSES[stage]]
+    return "Shared Super Sonic arena" if stage == "BossEggDragoon" else stage
+
+
 def frame_reasons(record: dict[str, Any]) -> list[str]:
     reasons = context_reasons(record)
     if record.get("configuration_invalid"):
         reasons.append("invalid_or_conflicting_configuration")
     data = record["data"]
+    expected = STAGE_BOSSES.get(record["prefix"]["stage"])
+    if expected and data.get("boss") not in (None, expected, "results"):
+        reasons.append("boss_stage_mismatch")
     if is_true(data.get("mixed_boss")):
         reasons.append("mixed_boss")
     if data.get("boss") == "results":
@@ -313,7 +338,8 @@ def summarize(lines: list[str]) -> dict[str, Any]:
         total_seconds = sum(durations)
         frame_count = sum(int(f["data"]["frames"]) for f in frames)
         p95 = [float(f["data"]["frame_p95_ms"]) for f in frames]
-        result = {"build": key[0], "profile": key[1], "stage": key[2], "boss": key[-3],
+        result = {"build": key[0], "profile": key[1], "encounter": encounter_name(key[2], key[-3]),
+                  "stage": key[2], "boss": key[-3],
                   "settings": dict(zip(SETTINGS, key[3:3 + len(SETTINGS)])),
                   "thermal": key[3 + len(SETTINGS)], "source_sha": key[-2], "bundle_version": key[-1],
                   "sessions": sorted({f["prefix"]["session"] for f in frames}),

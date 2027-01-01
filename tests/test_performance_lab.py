@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from performance_lab import SETTINGS, frame_reasons, group_key, summarize
+from performance_lab import SETTINGS, encounter_name, frame_reasons, group_key, summarize
 
 
 class EncounterWindows(unittest.TestCase):
@@ -26,6 +26,20 @@ class EncounterWindows(unittest.TestCase):
         self.assertNotIn(group_key(self.sample()), groups)
         self.assertFalse(frame_reasons(self.sample()))
         self.assertFalse(frame_reasons(self.sample(boss="master", mixed_boss="false")))
+
+    def test_named_stages_and_the_legacy_shared_pack(self):
+        self.assertEqual(encounter_name("BossEggDragoon", "titan"), "Titan")
+        self.assertEqual(encounter_name("BossEggDragoon", "egg_dragoon"), "Egg Dragoon")
+        self.assertEqual(encounter_name("BossEggDragoon", "unreported"), "Shared Super Sonic arena")
+        for suffix, boss, name in (("Titan", "titan", "Titan"), ("Mother", "mother", "Big Mother"),
+                                   ("Master", "master", "Master"), ("Phoenix", "phoenix", "Dark Gaia Phoenix"),
+                                   ("Guardian", "guardian", "Dark Guardian")):
+            r = self.sample(boss=boss)
+            r["prefix"]["stage"] = "BossSuper" + suffix
+            self.assertEqual(encounter_name(r["prefix"]["stage"], "unreported"), name)
+            self.assertFalse(frame_reasons(r))
+            r["data"]["boss"] = "egg_dragoon"
+            self.assertIn("boss_stage_mismatch", frame_reasons(r))
 
     def test_exclude_handoffs_and_rank(self):
         self.assertIn("mixed_boss", frame_reasons(self.sample(mixed_boss="true")))

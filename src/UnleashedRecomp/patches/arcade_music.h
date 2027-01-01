@@ -115,7 +115,16 @@ inline void ObserveBossArchive(std::string_view name)
         else if (name=="WorldMap" || name.starts_with("Act") || name.starts_with("BossDarkGaia") ||
                  name=="BossFinalDarkGaia") selectDayBoss(Slot::None);
     }
-    const bool arena = name == "BossEggDragoon";
+    const auto* mission = SuperStage::forArchive(name);
+    const bool arena = mission || name == "BossEggDragoon";
+    // Reconstruct a direct launch or reload from its placement archive.
+    // Common player assets must never switch the selected mission.
+    if (stage && mission)
+    {
+        PhoenixRoute::trial = mission->trial;
+        PhoenixRoute::selected = true;
+        DragoonRoute::selected = false;
+    }
     const bool shield = name == "BossFinalDarkGaia";
     const bool run = name == "BossDarkGaia1_1Run" || name == "BossDarkGaia1_2Run" ||
                      name == "BossDarkGaia1_3Run" || name == "BossDarkGaia1_1Air";

@@ -12,6 +12,18 @@ Titan, Big Mother, Dark Gaia Phoenix, Egg Dragoon, Master, Dark Guardian and Per
 
 Each swing animates at any distance. The boss supplies its own contact test. Flames punish a connected hit on the Phoenix. Parrying makes Titan, Big Mother and Dragoon easier to hit. Perfect Dark Gaia checks the actual projected strikes against its eyes.
 
+## Damage and recovery
+
+A charged Triangle has fixed power. Normal attacks can bring an enemy down to 1 HP. Only the final Triangle contact can finish the fight. Overkill stops at zero.
+
+| Encounter | Triangle damage | Full health |
+| --- | ---: | ---: |
+| Titan, Big Mother, Master, Dark Guardian, Dark Gaia Phoenix | 19⅓ | 100 |
+| Egg Dragoon | 64 × 23 = 1,472 | 9,600 |
+| Perfect Dark Gaia | 4 × 240 = 960 | 9,600 |
+
+On the five 100 HP gauges, three full combinations against a staggered boss deal 14 HP. Adding Triangle makes 33⅓ HP. Extra hits carry over when the boss gets up. Master can regain health with a successful heal. A heal has no effect on the power of the next Triangle.
+
 ## Flight effects
 
 The Super Sonic actor launches and stops the original `sp_sonic_boost` in the game’s particle manager. The shared renderer maps the five cone meshes and the two native force-aura emitters into the active flight camera. The game still animates their textures, opacity and sparks. Keep whole particle batches together to preserve their spacing around the torso.

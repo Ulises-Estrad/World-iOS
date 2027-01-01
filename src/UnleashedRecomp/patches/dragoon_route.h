@@ -1,6 +1,7 @@
 #pragma once
 
 #include "super_records.h"
+#include "super_stage.h"
 #include <atomic>
 #include <cstring>
 #include <filesystem>
@@ -62,13 +63,7 @@ inline void prepare(std::string_view name, char *data, size_t size)
     std::string_view xml(data, size);
     if (name == "OtherArchiveTree.xml")
     {
-        // Use the retail Dragoon slot for the standalone Super Sonic missions.
-        // Only the player and common action resources belong to this stage.
-        constexpr std::string_view node =
-            "<Node><Tag><Key>Player</Key><Value>SuperSonic</Value></Tag>"
-            "<Tag><Key>Type</Key><Value>Act</Value></Tag><UsageDefault>Stage</UsageDefault>"
-            "<Archive>BossEggDragoon</Archive><Append>SuperSonic</Append>"
-            "<Append>SonicActionCommonGeneral</Append></Node>";
+        const auto node = SuperStage::node("BossEggDragoon");
         const auto at = xml.find("<Node>");
         if (at == xml.npos || xml.find("<Archive>BossEggDragoon</Archive>") != xml.npos) return;
         std::string tree(xml);
@@ -84,17 +79,7 @@ inline void prepare(std::string_view name, char *data, size_t size)
     }
     if (name == "SR_EnterEggManLandBoss.seq.xml" && xml.find("<ArchiveName>BossEggDragoon</ArchiveName>") != xml.npos)
     {
-        constexpr std::string_view stage =
-            R"(<?xml version="1.0" encoding="utf-8"?><MicroSequence>)"
-            "<SequenceUnit><type>SetFlag</type><param><FlagName>iFlag_LoadingDisplayType</FlagName>"
-            "<FlagValue>3</FlagValue></param></SequenceUnit>"
-            "<SequenceUnit><type>ChangeStage</type><param><StageType>Action</StageType>"
-            "<CountryName>EggManLand</CountryName><ArchiveName>BossEggDragoon</ArchiveName>"
-            "<SettingName>Stage</SettingName><IsEvil>false</IsEvil><LoadingResourceID>L3</LoadingResourceID>"
-            "<RankTable><S>100000</S><A>90000</A><B>80000</B><C>70000</C><D>60000</D><E>0</E></RankTable>"
-            "<BaseTime>1300</BaseTime></param></SequenceUnit>"
-            "<SequenceUnit><type>SetPresence</type><param><Area>EggManLand</Area><State>Boss</State>"
-            "</param></SequenceUnit></MicroSequence>";
+        const auto stage = SuperStage::stage("EggManLand", "BossEggDragoon");
         if (stage.size() > size) return;
         std::memcpy(data,stage.data(),stage.size());
         std::memset(data+stage.size(),' ',size-stage.size());

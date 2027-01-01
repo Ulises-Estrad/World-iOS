@@ -461,7 +461,11 @@ struct Fight : TitanFlight::Combat
     {
         return phase == Phase::Arrival ? frame - Roar : -1;
     }
-    static constexpr int Rounds = 3;
+    static constexpr int Rounds = 3, Segment = 100;
+    static constexpr int JabPower = 3, KickPower = 4;
+    // Preserve the original open-target XXO x3 + Triangle total. Carry
+    // any extra damage or missed power into the next attack cycle.
+    static constexpr int TrianglePower = Segment - Required * (2 * JabPower + 2 * KickPower);
     static constexpr int ClimbOut = 58, BankTime = 36, Impact = 66, CameraLead = 19;
     static constexpr int IgniteTime = 84;
     static constexpr int Land = 54, RetryFade = Land + 34, RetryTime = RetryFade + 32;
@@ -634,31 +638,38 @@ struct Fight : TitanFlight::Combat
         int age = frame - (trial ? introDuration() - NameTime : NameStart);
         return phase == Phase::Arrival && age >= 0 && age < NameTime ? age : -1;
     }
+    int remainingUnits() const { return (Rounds - round) * Segment - comboDamage; }
     bool finalRound() const
     {
+        if (phase == Phase::Rush) return remainingUnits() <= TrianglePower;
+        if (phase == Phase::Down || phase == Phase::Results) return finishTime != 0;
         return round == Rounds - 1;
     }
     int depletedSegments() const
     {
-        return std::min(comboDamage / 100, Rounds - 1 - round);
+        return std::clamp(comboDamage / Segment, 0, Rounds - 1 - round);
+    }
+    void settleDamage()
+    {
+        // Change attack patterns only at a safe animation boundary.
+        const int spent = depletedSegments();
+        round += spent;
+        comboDamage -= spent * Segment;
     }
     void normalHit(int power)
     {
         const int previous = depletedSegments();
-        comboDamage = std::min(100 * (Rounds - round), comboDamage + power);
+        comboDamage += std::min(power, std::max(0, remainingUnits() - Rounds));
         if (previous != depletedSegments()) city.restored = 0;
     }
     float bossHealth() const
     {
         if (finishTime) return 0.f;
-        constexpr float slice = 100.f / Rounds;
-        const int spent = depletedSegments();
-        const float floor = (Rounds - 1 - round - spent) * slice;
-        if (phase == Phase::Down) return floor;
-        const float left = .01f * (100 - (comboDamage - 100 * spent)) * (slice + city.restored);
         const float passes = trial == 1 ? float(TitanBlows.size()) : float(Passes);
-        // Only the last Triangle impact may take the last point.
-        return std::max(1.f, floor + left * (1.f - .5f * passHits / passes));
+        // The passes animate the first half. Book the entire fixed amount
+        // once, on entering Down. Only that last impact can take the last HP.
+        const float preview = phase == Phase::Rush ? .5f * TrianglePower * passHits / passes : 0.f;
+        return std::max(1.f, (remainingUnits() - preview) / Rounds);
     }
     float eyeClosure() const
     {
@@ -912,9 +923,7 @@ struct Fight : TitanFlight::Combat
         {
             // Commit spent segments only on a valid Triangle. This keeps a
             // current dive, parry and combo on their original animation clock.
-            const int spent = depletedSegments();
-            round += spent;
-            comboDamage -= spent * 100;
+            settleDamage();
             launchLift = bodyLift();
             liveFinish = !vulnerable();
             if (liveFinish)
@@ -935,8 +944,6 @@ struct Fight : TitanFlight::Combat
         {
         case Phase::Ignite:
             view = {};
-            if (!timedRecovery)
-                comboDamage = 0;
             if (timedRecovery)
             {
                 cue("bird/storm1", .51f);
@@ -1009,6 +1016,8 @@ struct Fight : TitanFlight::Combat
             cue("triangle_fx", .44f);
             break;
         case Phase::Down:
+            comboDamage += std::min(TrianglePower, remainingUnits());
+            if (remainingUnits() == 0) finishTime = tick;
             landed(SuperImpact::Weight::Finish, 1, "super/slam", .74f);
             if(!wizard())cue("shockwave", .52f);
             if (!trial) cue(finalRound() ? "bird/dead2" : "bird/damage2", .67f);
@@ -1297,7 +1306,7 @@ struct Fight : TitanFlight::Combat
         if(cityTrial && trial==2)cityPressure();
         if(cityTrial && trial==2 && city.move==Move::Guarded)return;
         bool gained=connect(beat);
-        const int power = vulnerable() ? (beat<2 ? 3 : 4) : (beat<2 ? 1 : 2);
+        const int power = vulnerable() ? (beat<2 ? JabPower : KickPower) : (beat<2 ? 1 : 2);
         normalHit(power);
         hitFlash = 9;
         staggerTick = tick;
@@ -1439,8 +1448,6 @@ struct Fight : TitanFlight::Combat
             bird = slamBird(frame - Slam);
         if (frame == Slam)
         {
-            if (finalRound())
-                finishTime = tick;
             enter(Phase::Down);
             hitFlash = 4;
         }
@@ -1456,7 +1463,7 @@ struct Fight : TitanFlight::Combat
             cue("bird/storm1", .51f);
         if (!finalRound() && frame >= Recover)
         {
-            ++round;
+            settleDamage();
             heading = -axis;
             enter(Phase::Ignite);
         }
@@ -2144,7 +2151,6 @@ struct Fight : TitanFlight::Combat
         {
             bird = titan ? trialPos(0, 2.8f, -10.2f) : trialPos(0, 4.8f, -.9f);
             sonic = nightExit(0);
-            if (finalRound()) finishTime = tick;
             enter(Phase::Down);
             hitFlash = 5;
             if (!titan)
@@ -2187,10 +2193,10 @@ struct Fight : TitanFlight::Combat
             if (frame == trialRiseStart()+12) cue("swipe", .4f);
             if (u >= 1)
             {
-                ++round;
+                settleDamage();
                 court = stance;
                 strikes = guards = dives = 0;
-                charges = passHits = comboDamage = 0;
+                charges = passHits = 0;
                 staggerPower = 0;
                 look = axis;
                 view = {};
@@ -2234,7 +2240,8 @@ struct Fight : TitanFlight::Combat
         bool approach=false;
         float stride=0, walkWeight=0;
         Vec plant{},forward=Z, launch{},origin{},collision{},strike{},returnPoint{};
-        float angle=Pi, restored=0;
+        float angle=Pi;
+        int restored=0;
     } city;
     static constexpr float MageSize=10.35f, GuardianSize=7.65f;
     bool wizard() const {return cityTrial && trial==1;}
@@ -2531,7 +2538,14 @@ struct Fight : TitanFlight::Combat
             bird=lerp(q.origin,{},ease((t-13)/115.f))+Y*cityHeight();
             if(t==10)cue(heal?"trial/m18":"trial/m19",.68f);
             if(t==93){
-                if(heal){q.restored=std::min(9.f,q.restored+6.f);++q.healCount;}
+                if (heal)
+                {
+                    // Healing adds actual HP. It must not scale later hits.
+                    const int gain = std::min(6, 9 - q.restored);
+                    q.restored += gain;
+                    comboDamage = std::max(-round * Segment, comboDamage - gain * Rounds);
+                    ++q.healCount;
+                }
                 else {q.empowered=true;++q.buffCount;}
             }
             if(t>=162)cityBegin(q.fireFirst?Move::Fire:Move::Thunder);
@@ -2973,8 +2987,7 @@ struct Fight : TitanFlight::Combat
             }
             const bool contact=wizard()?beat==LiftHit:(beat==GuardianContact||beat==GuardianContact+25);
             if(contact||beat==lastImpact()){
-                // The volley removes one third of the remaining round HP.
-                // Entering Down on the second hit awards the rest.
+                // Each contact previews a fixed portion of the attack.
                 passHits+=2;
                 Vec hit=flat(bird)+Y*((wizard()?10.8f:7.92f)+spearLift());
                 fx(Effect::Hit,hit);
@@ -2983,7 +2996,6 @@ struct Fight : TitanFlight::Combat
                     landed(SuperImpact::Weight::Heavy, passHits == 2 ? -1 : 1, "super/heavy", .49f);
             }
             if(beat>=lastImpact()){
-                if(finalRound())finishTime=tick;
                 enter(Phase::Down);cityBegin(Move::Land);q.forward=axis;
                 cue(wizard()?"trial/m24":"trial/g31",.67f);
             }
@@ -3031,7 +3043,7 @@ struct Fight : TitanFlight::Combat
         if(finalRound()){
             if(t>=(wizard()?224:198))enter(Phase::Results);
         }else if(t>=(wizard()?MageRecover:GuardianReturn)){
-            ++round;q.restored=0;comboDamage=charges=passHits=guards=0;clearCombo();
+            settleDamage();q.restored=0;charges=passHits=guards=0;clearCombo();
             cityCycle();
             if(!wizard())cityBegin(Move::Storm);
         }
