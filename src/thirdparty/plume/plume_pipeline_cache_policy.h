@@ -8,6 +8,21 @@
 namespace plume::pipeline_cache {
     inline constexpr size_t MaxPendingDescriptors = 1024;
     inline constexpr uint64_t MaxArchiveBytes = 64ull * 1024 * 1024;
+    // Keep successful batches immutable. Bound the entire set, including
+    // existing parts that this device cannot load.
+    inline constexpr size_t MaxArchiveParts = 16;
+    struct ArchiveBudget {
+        size_t next = 0;
+        uint64_t used = 0;
+        constexpr bool fits(uint64_t bytes) const {
+            return next < MaxArchiveParts && used < MaxArchiveBytes &&
+                   bytes > 0 && bytes <= MaxArchiveBytes - used;
+        }
+        constexpr void account(size_t index, uint64_t bytes) {
+            next = index + 1;
+            used += bytes > MaxArchiveBytes - used ? MaxArchiveBytes - used : bytes;
+        }
+    };
     inline constexpr uint64_t HarvestBudgetNanoseconds = 5ull * 1000 * 1000 * 1000;
     // A failed pipeline batch is disposable. Do not retry filesystem errors
     // or spend every subsequent loading screen retrying a broken compiler.

@@ -18,6 +18,22 @@ static_assert(!ValidNamespace("ba8a62ccc235ae139e63b7900d99b2b816aeb0c1-shader/v
 static_assert(HarvestBudgetNanoseconds == 5000000000ull);
 
 int main() {
+    ArchiveBudget budget;
+    assert(!budget.fits(0) && budget.fits(MaxArchiveBytes));
+    budget.account(0, 11946400);
+    assert(budget.fits(2048)); // A small second batch can follow a large first one.
+    assert(!budget.fits(MaxArchiveBytes - budget.used + 1));
+    budget.account(1, MaxArchiveBytes - budget.used);
+    assert(!budget.fits(1));
+    budget = {};
+    // A missing or rejected part must never cause a later one to be overwritten.
+    budget.account(5, 256);
+    assert(budget.next == 6 && budget.used == 256);
+    budget.account(MaxArchiveParts - 1, 1024);
+    assert(!budget.fits(1));
+    budget = {};
+    budget.account(0, UINT64_MAX);
+    assert(!budget.fits(1) && budget.used == MaxArchiveBytes);
     CheckpointFailures failures;
     assert(failures.canContinue(true));
     assert(failures.canContinue(true));

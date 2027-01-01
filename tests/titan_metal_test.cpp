@@ -5,7 +5,18 @@
 int main()
 {
     using namespace TitanMetal;
-    ShieldBlurBudget budget;
+    static_assert(dayCourse("ActD_SubMykonos_01") && dayCourse("ActD_MykonosAct5"));
+    static_assert(dayCourse("BossDarkGaia1_3Run"));
+    static_assert(!dayCourse("unknown") && !dayCourse("WorldMap") && !dayCourse("BossEggDragoon"));
+    static_assert(!dayCourse("BossFinalDarkGaia") && !dayCourse("ActN_MykonosAct1"));
+    BlurBudget budget;
+    // Apotos Act 3. Waiting on the display alone keeps blur. Sustained GPU
+    // overload can shed it. A pause, restart or stage switch resets the policy.
+    assert(!budget.update(true, 60, 51, 11.6));
+    assert(!budget.update(true, 60, 52, 11.7));
+    assert(!budget.update(true, 60, 42.5, 16.3));
+    assert(budget.update(true, 60, 40.1, 17.6));
+    assert(!budget.update(false, 60, 0, 0));
     assert(!budget.update(true, 60, 40, 19)); // isolated spike
     assert(!budget.update(true, 60, 59, 16));
     assert(!budget.update(true, 60, 45, 10)); // CPU/display stalls alone

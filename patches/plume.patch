@@ -1,10 +1,11 @@
 diff --git a/plume_metal.cpp b/plume_metal.cpp
-index 2abe67c..3b7cddf 100644
+index 2abe67c..7b96293 100644
 --- a/plume_metal.cpp
 +++ b/plume_metal.cpp
-@@ -16,7 +16,16 @@
+@@ -16,7 +16,17 @@
  
  #include <algorithm>
++#include <array>
 +#include <chrono>
 +#include <cstdio>
 +#include <deque>
@@ -19,7 +20,7 @@ index 2abe67c..3b7cddf 100644
 +#include "plume_pipeline_cache_policy.h"
  
  extern "C" {
-@@ -26,4 +35,363 @@ extern "C" {
+@@ -26,4 +36,399 @@ extern "C" {
  
  namespace plume {
 +    struct MetalAutoreleasePool {
@@ -28,8 +29,8 @@ index 2abe67c..3b7cddf 100644
 +        ~MetalAutoreleasePool() { objc_autoreleasePoolPop(pool); }
 +    };
 +
-+    // One device owns one archive. Gameplay only reads it; descriptor harvesting
-+    // and serialization are restricted to the host's explicit loading checkpoint.
++    // Each successful loading checkpoint contributes one immutable archive.
++    // Gameplay searches the published set while a later batch is collected.
 +    // A cache error must never remove a draw or replace a pipeline's descriptor.
 +    struct MetalPipelineArchive {
 +        using Clock = std::chrono::steady_clock;
@@ -49,13 +50,19 @@ index 2abe67c..3b7cddf 100644
 +        };
 +
 +        MTL::Device* device; // Owner MetalDevice outlives this manager.
-+        MTL::BinaryArchive* archive = nullptr;
-+        mutable std::shared_mutex archiveMutex;
++        // The NSArray retains all published archives. Only the checkpoint
++        // writer touches members or the budget, even when compiles overlap it.
++        std::array<const NS::Object*, pipeline_cache::MaxArchiveParts> members{};
++        size_t memberCount = 0;
++        NS::SharedPtr<NS::Array> archives;
++        pipeline_cache::ArchiveBudget budget;
++        std::mutex checkpointMutex;
++        std::shared_mutex archiveMutex;
 +        std::mutex pendingMutex;
 +        std::deque<PendingDescriptor> pending;
-+        std::filesystem::path file;
++        std::filesystem::path root;
 +        std::string key = "none";
-+        pipeline_cache::CheckpointFailures failures; // Exclusive archive lock only.
++        pipeline_cache::CheckpointFailures failures; // Only the checkpoint writer mutates this.
 +        std::atomic<bool> enabled{false};
 +        std::atomic<bool> collecting{false};
 +        std::atomic<const char*> status{"unconfigured"};
@@ -88,6 +95,24 @@ index 2abe67c..3b7cddf 100644
 +                error && error->domain() ? error->domain()->utf8String() : "none");
 +        }
 +
++        std::filesystem::path partFile(size_t index) const {
++            return root / ("metal3-" + key + (index ? "-" + std::to_string(index) : "") + ".metallib");
++        }
++
++        NS::SharedPtr<NS::Array> including(MTL::BinaryArchive* part) const {
++            if (memberCount >= members.size()) return {};
++            auto all = members;
++            all[memberCount] = part;
++            return NS::TransferPtr(NS::Array::alloc()->init(all.data(), memberCount + 1));
++        }
++
++        void publish(MTL::BinaryArchive* part, NS::SharedPtr<NS::Array> updated, uint64_t bytes) {
++            std::unique_lock lock(archiveMutex);
++            members[memberCount++] = part;
++            archives = std::move(updated);
++            increment(archiveBytes, bytes);
++        }
++
 +        MetalPipelineArchive(MTL::Device* value, const std::string& directory, const std::string& nameSpace) : device(value) {
 +            MetalAutoreleasePool releasePool;
 +#if !PLUME_IOS
@@ -105,7 +130,7 @@ index 2abe67c..3b7cddf 100644
 +                status = "invalid_identity";
 +                return;
 +            }
-+            const std::filesystem::path root(directory);
++            root = std::filesystem::path(directory);
 +            if (!root.is_absolute()) {
 +                status = "invalid_directory";
 +                return;
@@ -117,47 +142,48 @@ index 2abe67c..3b7cddf 100644
 +                return;
 +            }
 +            key = pipeline_cache::CacheKey(nameSpace, device->name()->utf8String(), machine, osBuild);
-+            file = root / ("metal3-" + key + ".metallib");
-+            auto* descriptor = MTL::BinaryArchiveDescriptor::alloc()->init();
-+            NS::Error* error = nullptr;
-+            const bool exists = std::filesystem::exists(file, ec);
-+            if (exists && !ec) {
-+                const auto bytes = std::filesystem::file_size(file, ec);
-+                if (!ec && pipeline_cache::ValidArchiveSize(bytes)) {
-+                    descriptor->setUrl(url(file));
-+                    archive = device->newBinaryArchive(descriptor, &error);
-+                    if (archive != nullptr) {
-+                        increment(loads);
-+                        archiveBytes = bytes;
-+                        status = "loaded";
++            bool writable = true;
++            for (size_t i = 0; i < pipeline_cache::MaxArchiveParts; ++i) {
++                const auto file = partFile(i);
++                if (!std::filesystem::exists(file, ec)) {
++                    if (ec) {
++                        writable = false;
++                        increment(loadErrors);
++                        log("part_stat_failed");
 +                    }
++                    continue;
 +                }
-+                if (archive == nullptr) {
++                const auto bytes = std::filesystem::file_size(file, ec);
++                const bool fits = !ec && budget.fits(bytes);
++                budget.account(i, bytes);
++                if (!fits) {
++                    increment(loadErrors);
++                    log("part_size_rejected");
++                    continue;
++                }
++                auto descriptor = NS::TransferPtr(MTL::BinaryArchiveDescriptor::alloc()->init());
++                descriptor->setUrl(url(file));
++                NS::Error* error = nullptr;
++                auto part = NS::TransferPtr(device->newBinaryArchive(descriptor.get(), &error));
++                if (!part) {
 +                    increment(loadErrors);
 +                    log("load_rejected_fallback", error);
++                    continue;
 +                }
-+            } else if (ec) {
-+                increment(loadErrors);
-+                log("load_io_fallback");
++                auto updated = including(part.get());
++                if (!updated) {
++                    increment(loadErrors);
++                    log("part_list_failed");
++                    continue;
++                }
++                publish(part.get(), std::move(updated), bytes);
++                increment(loads);
 +            }
-+            if (archive == nullptr) {
-+                descriptor->setUrl(nullptr);
-+                error = nullptr;
-+                archive = device->newBinaryArchive(descriptor, &error);
-+                status = archive ? "cold" : "archive_unavailable";
-+                if (!archive) log("create_failed_fallback", error);
-+            }
-+            descriptor->release();
-+            enabled.store(archive != nullptr, std::memory_order_release);
-+            collecting.store(archive != nullptr, std::memory_order_release);
-+            log(archive ? "configured" : "disabled");
-+        }
-+
-+        ~MetalPipelineArchive() {
-+            // The host destroys the device after its compilation users are done.
-+            // No shutdown serialization: iOS can terminate without this callback.
-+            pending.clear();
-+            if (archive) archive->release();
++            writable = writable && budget.fits(1);
++            enabled.store(memberCount || writable, std::memory_order_release);
++            collecting.store(writable, std::memory_order_release);
++            status = writable ? (memberCount ? "loaded" : "cold") : "parts_read_only";
++            log("parts_configured");
 +        }
 +
 +        template<class Descriptor>
@@ -188,8 +214,8 @@ index 2abe67c..3b7cddf 100644
 +        MTL::RenderPipelineState* create(MTL::RenderPipelineDescriptor* descriptor, NS::Error** error) {
 +            {
 +                std::shared_lock lock(archiveMutex);
-+                if (archive) {
-+                    descriptor->setBinaryArchives(NS::Array::array(archive));
++                if (archives) {
++                    descriptor->setBinaryArchives(archives.get());
 +                    NS::Error* lookupError = nullptr;
 +                    const auto start = Clock::now();
 +                    auto* state = device->newRenderPipelineState(descriptor, MTL::PipelineOptionFailOnBinaryArchiveMiss, nullptr, &lookupError);
@@ -217,8 +243,8 @@ index 2abe67c..3b7cddf 100644
 +        MTL::ComputePipelineState* create(MTL::ComputePipelineDescriptor* descriptor, NS::Error** error) {
 +            {
 +                std::shared_lock lock(archiveMutex);
-+                if (archive) {
-+                    descriptor->setBinaryArchives(NS::Array::array(archive));
++                if (archives) {
++                    descriptor->setBinaryArchives(archives.get());
 +                    NS::Error* lookupError = nullptr;
 +                    const auto start = Clock::now();
 +                    auto* state = device->newComputePipelineState(descriptor, MTL::PipelineOptionFailOnBinaryArchiveMiss, nullptr, &lookupError);
@@ -251,11 +277,10 @@ index 2abe67c..3b7cddf 100644
 +
 +        void checkpoint() {
 +            MetalAutoreleasePool releasePool;
-+            // Mutating or serializing an archive cannot overlap lookup on that
-+            // archive. This is not resourcesMutex and fallback compiles remain
-+            // parallel, with their descriptors queued for the next checkpoint.
-+            std::unique_lock lock(archiveMutex);
-+            if (!archive || !collecting.load(std::memory_order_acquire)) return;
++            // One writer at a time. Lookups continue using immutable parts
++            // while Metal harvests and serializes this new batch.
++            std::lock_guard checkpointLock(checkpointMutex);
++            if (!collecting.load(std::memory_order_acquire)) return;
 +            std::deque<PendingDescriptor> batch;
 +            {
 +                std::lock_guard queueLock(pendingMutex);
@@ -264,11 +289,12 @@ index 2abe67c..3b7cddf 100644
 +            }
 +            increment(checkpoints);
 +            if (batch.empty()) return;
-+            // A failed serialize must not poison future checkpoints or change
-+            // live lookups. Seed a separate writer from the last good file.
++            // Fresh archives saved on device. Reopening a saved file as the
++            // writer repeatedly failed during serialization, even with seven
++            // new descriptors. Never serialize earlier pipelines a second time.
++            const auto file = partFile(budget.next);
 +            NS::Error* openError = nullptr;
 +            auto writerDesc = NS::TransferPtr(MTL::BinaryArchiveDescriptor::alloc()->init());
-+            if (archiveBytes.load(std::memory_order_relaxed)) writerDesc->setUrl(url(file));
 +            auto writer = NS::TransferPtr(device->newBinaryArchive(writerDesc.get(), &openError));
 +            if (!writer) {
 +                increment(loadErrors);
@@ -321,8 +347,8 @@ index 2abe67c..3b7cddf 100644
 +            harvestInFlight = 0;
 +            if (!added) return;
 +
-+            // Same-directory unique temporary + POSIX rename preserves the old
-+            // mapped archive until a complete new file is ready. No frame IO.
++            // Publish the new part only after a successful save, validation
++            // and atomic rename. Earlier parts stay in place on every failure.
 +            const auto temporary = std::filesystem::path(file.string() + "." +
 +                std::to_string(NS::ProcessInfo::processInfo()->processIdentifier()) + "." +
 +                std::to_string(Clock::now().time_since_epoch().count()) + ".tmp");
@@ -332,19 +358,30 @@ index 2abe67c..3b7cddf 100644
 +            increment(serializeNs, elapsed(serializeStart));
 +            std::error_code ec;
 +            const uint64_t bytes = success ? std::filesystem::file_size(temporary, ec) : 0;
-+            const auto previous = archiveBytes.load(std::memory_order_relaxed);
-+            success = success && !ec && pipeline_cache::ValidArchiveSize(bytes) && bytes >= previous;
-+            if (success) success = std::rename(temporary.c_str(), file.c_str()) == 0;
++            if (success && !ec && bytes && !budget.fits(bytes)) {
++                increment(dropped, added);
++                std::filesystem::remove(temporary, ec);
++                status = "parts_read_only";
++                log("checkpoint_budget_full");
++                stopCollecting();
++                return;
++            }
++            success = success && !ec && budget.fits(bytes);
++            NS::SharedPtr<NS::Array> updated;
++            if (success) updated = including(writer.get());
++            if (success) success = updated && std::rename(temporary.c_str(), file.c_str()) == 0;
 +            if (success) {
-+                archive->release();
-+                archive = writer.get();
-+                writer.detach();
++                publish(writer.get(), std::move(updated), bytes);
++                budget.account(budget.next, bytes);
 +                increment(harvested, added);
 +                increment(saves);
-+                archiveBytes = bytes;
 +                failures.saved();
 +                status = "saved";
-+                log("checkpoint_saved");
++                log("checkpoint_part_saved");
++                if (!budget.fits(1)) {
++                    status = "parts_read_only";
++                    stopCollecting();
++                }
 +            } else {
 +                increment(saveErrors);
 +                increment(dropped, added);
@@ -370,20 +407,20 @@ index 2abe67c..3b7cddf 100644
 +            const auto read = [](const std::atomic<uint64_t>& value) { return static_cast<unsigned long long>(value.load(std::memory_order_relaxed)); };
 +            char buffer[2048];
 +            std::snprintf(buffer, sizeof(buffer),
-+                "IOS-SHADER-ARCHIVE v1 enabled=%u collecting=%u status=%s key=%s loads=%llu load_errors=%llu hits=%llu misses_or_errors=%llu fallback_compiles=%llu fallback_failures=%llu queued=%llu pending=%llu dropped=%llu harvested=%llu harvest_errors=%llu saves=%llu save_errors=%llu archive_bytes=%llu checkpoints=%llu lookup_ns=%llu fallback_ns=%llu harvest_ns=%llu serialize_ns=%llu pending_limit=%llu archive_limit=%llu harvest_inflight=%llu harvest_budget_yields=%llu",
++                "IOS-SHADER-ARCHIVE v1 enabled=%u collecting=%u status=%s key=%s loads=%llu load_errors=%llu hits=%llu misses_or_errors=%llu fallback_compiles=%llu fallback_failures=%llu queued=%llu pending=%llu dropped=%llu harvested=%llu harvest_errors=%llu saves=%llu save_errors=%llu archive_bytes=%llu checkpoints=%llu lookup_ns=%llu fallback_ns=%llu harvest_ns=%llu serialize_ns=%llu pending_limit=%llu archive_limit=%llu harvest_inflight=%llu harvest_budget_yields=%llu parts=%llu",
 +                unsigned(enabled.load(std::memory_order_acquire)), unsigned(collecting.load(std::memory_order_acquire)), status.load(std::memory_order_relaxed), key.c_str(),
 +                read(loads), read(loadErrors), read(hits), read(missesOrErrors), read(fallbackCompiles), read(fallbackFailures),
 +                read(queued), read(pendingCount), read(dropped), read(harvested), read(harvestErrors), read(saves), read(saveErrors),
 +                read(archiveBytes), read(checkpoints), read(lookupNs), read(fallbackNs), read(harvestNs), read(serializeNs),
 +                static_cast<unsigned long long>(pipeline_cache::MaxPendingDescriptors), static_cast<unsigned long long>(pipeline_cache::MaxArchiveBytes),
-+                read(harvestInFlight), read(harvestBudgetYields));
++                read(harvestInFlight), read(harvestBudgetYields), read(loads) + read(saves));
 +            return buffer;
 +        }
 +    };
 +
      // MARK: - Constants
  
-@@ -44,4 +412,31 @@ namespace plume {
+@@ -44,4 +449,31 @@ namespace plume {
      }
  
 +    // Preserve the descriptor's original defaults exactly. In particular, this
@@ -415,7 +452,7 @@ index 2abe67c..3b7cddf 100644
 +
      uint64_t createClearPipelineKey(MTL::RenderPipelineDescriptor *pipelineDesc, bool depthWriteEnabled, bool stencilWriteEnabled) {
          auto colorFormat = [&](uint32_t index) {
-@@ -968,22 +1363,4 @@ namespace plume {
+@@ -968,22 +1400,4 @@ namespace plume {
      }
  
 -    // This structure should be used to wrap any public APIs, constructors or
@@ -438,21 +475,21 @@ index 2abe67c..3b7cddf 100644
 -
      // MARK: - Helper Structures
  
-@@ -1457,5 +1834,5 @@ namespace plume {
+@@ -1457,5 +1871,5 @@ namespace plume {
          // State variables, initialized here to be reused in encoder re-binding
          NS::Error *error = nullptr;
 -        state.pipelineState = device->mtl->newComputePipelineState(descriptor, MTL::PipelineOptionNone, nullptr, &error);
 +        state.pipelineState = device->createCachedComputePipeline(descriptor, &error);
          state.threadGroupSizeX = desc.threadGroupSizeX;
          state.threadGroupSizeY = desc.threadGroupSizeY;
-@@ -1605,5 +1982,5 @@ namespace plume {
+@@ -1605,5 +2019,5 @@ namespace plume {
          state.depthClipMode = (desc.depthClipEnabled) ? MTL::DepthClipModeClip : MTL::DepthClipModeClamp;
          state.winding = mapFrontFace(desc.frontFace);
 -        state.renderPipelineState = device->mtl->newRenderPipelineState(descriptor, &error);
 +        state.renderPipelineState = device->createCachedRenderPipeline(descriptor, &error);
          state.primitiveType = mapPrimitiveType(desc.primitiveTopology);
          state.stencilReference = desc.stencilEnabled ? desc.stencilReference : 0;
-@@ -1620,4 +1997,12 @@ namespace plume {
+@@ -1620,4 +2034,12 @@ namespace plume {
          if (error != nullptr) {
              fprintf(stderr, "MTLDevice newRenderPipelineState: failed with error %s.\n", error->localizedDescription()->utf8String());
 +            fprintf(stderr, "METAL-PIPELINE vertex=%s\n",
@@ -465,14 +502,14 @@ index 2abe67c..3b7cddf 100644
 +            }
              return;
          }
-@@ -1942,5 +2327,5 @@ namespace plume {
+@@ -1942,5 +2364,5 @@ namespace plume {
  
          MetalAutoreleasePool releasePool;
 -        const MetalDrawable &drawable = drawables[textureIndex];
 +        MetalDrawable &drawable = drawables[textureIndex];
          assert(drawable.mtl != nullptr && "Cannot present without a valid drawable.");
  
-@@ -1958,6 +2343,9 @@ namespace plume {
+@@ -1958,6 +2380,9 @@ namespace plume {
  
          // According to Apple, presenting via scheduled handler is more performant than using the presentDrawable method.
 -        // We grab the underlying drawable because we might've acquired a new one by now and the old one would have been released.
@@ -484,27 +521,27 @@ index 2abe67c..3b7cddf 100644
 +        currentAvailableDrawableIndex = (textureIndex + 1) % MAX_DRAWABLES;
          presentBuffer->addScheduledHandler([drawableMtl](MTL::CommandBuffer* cmdBuffer) {
              drawableMtl->present();
-@@ -1965,5 +2353,4 @@ namespace plume {
+@@ -1965,5 +2390,4 @@ namespace plume {
  
          presentBuffer->addCompletedHandler([drawableMtl, presentId, this](MTL::CommandBuffer* cmdBuffer) {
 -            currentAvailableDrawableIndex = (currentAvailableDrawableIndex + 1) % MAX_DRAWABLES;
              drawableMtl->release();
  
-@@ -1975,4 +2362,6 @@ namespace plume {
+@@ -1975,4 +2399,6 @@ namespace plume {
          });
  
 +        performance::count(performance::presentCommandBufferCommits);
 +        performance::count(performance::commandBufferCommits);
          presentBuffer->commit();
  
-@@ -2056,4 +2445,6 @@ namespace plume {
+@@ -2056,4 +2482,6 @@ namespace plume {
          acquireBuffer->enqueue();
          acquireBuffer->encodeSignalEvent(interfaceSemaphore->mtl, interfaceSemaphore->mtlEventValue);
 +        performance::count(performance::acquireCommandBufferCommits);
 +        performance::count(performance::commandBufferCommits);
          acquireBuffer->commit();
  
-@@ -2064,7 +2455,6 @@ namespace plume {
+@@ -2064,7 +2492,6 @@ namespace plume {
          }
  
 -        // Set the texture index and drawable data
@@ -513,14 +550,14 @@ index 2abe67c..3b7cddf 100644
 +        MetalDrawable &drawable = drawables[*textureIndex];
          drawable.desc.width = width;
          drawable.desc.height = height;
-@@ -2072,5 +2462,5 @@ namespace plume {
+@@ -2072,5 +2499,5 @@ namespace plume {
          drawable.desc.format = mapRenderFormat(nextDrawable->texture()->pixelFormat());
          if (drawable.mtl) {
 -            // Release our reference before replacing.
 +            // A reset can discard a frame without ever presenting it.
              drawable.mtl->release();
          }
-@@ -2122,9 +2512,11 @@ namespace plume {
+@@ -2122,9 +2549,11 @@ namespace plume {
          depthAttachmentReadOnly = desc.depthAttachmentReadOnly;
  
 -        const MetalTexture *firstTexture = nullptr;
@@ -534,7 +571,7 @@ index 2abe67c..3b7cddf 100644
 +            const ExtendedRenderTexture *colorAttachment = colorAttachmentView ? colorAttachmentView->parentTexture : static_cast<const ExtendedRenderTexture *>(desc.colorAttachments[i]);
              assert((colorAttachment->desc.flags & RenderTextureFlag::RENDER_TARGET) && "Color attachment must be a render target.");
  
-@@ -2244,4 +2636,7 @@ namespace plume {
+@@ -2244,4 +2673,7 @@ namespace plume {
          MetalAutoreleasePool releasePool;
  
 +        // A list that was never committed still owns its temporary states.
@@ -542,13 +579,13 @@ index 2abe67c..3b7cddf 100644
 +
          if (mtl != nullptr) {
              mtl->release();
-@@ -2259,4 +2654,5 @@ namespace plume {
+@@ -2259,4 +2691,5 @@ namespace plume {
      void MetalCommandList::begin() {
          assert(mtl == nullptr);
 +        assert(transientColorClearDepthStates.empty());
  
          MetalAutoreleasePool releasePool;
-@@ -2294,4 +2690,15 @@ namespace plume {
+@@ -2294,4 +2727,15 @@ namespace plume {
  
      void MetalCommandList::commit() {
 +        if (!transientColorClearDepthStates.empty()) {
@@ -564,19 +601,19 @@ index 2abe67c..3b7cddf 100644
 +        performance::count(performance::commandBufferCommits);
          mtl->commit();
          mtl->release();
-@@ -2783,4 +3190,5 @@ namespace plume {
+@@ -2783,4 +3227,5 @@ namespace plume {
          MetalAutoreleasePool releasePool;
          if (clearRectsCount == 0) {
 +            performance::count(performance::fullColorClears);
              pendingClears.initialAction[attachmentIndex] = MTL::LoadActionClear;
              pendingClears.clearValues[attachmentIndex].color = colorValue;
-@@ -2790,4 +3198,5 @@ namespace plume {
+@@ -2790,4 +3235,5 @@ namespace plume {
  
          // For partial clears, do our own quad-based clear
 +        performance::count(performance::partialColorClears);
          checkActiveRenderEncoder();
  
-@@ -2809,14 +3218,19 @@ namespace plume {
+@@ -2809,14 +3255,19 @@ namespace plume {
          // Set pixel format for depth attachment if we have one, with write disabled
          if (targetFramebuffer->depthAttachment.format != RenderFormat::UNKNOWN) {
 +            performance::count(performance::partialColorClearsWithDepth);
@@ -602,19 +639,19 @@ index 2abe67c..3b7cddf 100644
 +            }
          }
  
-@@ -2873,4 +3287,5 @@ namespace plume {
+@@ -2873,4 +3324,5 @@ namespace plume {
              // For full framebuffer clears, use the more efficient load action clear
              if (clearRectsCount == 0) {
 +                performance::count(performance::fullDepthStencilClears);
                  const size_t depthIndex = targetFramebuffer->colorAttachments.size();
  
-@@ -2890,4 +3305,5 @@ namespace plume {
+@@ -2890,4 +3342,5 @@ namespace plume {
  
              // For partial clears, do our own quad-based clear
 +            performance::count(performance::partialDepthStencilClears);
              checkActiveRenderEncoder();
  
-@@ -2984,15 +3400,21 @@ namespace plume {
+@@ -2984,15 +3437,21 @@ namespace plume {
  
          MetalAutoreleasePool releasePool;
 +        // Swap-chain drawables and allocated textures are sibling types.
@@ -643,14 +680,14 @@ index 2abe67c..3b7cddf 100644
 +            const MetalBuffer *srcBuffer = static_cast<const MetalBuffer *>(srcLocation.buffer);
              assert(srcBuffer != nullptr);
  
-@@ -3017,5 +3439,5 @@ namespace plume {
+@@ -3017,5 +3476,5 @@ namespace plume {
                  bytesPerImage,
                  size,
 -                dstTexture->mtl,
 +                dst,
                  dstLocation.subresource.arrayIndex,
                  dstLocation.subresource.mipLevel,
-@@ -3041,10 +3463,10 @@ namespace plume {
+@@ -3041,10 +3500,10 @@ namespace plume {
  
              activeBlitEncoder->copyFromTexture(
 -                srcTexture->mtl,                    // source texture
@@ -663,7 +700,7 @@ index 2abe67c..3b7cddf 100644
 +                dst,                    // destination texture
                  dstLocation.subresource.arrayIndex, // destination slice (baseArrayLayer)
                  dstLocation.subresource.mipLevel,   // destination mipmap level
-@@ -3071,26 +3493,37 @@ namespace plume {
+@@ -3071,26 +3530,37 @@ namespace plume {
      }
  
 -    void MetalCommandList::copyTexture(const RenderTexture *dstTexture, const RenderTexture *srcTexture) {
@@ -697,11 +734,11 @@ index 2abe67c..3b7cddf 100644
 -        assert(srcTexture != nullptr);
 +        resolveColor(dstTexture, srcTexture, false);
 +    }
-+
+ 
 +    bool MetalCommandList::resolveAndKeep(const RenderTexture *dstTexture, const RenderTexture *srcTexture) {
 +        return resolveColor(dstTexture, srcTexture, true);
 +    }
- 
++
 +    bool MetalCommandList::resolveColor(const RenderTexture *dstTexture, const RenderTexture *srcTexture, bool preserve) {
          MetalAutoreleasePool releasePool;
 -        const MetalTexture *dst = static_cast<const MetalTexture *>(dstTexture);
@@ -713,7 +750,7 @@ index 2abe67c..3b7cddf 100644
 +            src->pixelFormat() != dst->pixelFormat()) return false;
  
          // For full texture resolves, use the more efficient render pass resolve
-@@ -3103,35 +3536,33 @@ namespace plume {
+@@ -3103,35 +3573,33 @@ namespace plume {
          MTL::RenderPassColorAttachmentDescriptor *colorAttachment = renderPassDescriptor->colorAttachments()->object(0);
  
 -        colorAttachment->setTexture(src->mtl);
@@ -762,13 +799,13 @@ index 2abe67c..3b7cddf 100644
 +          static_cast<uint32_t>(srcRect->bottom) == src->height()));
  
          if (canUseFullResolve) {
-@@ -3140,4 +3571,5 @@ namespace plume {
+@@ -3140,4 +3608,5 @@ namespace plume {
          }
  
 +        if (!(dst->usage() & MTL::TextureUsageShaderWrite)) return;
          endOtherEncoders(EncoderType::Resolve);
          checkActiveResolveTextureComputeEncoder();
-@@ -3147,6 +3579,6 @@ namespace plume {
+@@ -3147,6 +3616,6 @@ namespace plume {
          uint32_t srcX = 0;
          uint32_t srcY = 0;
 -        uint32_t width = src->mtl->width();
@@ -777,7 +814,7 @@ index 2abe67c..3b7cddf 100644
 +        uint32_t height = src->height();
  
          if (srcRect != nullptr) {
-@@ -3171,6 +3603,6 @@ namespace plume {
+@@ -3171,6 +3640,6 @@ namespace plume {
          };
  
 -        activeResolveComputeEncoder->setTexture(src->mtl, 0);
@@ -786,20 +823,20 @@ index 2abe67c..3b7cddf 100644
 +        activeResolveComputeEncoder->setTexture(dst, 1);
          activeResolveComputeEncoder->setBytes(&params, sizeof(params), 0);
  
-@@ -3375,4 +3807,5 @@ namespace plume {
+@@ -3375,4 +3844,5 @@ namespace plume {
  
              activeRenderEncoder = mtl->renderCommandEncoder(renderDescriptor);
 +            performance::count(performance::renderEncoderStarts);
              activeRenderEncoder->setLabel(MTLSTR("Graphics Render Encoder"));
  
-@@ -3696,4 +4129,6 @@ namespace plume {
+@@ -3696,4 +4166,6 @@ namespace plume {
          }
  
 +        performance::count(performance::queueWaitCommandBufferCommits);
 +        performance::count(performance::commandBufferCommits);
          cmdBuffer->commit();
  
-@@ -3797,5 +4232,12 @@ namespace plume {
+@@ -3797,5 +4269,12 @@ namespace plume {
          const std::string deviceName(mtl->name()->utf8String());
          description.name = deviceName;
 +#if PLUME_IOS
@@ -812,13 +849,13 @@ index 2abe67c..3b7cddf 100644
 +#endif
          description.driverVersion = 1; // Unavailable
          description.vendor = mtl->supportsFamily(MTL::GPUFamilyApple1) ? RenderDeviceVendor::APPLE : getRenderDeviceVendor(mtl->registryID());
-@@ -3857,4 +4299,5 @@ namespace plume {
+@@ -3857,4 +4336,5 @@ namespace plume {
      MetalDevice::~MetalDevice() {
          MetalAutoreleasePool releasePool;
 +        pipelineArchive.reset();
          if (timestampCounterSet != nullptr) {
              timestampCounterSet->release();
-@@ -3869,4 +4312,8 @@ namespace plume {
+@@ -3869,4 +4349,8 @@ namespace plume {
          clearColorFunction->release();
          clearDepthFunction->release();
 +        if (colorClearNoWriteState != nullptr) {
@@ -827,7 +864,7 @@ index 2abe67c..3b7cddf 100644
 +        }
          sharedBlitDescriptor->release();
  
-@@ -3879,4 +4326,25 @@ namespace plume {
+@@ -3879,4 +4363,25 @@ namespace plume {
      }
  
 +    void MetalDevice::configurePipelineCache(const std::string& directory, const std::string& namespaceKey) {
@@ -853,7 +890,7 @@ index 2abe67c..3b7cddf 100644
 +
      std::unique_ptr<RenderDescriptorSet> MetalDevice::createDescriptorSet(const RenderDescriptorSetDesc &desc) {
          return std::make_unique<MetalDescriptorSet>(this, desc);
-@@ -4110,4 +4578,10 @@ namespace plume {
+@@ -4110,4 +4615,10 @@ namespace plume {
          clearDepthFunction = clearShaderLibrary->newFunction(MTLSTR("clearDepthFrag"));
  
 +        // Immutable and device-owned, like the other cached pipeline states.
@@ -864,7 +901,7 @@ index 2abe67c..3b7cddf 100644
 +
          // Create depth stencil clear states
          MTL::StencilDescriptor *stencilDescriptor = MTL::StencilDescriptor::alloc()->init();
-@@ -4161,5 +4635,7 @@ namespace plume {
+@@ -4161,5 +4672,7 @@ namespace plume {
              if (residencySet != nullptr) {
                  residencySet->addAllocation(resource);
 +                performance::count(performance::residencyAdds);
@@ -872,7 +909,7 @@ index 2abe67c..3b7cddf 100644
 +                performance::count(performance::residencyCommits);
              }
              if (addressable) {
-@@ -4174,5 +4650,7 @@ namespace plume {
+@@ -4174,5 +4687,7 @@ namespace plume {
              if (residencySet != nullptr) {
                  residencySet->removeAllocation(resource);
 +                performance::count(performance::residencyRemoves);

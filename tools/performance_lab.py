@@ -2,7 +2,7 @@
 
 Only the explicit ``profile`` subcommand writes to the phone. Collect never
 changes phone files; analyze works offline and never imports device libraries.
-Build 1.0.20 defaults to profile "retry" when its profile file is absent.
+Build 1.0.21 defaults to profile "retry" when its profile file is absent.
 Invalid file contents fall back to baseline. This helper never writes a default.
 """
 from __future__ import annotations
@@ -151,6 +151,10 @@ def frame_reasons(record: dict[str, Any]) -> list[str]:
     if record.get("configuration_invalid"):
         reasons.append("invalid_or_conflicting_configuration")
     data = record["data"]
+    if is_true(data.get("mixed_boss")):
+        reasons.append("mixed_boss")
+    if data.get("boss") == "results":
+        reasons.append("results")
     for key in ("mixed_stage", "loading_seen", "paused_seen"):
         if is_true(data.get(key)):
             reasons.append(key)
@@ -179,7 +183,7 @@ def group_key(record: dict[str, Any]) -> tuple[str, ...]:
     prefix, data = record["prefix"], record["data"]
     return (prefix["build"], prefix["profile"], prefix["stage"],
             *(data[key] for key in SETTINGS), data["thermal"],
-            record["source_sha"], record["bundle_version"])
+            data.get("boss", "unreported"), record["source_sha"], record["bundle_version"])
 
 
 def summarize(lines: list[str]) -> dict[str, Any]:
@@ -303,7 +307,7 @@ def summarize(lines: list[str]) -> dict[str, Any]:
         total_seconds = sum(durations)
         frame_count = sum(int(f["data"]["frames"]) for f in frames)
         p95 = [float(f["data"]["frame_p95_ms"]) for f in frames]
-        result = {"build": key[0], "profile": key[1], "stage": key[2],
+        result = {"build": key[0], "profile": key[1], "stage": key[2], "boss": key[-3],
                   "settings": dict(zip(SETTINGS, key[3:3 + len(SETTINGS)])),
                   "thermal": key[3 + len(SETTINGS)], "source_sha": key[-2], "bundle_version": key[-1],
                   "sessions": sorted({f["prefix"]["session"] for f in frames}),

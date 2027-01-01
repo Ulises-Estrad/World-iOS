@@ -1,18 +1,24 @@
 #pragma once
 #include <cstdint>
+#include <string_view>
 
 namespace TitanMetal
 {
-// One sample per second of uninterrupted shield play. Ignore an isolated
+constexpr bool dayCourse(std::string_view stage)
+{
+    return stage.starts_with("ActD_") || stage.starts_with("BossDarkGaia1_");
+}
+
+// One sample per second of uninterrupted play. Ignore an isolated
 // hitch. Require sustained headroom before restoring the optional blur pass.
-struct ShieldBlurBudget
+struct BlurBudget
 {
     unsigned slow = 0, recovered = 0;
     bool skip = false;
 
-    bool update(bool shieldPlay, int limit, double fps, double gpuMs)
+    bool update(bool eligible, int limit, double fps, double gpuMs)
     {
-        if (!shieldPlay || limit != 60)
+        if (!eligible || limit != 60)
         {
             *this = {};
             return false;

@@ -1,6 +1,7 @@
 #pragma once
 #ifdef UNLEASHED_RECOMP_IOS
 #include "performance_profile.h"
+#include "titan_metal.h"
 #include <plume_performance.h>
 #include <os/logger.h>
 #include <user/paths.h>
@@ -15,7 +16,7 @@
 
 namespace IOSPerformance
 {
-inline constexpr const char* Build = "metal-pacing-1.0.20";
+inline constexpr const char* Build = "metal-pacing-1.0.21";
 struct Config
 {
     bool retryBackoff = false;
@@ -72,7 +73,9 @@ inline size_t recordBytes = 0;
 inline constexpr size_t RecordLimit = 8 * 1024 * 1024;
 inline std::string session = "uninitialized";
 inline std::string stage = "unknown";
-inline std::atomic_bool finalGaia{false}, thermalPressure{false}, shieldOverBudget{false};
+inline std::atomic_bool finalGaia{false}, thermalPressure{false}, dayStage{false};
+// An old decision cannot survive a pause, load, movie or stage transition.
+inline std::atomic<uint64_t> blurBudgetEpoch{UINT64_MAX};
 inline std::string movie = "none";
 inline std::atomic<bool> loading{true}, paused{false}, suspended{false};
 inline std::atomic<uint64_t> stageEpoch{0};
@@ -152,7 +155,7 @@ inline void ObserveStage(const char* name)
         std::lock_guard lock(recordMutex);
         if (next == stage) return;
         stage = next;
-        shieldOverBudget.store(false, std::memory_order_relaxed);
+        dayStage.store(TitanMetal::dayCourse(stage), std::memory_order_relaxed);
         finalGaia.store(stage=="BossFinalDarkGaia", std::memory_order_relaxed);
         stageEpoch.fetch_add(1, std::memory_order_acq_rel);
     }

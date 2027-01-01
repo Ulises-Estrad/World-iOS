@@ -2929,3 +2929,27 @@ bool TitanLiveActive()
 {
     return TitanNative::fighting.load();
 }
+
+#ifdef UNLEASHED_RECOMP_IOS
+// Several bosses share the same archive name. Report the selected encounter
+// separately so the stage token still matches the native document and loads.
+static const char* ActiveBossForTiming(bool fighting)
+{
+    if (TitanOnResults()) return "results";
+    if (DragoonRoute::selected.load(std::memory_order_relaxed)) return "egg_dragoon";
+    if (PhoenixRoute::selected.load(std::memory_order_relaxed))
+    {
+        switch (PhoenixRoute::trial.load(std::memory_order_relaxed))
+        {
+        case 1: return "titan";
+        case 2: return "mother";
+        case 4: return "master";
+        case 8: return "guardian";
+        default: return "phoenix";
+        }
+    }
+    if (IOSPerformance::finalGaia.load(std::memory_order_relaxed))
+        return fighting ? "gaia_duel" : "gaia_shield";
+    return "none";
+}
+#endif

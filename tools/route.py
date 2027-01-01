@@ -9,6 +9,21 @@ def edit(n,fn,old,new):
  body=s[a:end]
  assert body.count(old)==1,(fn,old)
  p.write_text(s[:a]+body.replace(old,new)+s[end:])
+
+# Day Sonic reads action 12 to enter, continue and switch from slide to drift.
+# In both pad queries the two analog triggers have already been tested here.
+# Only action 12 falls through from those tests. Skip its digital B/Circle
+# alias, keeping the stock dead zone and every other button mapping intact.
+edit(22, '456008', 'loc_82456064:', '''goto loc_8245608C; // Neither drift trigger is pressed.
+loc_82456064:''')
+edit(22, '4560B0', 'loc_824560FC:', '''ctx.r3.u64 = 0; // Neither drift trigger is held.
+    goto loc_82456124;
+loc_824560FC:''')
+
+# A sharp turn without a drift request used to reject B before the normal
+# slide test. Rejoin that test with its original press/hold flag (r30).
+edit(13, '373128', 'if (cr0.eq) goto loc_823732D4;', 'if (cr0.eq) goto loc_823732DC;')
+
 # Keep the trigger for the shield approach, retire the partner before its camera / hits.
 edit(128,'ACE5C8','// li r4,6\n\tctx.r4.s64 = 6;', '''// Solo Gaia: finish Approach as soon as the shield becomes interactive.
     ctx.r3.u64 = r28.u64;
