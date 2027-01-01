@@ -1,6 +1,23 @@
 # Recovery from World-iOS
 
-**Ulises-Estrad/World-iOS** contains the source and the recovery releases. Keep the build 73 archive, build 78 base, compiler inputs and build 92 update in the same repository. The draft assets require owner access. A Git clone alone excludes them. Keep a separate backup of personal saves.
+**Ulises-Estrad/World-iOS** contains the source and the recovery releases. Keep the build 73 archive, build 78 base, compiler inputs, Windows 92 update and iOS 94 source in the same repository. The draft assets require owner access. A Git clone alone excludes them. Keep a separate backup of personal saves.
+
+## Build 94
+
+[Full iPhone package](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-94) · [Frame pacing checks](Check94.md) · [iOS runtime workflow](https://github.com/Ulises-Estrad/World-iOS/actions/runs/53187195349)
+
+Version 1.0.24 is an iOS update. Windows 92 supplies the matching game data. Its starter saves and all 1,607 packaged files have the same hashes in both releases.
+
+| File | SHA-256 |
+| --- | --- |
+| World-Adventure-94.ipa | `7f611a7416801e7ff479fe5bae4275f1143155e71070bf487245ba75478eedf6` |
+| World-94-recovery.zip | `4f509f445bff211080297915517f1407f539cb8473f65a837d9ec49800779e06` |
+| Runtime only | `1052d4e05bca763e0a29f65b7ea1918ab661e30cce571b1dc0ca32790b12563a` |
+
+1. To install the existing iPhone build, put `Get-World-94.py` in an empty folder and run `python Get-World-94.py` or `python3 Get-World-94.py`. If the repository is private, download both numbered parts while signed in. Place them beside the helper before running it. Back up your saves and use the same signing identity and bundle identifier as the installed app.
+2. To recover the source, check out [the release commit](https://github.com/Ulises-Estrad/World-iOS/commit/571d26251cdb9f90bec53f2113cefdbb8d749e5a). For an offline checkout, extract the **World Adventure 94 recovery** draft and use `git clone -b local/story-restoration World-iOS-94.bundle source`. Confirm that `git -C source rev-parse HEAD` prints `571d26251cdb9f90bec53f2113cefdbb8d749e5a`.
+3. [Restore Windows 92](#restore-windows-92) into a fresh folder. Keep the 78 base, 92 overlay and compiler inputs. The 94 draft contains a Git bundle and manifests and reuses those files.
+4. Rebuild the unsigned runtime at the release commit or extract the runtime IPA from the workflow if still available. From the extracted 94 draft, run `python source/Package79.py Windows92 manifests --runtime Runtime.ipa --output World-Adventure-94.ipa`. Supply the actual paths if your filenames differ. The command verifies the data before packaging. A fresh compilation can produce a different runtime digest.
 
 ## Build 92
 

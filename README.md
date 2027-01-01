@@ -4,6 +4,12 @@
 
 Choose **Start** to go straight to the World Map. Use **L1 / R1** to switch countries and the directional pad or stick to choose a stage. The flag follows the selected country while the globe turns. In **Options**, choose English or Japanese voices and adjust audio and graphics. Interface text stays in English.
 
+## Build 94 for iPhone
+
+[Get the unsigned iPhone package](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-94) · [Apotos checks and iPhone test route](docs/Check94.md) · [Recovery](docs/Recovery.md#build-94)
+
+Version 1.0.24 prepares three additional shader variants during startup. It also reduces repeated lock bookkeeping and skips empty Metal waits during texture uploads. Frame pacing adjusts to the phone's wake-up delay. The frame cap and game data stay the same. Windows remains on build 92.
+
 ## Build 92
 
 [Get the unsigned iPhone package](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-92) · [Test results and iPhone checklist](docs/Check92.md) · [Recover Windows](docs/Recovery.md#build-92)
@@ -69,11 +75,11 @@ The six shorter Super Sonic encounters last three rounds. A clear through **2:00
 
 ## Building and updating
 
-[World-iOS](https://github.com/Ulises-Estrad/World-iOS) holds the source and recovery files. See the [build 92 recovery guide](docs/Recovery.md#build-92) for the current Windows and iOS packages. The owner needs access to the draft releases as well as the Git history to restore the full development environment.
+[World-iOS](https://github.com/Ulises-Estrad/World-iOS) holds the source and recovery files. See the [recovery guide](docs/Recovery.md#build-94) for iPhone 94 and Windows 92. The owner needs access to the draft releases as well as the Git history to restore the full development environment.
 
 Since build 89, daytime stages reserve drifting for L2 and R2. Circle slides on the ground and stomps in the air. In Spagonia Act 5, the red balloon before the last rainbow ring is half a unit higher so the 60 FPS launch can reach it. The change ships in the stage data.
 
-The [iPhone release](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-92) contains the complete unsigned IPA in two numbered parts and a Python helper. Run `python Get-World-92.py` in the download folder to assemble and verify it. The raw Actions artifact contains only the runtime. Keep the same signing account and bundle identifier when updating. Back up the entire save folder, including the boss records stored beside SYS-DATA.
+The [iPhone release](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-94) contains the complete unsigned IPA in two numbered parts and a Python helper. Run `python Get-World-94.py` in the download folder to assemble and verify it. The raw Actions artifact contains only the runtime. Keep the same signing account and bundle identifier when updating. Back up the entire save folder, including the boss records stored beside SYS-DATA.
 
 | Source | Purpose |
 | --- | --- |

@@ -111,6 +111,19 @@ class SimultaneousEvents(unittest.TestCase):
         self.assertEqual(group["slowest_adjacent_samples"], {
             "session": "1", "monotonic_ms": 6805, "update_ms": 76.6, "render_ms": 6.2, "wait_ms": 0})
 
+    def test_director_costs_only_from_the_longest_valid_interval(self):
+        first = self.window() + " slowest_offset_ms=120 update_cpu_ms=9 render_cpu_ms=4"
+        second = (self.window().replace("monotonic_ms=6000", "monotonic_ms=11000")
+                  .replace("frame_max_ms=20", "frame_max_ms=65") +
+                  " slowest_offset_ms=4600 slowest_update_ms=51.8 slowest_render_ms=6.3"
+                  " update_cpu_ms=14.5 update_contention_ms=18 update_upload_ms=8"
+                  " render_cpu_ms=-1 render_contention_ms=nan render_upload_ms=0")
+        group, = summarize([first, second])["groups"]
+        self.assertEqual(group["slowest_adjacent_samples"], {
+            "session": "1", "monotonic_ms": 10600, "update_ms": 51.8, "render_ms": 6.3,
+            "update_cpu_ms": 14.5, "update_contention_ms": 18, "update_upload_ms": 8,
+            "render_upload_ms": 0})
+
     def test_missing_timing_stays_missing(self):
         group, = summarize([self.window()])["groups"]
         self.assertNotIn("slowest_adjacent_samples", group)

@@ -374,6 +374,15 @@ def summarize(lines: list[str]) -> dict[str, Any]:
                 value = number(worst["data"].get("slowest_" + field))
                 if value is not None and value >= 0:
                     adjacent[field] = value
+            # From 1.0.24 onward, each sampled director reports its thread
+            # CPU time and synchronous work. Intervals can overlap. Preserve
+            # missing counters on older devices and invalid CPU clock reads.
+            for phase in ("update", "render"):
+                for metric in ("cpu_ms", "contention_ms", "upload_ms"):
+                    field = f"{phase}_{metric}"
+                    value = number(worst["data"].get(field))
+                    if value is not None and value >= 0:
+                        adjacent[field] = value
             result["slowest_adjacent_samples"] = adjacent
         gpu = [number(f["data"].get("gpu_timestamp_ms")) for f in frames]
         valid_gpu = [value for value in gpu if value is not None and value >= 0]
