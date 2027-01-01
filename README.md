@@ -55,13 +55,11 @@ The six shorter Super Sonic encounters last three rounds. A clear through **2:00
 
 ## Building and updating
 
-[World-iOS](https://github.com/Ulises-Estrad/World-iOS) is the private source and recovery repository. Keep it private. A full clone and owner access to its releases are sufficient to restore both builds. In a fresh checkout with Python 3.12, run
+[World-iOS](https://github.com/Ulises-Estrad/World-iOS) holds the source and recovery files. See the [build 89 recovery guide](docs/Recovery.md#build-89) for the current Windows and iOS packages. The owner needs access to the draft releases as well as the Git history to restore the full development environment.
 
-~~~sh
-python RestoreWorld.py "D:/Recovered/World78"
-~~~
+Build 89 reserves daytime drifting for L2 and R2. Circle slides on the ground and stomps in the air. In Spagonia Act 5, the red balloon before the last rainbow ring is half a unit higher so the 60 FPS launch can reach it. The change ships in the stage data.
 
-Run the restored Windows executable from its portable folder. The complete iOS app includes 1,603 game files. The raw Actions artifact contains only the runtime. Sign the completed IPA using the same account and bundle identifier as the previous installation. Preserve the entire save folder before any update, including the sidecar files next to SYS-DATA. See the [recovery guide](docs/Recovery.md) for platform choices, expected downloads and a source rebuild.
+The [iPhone release](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-89) contains the complete unsigned IPA in two numbered parts and a Python helper. Run `python Get-World-89.py` in the download folder to assemble and verify it. The raw Actions artifact contains only the runtime. Keep the same signing account and bundle identifier when updating. Back up the entire save folder, including the boss records stored beside SYS-DATA.
 
 | Source | Purpose |
 | --- | --- |
