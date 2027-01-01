@@ -196,6 +196,12 @@ def summarize(lines: list[str]) -> dict[str, Any]:
             continue
         prefix = record["prefix"]
         identity = (prefix["build"], prefix["session"], record["kind"], record["time"])
+        # A stage change and a loading transition can share a millisecond.
+        # The renderer can also finish multiple shader fallbacks in one ms.
+        if record["kind"] == "IOS-LAB-PHASE":
+            identity += (record["data"].get("event"),)
+        elif record["kind"] == "IOS-SHADER-FALLBACK":
+            identity += (record["data"].get("ordinal"),)
         if identity in identities:
             if record == identities[identity]:
                 duplicates += 1
