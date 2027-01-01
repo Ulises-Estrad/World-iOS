@@ -159,7 +159,7 @@ static void sound(Battle &b, Audio &a)
             }
             if (fight.launchContact())
             {
-                a.play("impactL",.52f,.17f);
+                a.play("super/slam",.64f,.17f);
                 play(a,"machinebreak",.4f);
                 if (fight.finishing()) play(a,"cockpit_throw",.48f);
                 const char *reaction=fight.finishing() ? "V_EGG_051" :
@@ -168,7 +168,7 @@ static void sound(Battle &b, Audio &a)
                 if (fight.round==1)
                     replyAt=max(fight.tick+Fight::KnockbackTicks,b.voiceReady+5);
             }
-            else if (fight.canStrike()) a.play("impactS",.42f,fight.pose<16 ? -.17f : .17f);
+            else if (fight.canStrike()) a.play("super/jab",.46f,fight.pose<16 ? -.17f : .17f);
             else if (fight.tick>=impactAt)
             {
                 // Group several visual contacts per audible beat. Keep the
@@ -176,7 +176,7 @@ static void sound(Battle &b, Audio &a)
                 const int gap=fight.age<76 ? 12 : fight.age<140 ? 10 : 9;
                 impactAt=fight.tick+gap;
                 const bool right=fight.age/gap%2;
-                a.play("impactS",.32f,right ? .19f : -.19f);
+                a.play("super/jab",.34f,right ? .19f : -.19f);
                 if (right) play(a,"body_hit2",.13f);
                 if (!fight.lastRound() && fight.tick>=max(hurtAt,b.voiceReady))
                 {
@@ -192,7 +192,7 @@ static void sound(Battle &b, Audio &a)
             break;
         case Cue::Kick:
         case Cue::Ready:
-            a.play("impactL",.44f);
+            a.play("super/kick",.50f);
             // Keep the first and final third combos free of Eggman cries.
             // Longer combo gaps can expose a second kick after the dialogue.
             if (fight.pose==Fight::KickHit)

@@ -2807,6 +2807,18 @@ static void drawWorld()
                        ? XMMatrixPerspectiveFovRH(XMConvertToRadians(cam.fov),
                                                  g_viewport.width / g_viewport.height, 1800.f, .12f)
                        : r.projection;
+    // Translate both world projections once. Player, shadows and effects
+    // stay registered in either depth mode. HUD and input use the still view.
+    if (!results && !fight.hurt && fight.phase != Phoenix::Phase::Fall)
+    {
+        const auto offset = fight.contactPulse.offset(fight.tick, g_viewport.width / g_viewport.height);
+        if (offset.x != 0.f || offset.y != 0.f)
+        {
+            const M shift = tr(v(offset.x, offset.y));
+            r.projection = r.projection * shift;
+            projection = projection * shift;
+        }
+    }
     params.vp = r.camera * projection;
     params.eye = XMVectorSetW(eye, reverseDepth ? 1.f : 0.f);
     const M clip = XMMatrixTranspose(params.vp);

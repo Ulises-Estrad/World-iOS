@@ -1,5 +1,6 @@
 #pragma once
 #include "titan_voice.h"
+#include "super_impact.h"
 #include "titan_flight.h"
 #include <algorithm>
 #include <array>
@@ -614,6 +615,12 @@ struct Fight : TitanFlight::Combat
         if (soundCount < int(sounds.size()))
             sounds[soundCount++] = {name, gain};
     }
+    SuperImpact::Pulse contactPulse;
+    void landed(SuperImpact::Weight weight, int side, std::string_view sound, float gain)
+    {
+        contactPulse = {tick, weight, side};
+        cue(sound, gain);
+    }
     void fx(Effect::Type type, Vec pos)
     {
         effects[effectIndex++ % effects.size()] = {type, pos, tick};
@@ -1002,7 +1009,7 @@ struct Fight : TitanFlight::Combat
             cue("triangle_fx", .44f);
             break;
         case Phase::Down:
-            cue("slam", .74f);
+            landed(SuperImpact::Weight::Finish, 1, "super/slam", .74f);
             if(!wizard())cue("shockwave", .52f);
             if (!trial) cue(finalRound() ? "bird/dead2" : "bird/damage2", .67f);
             if(!wizard())fx(Effect::Wave,trial==2 ? bird : trial ? flat(bird) : flat(bird)+Y*ground(bird));
@@ -1295,7 +1302,8 @@ struct Fight : TitanFlight::Combat
         hitFlash = 9;
         staggerTick = tick;
         staggerPower = beat<2 ? .39f : .63f;
-        cue(beat<2 ? "impactS" : "impactL", .52f);
+        landed(beat < 2 ? SuperImpact::Weight::Jab : SuperImpact::Weight::Kick,
+               (beat & 1) ? 1 : -1, beat < 2 ? "super/jab" : "super/kick", .52f);
         if (gained) cue(charged() ? "bird/damage2" : "bird/damage1", .53f);
         stormContact(true);
     }
@@ -1418,7 +1426,7 @@ struct Fight : TitanFlight::Combat
                 hitFlash = 5;
                 staggerTick = tick;
                 staggerPower = .43f;
-                cue("impactL", .47f);
+                landed(SuperImpact::Weight::Pass, passHits & 1 ? -1 : 1, "super/kick", .47f);
             }
         }
         if (frame == Apex - 9)
@@ -1426,7 +1434,7 @@ struct Fight : TitanFlight::Combat
         if (frame >= Apex)
             look = unit(lerp(look, axis, ease(float(frame - Apex) / (Strike - Apex))));
         if (frame == Strike)
-            cue("impactXL", .58f);
+            landed(SuperImpact::Weight::Heavy, 1, "super/heavy", .58f);
         if (frame >= Strike)
             bird = slamBird(frame - Slam);
         if (frame == Slam)
@@ -2115,7 +2123,7 @@ struct Fight : TitanFlight::Combat
         else if (frame == BellyEntry)
         {
             boostEnd = tick;
-            cue("impactL", .47f);
+            landed(SuperImpact::Weight::Pass, -1, "super/kick", .47f);
             fx(Effect::Hit, sonic);
         }
         if (passHits < (titan ? int(TitanBlows.size()) : Passes) && frame == hits[passHits])
@@ -2126,7 +2134,10 @@ struct Fight : TitanFlight::Combat
             hitFlash = 4;
             if (titan)
                 fx(Effect::Hit, sonic + heading * (passHits == 3 ? 1.55f : .91f));
-            cue(passHits % 2 ? "impactL" : "impactXL", .39f + passHits * .032f);
+            const bool heavy = titan ? passHits == 3 : passHits == Passes;
+            landed(heavy ? SuperImpact::Weight::Heavy : SuperImpact::Weight::Pass,
+                   passHits & 1 ? 1 : -1, (heavy || !(passHits & 1)) ? "super/heavy" : "super/kick",
+                   .39f + passHits * .032f);
         }
         if (frame == impactTime() - (titan ? 13 : 25)) cue("triangle_fx", .55f);
         if (frame >= impactTime())
@@ -2956,7 +2967,9 @@ struct Fight : TitanFlight::Combat
                 int elapsed=guardianAge();
                 for(int i=1;i<=GuardianChanges;i++)
                     if(beat==GuardianRun[i].tick-2 && (i&1))cue("swipe",i==GuardianChanges?.48f:.28f);
-                if(elapsed>=0 && elapsed<GuardianFlurry-3 && elapsed%6==0)cue("impactL",.29f);
+                // The first blow already has a full contact below.
+                if (elapsed > 0 && elapsed < GuardianFlurry-3 && elapsed % 6 == 0)
+                    landed(SuperImpact::Weight::Flurry, elapsed % 12 ? -1 : 1, "super/kick", .29f);
             }
             const bool contact=wizard()?beat==LiftHit:(beat==GuardianContact||beat==GuardianContact+25);
             if(contact||beat==lastImpact()){
@@ -2964,7 +2977,10 @@ struct Fight : TitanFlight::Combat
                 // Entering Down on the second hit awards the rest.
                 passHits+=2;
                 Vec hit=flat(bird)+Y*((wizard()?10.8f:7.92f)+spearLift());
-                fx(Effect::Hit,hit);cue("impactXL",beat==lastImpact()?.54f:.43f);
+                fx(Effect::Hit,hit);
+                // Down scores the final contact once, including the slam.
+                if (contact)
+                    landed(SuperImpact::Weight::Heavy, passHits == 2 ? -1 : 1, "super/heavy", .49f);
             }
             if(beat>=lastImpact()){
                 if(finalRound())finishTime=tick;

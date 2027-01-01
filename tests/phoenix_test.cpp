@@ -122,7 +122,7 @@ static void checkTriangleKill(Fight b)
         b.advance({});
     }
     assert(b.phase == Phase::Down && b.finishTime == b.tick && b.bossHealth() == 0);
-    assert(cueCount(b, "bird/dead2") == 1 && cueCount(b, "slam") == 1);
+    assert(cueCount(b, "bird/dead2") == 1 && cueCount(b, "super/slam") == 1);
 }
 static void checkHover()
 {
@@ -359,7 +359,7 @@ static void checkBurnout()
             assert(b.pose == t && b.vulnerable());
             assert(!cueCount(b, "bird/breath"));
             if (t == 6)
-                assert(cueCount(b, "impactS") == 1);
+                assert(cueCount(b, "super/jab") == 1);
             if (t == 9)
                 assert(b.hover().flinch > .3f);
         }
@@ -1247,7 +1247,7 @@ int main()
                 assert(amount > maxPass && b.passHits == Fight::Passes);
             else if (b.passHits != hits)
             {
-                assert(b.passHits == hits + 1 && amount > 0 && cueCount(b, "impactL") == 1);
+                assert(b.passHits == hits + 1 && amount > 0 && cueCount(b, "super/kick") == 1);
                 maxPass = std::max(maxPass, amount);
             }
             else

@@ -2,7 +2,7 @@
 
 Only the explicit ``profile`` subcommand writes to the phone. Collect never
 changes phone files; analyze works offline and never imports device libraries.
-Build 1.0.21 defaults to profile "retry" when its profile file is absent.
+Build 1.0.22 defaults to profile "retry" when its profile file is absent.
 Invalid file contents fall back to baseline. This helper never writes a default.
 """
 from __future__ import annotations

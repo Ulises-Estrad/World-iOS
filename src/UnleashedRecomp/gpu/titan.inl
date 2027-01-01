@@ -133,6 +133,7 @@ struct Audio : TitanMix::Bus
             else
                 snd[k] = std::move(samples);
         }
+        SuperImpact::prepare(snd);
     }
     void play(S k, float g = .5f, float balance = 0.f)
     {

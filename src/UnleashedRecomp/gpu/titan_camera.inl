@@ -103,7 +103,7 @@ static V impactOffset(const Battle &b,float aspect)
     V sum=v();
     if(b.special)
     {
-        static constexpr float strength[]={10,11,12.5f,19}, direction[]={-.85f,.92f,-2.2f,-1.16f};
+        static constexpr float strength[]={14,16,18,26}, direction[]={-.85f,.92f,-2.2f,-1.16f};
         int n=(b.special-32)/28;
         if(b.special<32 || n>=4)return v();
         int age=b.special-32-28*n, span=n==3?18:13;
@@ -126,7 +126,9 @@ static V impactOffset(const Battle &b,float aspect)
             float mag=h.kick?heavy[age]*5.55f:light[age]*strength[h.jab];
             sum+=v(cosf(a)*h.side,sinf(a))*mag;
         }
-        sum*=100.f/35.f*min(1.f,5.7f/max(.001f,length3(sum)));
+        // One fist can touch with all four rays. Keep their direction,
+        // but bound simultaneous hits below the final Triangle pass.
+        sum *= 1.34f * (100.f/35.f) * min(1.f, 5.7f / max(.001f, length3(sum)));
     }
     return XMVectorMultiply(sum,v(1.f/(360.f*aspect),1.f/360.f));
 }

@@ -283,6 +283,7 @@ struct Data
                 throw std::runtime_error("Expected stereo clip");
             f.readArray(audio[key], n);
         }
+        SuperImpact::prepare(audio);
         f.readArray(torches, f.number(128));
         f.readArray(support, f.number(65535));
         for (auto &p : support)

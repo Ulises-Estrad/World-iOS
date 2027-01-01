@@ -172,11 +172,11 @@ struct Battle
     {
         // Save the largest transient for a connected spin or counter.
         if (!kick && jab < 3)
-            a.play("impactS", jab ? .31f : .28f, jab ? .10f : -.10f);
+            a.play("super/jab", jab ? .40f : .37f, jab ? .10f : -.10f);
         else if (heavy)
-            a.play("impactXL", .49f);
+            a.play("super/heavy", .53f);
         else
-            a.play("impactL", kick ? .43f : .39f);
+            a.play("super/kick", kick ? .50f : .46f);
     }
 
     void voice(Audio &a, int group)
@@ -1020,7 +1020,7 @@ struct Battle
         if (special >= 32 && special <= 116 && (special - 32) % 28 == 0)
         {
             damage(MaxBoss / 40, eye, special == 116);
-            a.play("slam", .37f);
+            a.play("super/slam", special == 116 ? .61f : .47f);
             kickback = 0.f;
         }
         if (special >= 46 && special <= 102 && (special - 18) % 28 == 0)

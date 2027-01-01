@@ -787,10 +787,10 @@ struct Scene
             {
                 const int age=f.age-Fight::Contacts[i];
                 if (age>=6) break;
-                pulse(age,6,4.2f-1.6f*f.stormSpeed(),i%2 ? -.45f : -2.65f);
+                pulse(age,6,6.2f-2.4f*f.stormSpeed(),i%2 ? -.45f : -2.65f);
             }
         }
-        if (f.launched()) pulse(f.age,18,19.f,-1.16f);
+        if (f.launched()) pulse(f.age,18,26.f,-1.16f);
         if (f.phase==Phase::Blast) pulse(f.age,44,18.f,-1.22f);
         return XMVectorMultiply(displacement,v(1.f/(360.f*aspect),1.f/360.f));
     }
