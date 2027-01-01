@@ -1,6 +1,23 @@
 # Recovery from World-iOS
 
-**Ulises-Estrad/World-iOS** contains the source and the recovery releases. Keep the build 73 archive, build 78 base, compiler inputs, Windows 92 update and iOS 95 source in the same repository. The draft assets require owner access. A Git clone alone excludes them. Keep a separate backup of personal saves.
+**Ulises-Estrad/World-iOS** contains the source and the recovery releases. Keep the build 73 archive, build 78 base, compiler inputs, Windows 92 update and iOS 96 source in the same repository. The draft assets require owner access. A Git clone alone excludes them. Keep a separate backup of personal saves.
+
+## Build 96
+
+[Complete iPhone package](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-96) · [Apotos checks](Check96.md) · [iOS runtime workflow](https://github.com/Ulises-Estrad/World-iOS/actions/runs/53214562700)
+
+Version 1.0.26 reuses Windows 92 game data. Its 1,607 iOS entries, including both starter saves, match the build 95 manifest.
+
+| File | SHA-256 |
+| --- | --- |
+| World-Adventure-96.ipa | `0ccf22772fced7463c9bd9808861743bb4c6c7c62c92bb125be56a7b71694ca3` |
+| World-96-recovery.zip | `4fe50109d59db5cd062144eea2f68df1e2312cab8bb3731acdab7a6c31c306aa` |
+| Runtime only | `fcc77de7f5a1a5684d3e86564b43be0cdeccf6ec2ee1363c7f4ffddcf85242d1` |
+
+1. Run `python Get-World-96.py` in an empty folder to assemble and verify the complete IPA. Put the two numbered parts beside the helper for an offline install or when the repository is private. Back up personal saves and use the existing signing identity and bundle ID.
+2. Check out [the release commit](https://github.com/Ulises-Estrad/World-iOS/commit/6c47e022e07b1f8a34cf0332425105dac15e1ac7). Alternatively, extract the **World Adventure 96 recovery** draft and run `git clone -b local/story-restoration World-iOS-96.bundle source`. Verify `git -C source rev-parse HEAD` returns `6c47e022e07b1f8a34cf0332425105dac15e1ac7`.
+3. [Restore Windows 92](#restore-windows-92) into a fresh directory. Keep the 78 base, the 92 overlay and the compiler inputs. The 96 draft contains the source history and manifests.
+4. Extract the matching runtime IPA from the linked workflow if it is still available, or compile the release commit on a Mac. From the recovered folder run `python source/Package79.py Windows92 manifests --runtime Runtime.ipa --output World-Adventure-96.ipa`. Substitute the actual paths. The packager checks the input hashes. A new compilation can produce a different runtime digest.
 
 ## Build 95
 
