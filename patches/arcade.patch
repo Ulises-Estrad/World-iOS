@@ -465,10 +465,10 @@ index d104e81..5807ffa 100644
  }
 +
 diff --git a/UnleashedRecomp/gpu/video.cpp b/UnleashedRecomp/gpu/video.cpp
-index 79bca37..cb0f640 100644
+index 0205276..7387f12 100644
 --- a/UnleashedRecomp/gpu/video.cpp
 +++ b/UnleashedRecomp/gpu/video.cpp
-@@ -33,6 +33,19 @@
+@@ -33,6 +33,20 @@
  #include <sdl_listener.h>
  #include <xxHashMap.h>
  #include <os/process.h>
@@ -483,12 +483,13 @@ index 79bca37..cb0f640 100644
 +#include "performance_experiments.h"
 +#include "shader_warmup_tracker.h"
 +#include "apotos_warmup.h"
++#include "ios_render_submission.h"
 +#include <kernel/ios_phase_cost.h>
 +#endif
  
  #if defined(ASYNC_PSO_DEBUG) || defined(PSO_CACHING)
  #include <magic_enum/magic_enum.hpp>
-@@ -306,6 +319,16 @@ static Profiler g_gpuFrameProfiler;
+@@ -306,6 +320,16 @@ static Profiler g_gpuFrameProfiler;
  static Profiler g_presentProfiler;
  static Profiler g_updateDirectorProfiler;
  static Profiler g_renderDirectorProfiler;
@@ -505,7 +506,7 @@ index 79bca37..cb0f640 100644
  static Profiler g_frameFenceProfiler;
  static Profiler g_presentWaitProfiler;
  static Profiler g_swapChainAcquireProfiler;
-@@ -345,6 +368,9 @@ static std::unique_ptr<RenderCommandFence> g_copyCommandFence;
+@@ -345,6 +369,9 @@ static std::unique_ptr<RenderCommandFence> g_copyCommandFence;
  
  static std::unique_ptr<RenderSwapChain> g_swapChain;
  static bool g_swapChainValid;
@@ -515,7 +516,7 @@ index 79bca37..cb0f640 100644
  
  static constexpr RenderFormat BACKBUFFER_FORMAT = RenderFormat::B8G8R8A8_UNORM;
  
-@@ -430,6 +456,51 @@ static Mutex g_pipelineCacheMutex;
+@@ -430,6 +457,51 @@ static Mutex g_pipelineCacheMutex;
  static std::atomic<uint32_t> g_compilingPipelineTaskCount;
  static std::atomic<uint32_t> g_pendingPipelineTaskCount;
  
@@ -567,7 +568,7 @@ index 79bca37..cb0f640 100644
  enum class PipelineTaskType
  {
      Null,
-@@ -449,6 +520,9 @@ static std::vector<PipelineTask> g_pipelineTaskQueue;
+@@ -449,6 +521,9 @@ static std::vector<PipelineTask> g_pipelineTaskQueue;
  
  static void EnqueuePipelineTask(PipelineTaskType type, const boost::shared_ptr<Hedgehog::Database::CDatabaseData>& databaseData)
  {
@@ -577,7 +578,7 @@ index 79bca37..cb0f640 100644
      // Precompiled pipelines deliberately do not increment
      // this counter to overlap the compilation with intro logos.
      if (type != PipelineTaskType::PrecompilePipelines)
-@@ -461,6 +535,9 @@ static void EnqueuePipelineTask(PipelineTaskType type, const boost::shared_ptr<H
+@@ -461,6 +536,9 @@ static void EnqueuePipelineTask(PipelineTaskType type, const boost::shared_ptr<H
  
      if ((++g_pendingPipelineTaskCount) == 1)
          g_pendingPipelineTaskCount.notify_one();
@@ -587,7 +588,7 @@ index 79bca37..cb0f640 100644
  }
  
  static const PipelineState g_pipelineStateCache[] =
-@@ -766,6 +843,7 @@ static void DestructTempResources()
+@@ -766,6 +844,7 @@ static void DestructTempResources()
  static std::thread::id g_presentThreadId = std::this_thread::get_id();
  static std::atomic<bool> g_readyForCommands;
  static std::atomic<bool> g_appSuspended = false;
@@ -595,7 +596,7 @@ index 79bca37..cb0f640 100644
  
  PPC_FUNC_IMPL(__imp__sub_824ECA00);
  PPC_FUNC(sub_824ECA00)
-@@ -982,7 +1060,11 @@ struct RenderCommand
+@@ -982,7 +1061,11 @@ struct RenderCommand
          {
              XXH64_hash_t hash;
              RenderPipeline* pipeline;
@@ -607,7 +608,19 @@ index 79bca37..cb0f640 100644
  
          struct
          {
-@@ -1374,6 +1456,9 @@ static std::unique_ptr<RenderPipeline> g_imAdditivePipeline;
+@@ -1039,7 +1122,11 @@ struct RenderCommand
+     };
+ };
+ 
++#ifdef UNLEASHED_RECOMP_IOS
++static auto& g_renderQueue = IOSRenderQueue<RenderCommand>::Instance();
++#else
+ static moodycamel::BlockingConcurrentQueue<RenderCommand> g_renderQueue;
++#endif
+ 
+ template<GuestRenderState TType>
+ static void SetRenderState(GuestDevice* device, uint32_t value)
+@@ -1374,6 +1461,9 @@ static std::unique_ptr<RenderPipeline> g_imAdditivePipeline;
  template<typename T>
  static void ExecuteCopyCommandList(const T& function)
  {
@@ -617,7 +630,7 @@ index 79bca37..cb0f640 100644
      std::lock_guard lock(g_copyMutex);
  
      g_copyCommandList->begin();
-@@ -1381,6 +1466,9 @@ static void ExecuteCopyCommandList(const T& function)
+@@ -1381,6 +1471,9 @@ static void ExecuteCopyCommandList(const T& function)
      g_copyCommandList->end();
      g_copyQueue->executeCommandLists(g_copyCommandList.get(), g_copyCommandFence.get());
      g_copyQueue->waitForCommandFence(g_copyCommandFence.get());
@@ -627,7 +640,7 @@ index 79bca37..cb0f640 100644
  }
  
  static constexpr uint32_t PITCH_ALIGNMENT = 0x100;
-@@ -1422,8 +1510,10 @@ static void CreateImGuiBackend()
+@@ -1422,8 +1515,10 @@ static void CreateImGuiBackend()
  #endif
  
      InitImGuiUtils();
@@ -638,7 +651,7 @@ index 79bca37..cb0f640 100644
      ButtonGuide::Init();
      MessageWindow::Init();
      OptionsMenu::Init();
-@@ -1572,6 +1662,15 @@ static void CreateImGuiBackend()
+@@ -1572,6 +1667,15 @@ static void CreateImGuiBackend()
  #endif
  }
  
@@ -654,7 +667,7 @@ index 79bca37..cb0f640 100644
  static void CheckSwapChain()
  {
      g_swapChain->setVsyncEnabled(Config::VSync);
-@@ -1585,12 +1684,9 @@ static void CheckSwapChain()
+@@ -1585,12 +1689,9 @@ static void CheckSwapChain()
          g_needsResize = g_swapChainValid;
      }
  
@@ -670,7 +683,7 @@ index 79bca37..cb0f640 100644
  
      if (g_needsResize)
          Video::ComputeViewportDimensions();
-@@ -1599,6 +1695,12 @@ static void CheckSwapChain()
+@@ -1599,6 +1700,12 @@ static void CheckSwapChain()
      g_backBuffer->height = Video::s_viewportHeight;
  }
  
@@ -683,7 +696,7 @@ index 79bca37..cb0f640 100644
  static void BeginCommandList()
  {
      g_renderTarget = g_backBuffer;
-@@ -1608,13 +1710,24 @@ static void BeginCommandList()
+@@ -1608,13 +1715,24 @@ static void BeginCommandList()
      g_pipelineState.renderTargetFormat = BACKBUFFER_FORMAT;
      g_pipelineState.depthStencilFormat = RenderFormat::UNKNOWN;
  
@@ -709,7 +722,7 @@ index 79bca37..cb0f640 100644
  
          if (usingIntermediaryTexture)
          {
-@@ -1853,6 +1966,13 @@ bool Video::CreateHostDevice(const char *sdlVideoDriver, bool graphicsApiRetry)
+@@ -1848,6 +1966,13 @@ bool Video::CreateHostDevice(const char *sdlVideoDriver, bool graphicsApiRetry)
          return false;
      }
  
@@ -723,7 +736,7 @@ index 79bca37..cb0f640 100644
  #ifdef UNLEASHED_RECOMP_D3D12
      if (graphicsApiRetry)
      {
-@@ -2161,6 +2281,7 @@ void Video::WaitForGPU()
+@@ -2156,6 +2281,7 @@ void Video::WaitForGPU()
  
  static uint32_t CreateDevice(uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, be<uint32_t>* a6)
  {
@@ -731,7 +744,7 @@ index 79bca37..cb0f640 100644
      g_xdbfTextureCache = std::unordered_map<uint16_t, GuestTexture *>();
  
      for (auto &achievement : g_xdbfWrapper.GetAchievements(XDBF_LANGUAGE_ENGLISH))
-@@ -2173,6 +2294,7 @@ static uint32_t CreateDevice(uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4,
+@@ -2168,6 +2294,7 @@ static uint32_t CreateDevice(uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4,
              LoadTexture((uint8_t *)achievement.pImageBuffer, achievement.ImageBufferSize).release();
      }
  
@@ -739,7 +752,7 @@ index 79bca37..cb0f640 100644
      // Move backbuffer to guest memory.
      assert(!g_memory.IsInMemoryRange(g_backBuffer) && g_backBufferHolder != nullptr);
      g_backBuffer = g_userHeap.AllocPhysical<GuestSurface>(std::move(*g_backBufferHolder));
-@@ -2221,9 +2343,11 @@ static void DestructResource(GuestResource* resource)
+@@ -2216,9 +2343,11 @@ static void DestructResource(GuestResource* resource)
      g_renderQueue.enqueue(cmd);
  }
  
@@ -751,7 +764,7 @@ index 79bca37..cb0f640 100644
      g_tempResources[g_frame].push_back(args.resource);
  }
  
-@@ -2618,6 +2742,8 @@ static void DrawFPS()
+@@ -2613,6 +2742,8 @@ static void DrawFPS()
      drawList->AddText(font, fontSize, textPos, IM_COL32_WHITE, fmt.c_str());
  }
  
@@ -760,7 +773,7 @@ index 79bca37..cb0f640 100644
  static void DrawImGui()
  {
      ImGui_ImplSDL2_NewFrame();
-@@ -2673,26 +2799,36 @@ static void DrawImGui()
+@@ -2668,26 +2799,36 @@ static void DrawImGui()
      ImGui::End();
  #endif
  
@@ -809,7 +822,7 @@ index 79bca37..cb0f640 100644
          g_renderQueue.enqueue(cmd);
      }
  }
-@@ -2704,9 +2840,15 @@ static void ProcDrawImGui(const RenderCommand& cmd)
+@@ -2699,9 +2840,15 @@ static void ProcDrawImGui(const RenderCommand& cmd)
      // Make sure the backbuffer is the current target.
      AddBarrier(g_backBuffer, RenderTextureLayout::COLOR_WRITE);
      FlushBarriers();
@@ -826,7 +839,7 @@ index 79bca37..cb0f640 100644
      auto pipeline = g_imPipeline.get();
  
      commandList->setGraphicsPipelineLayout(g_imPipelineLayout.get());
-@@ -2854,19 +2996,13 @@ static bool g_pendingWaitOnSwapChain = true;
+@@ -2849,19 +2996,13 @@ static bool g_pendingWaitOnSwapChain = true;
  
  void Video::HandleApplicationBackgroundState(bool isBackgrounded)
  {
@@ -853,7 +866,7 @@ index 79bca37..cb0f640 100644
  }
  
  void Video::WaitOnSwapChain()
-@@ -2887,8 +3023,151 @@ void Video::WaitOnSwapChain()
+@@ -2882,8 +3023,154 @@ void Video::WaitOnSwapChain()
  static bool g_shouldPrecompilePipelines;
  static std::atomic<bool> g_executedCommandList;
  
@@ -884,23 +897,24 @@ index 79bca37..cb0f640 100644
 +                now - g_unresolvedPipelineDiagnosticTime).count();
 +    }
 +
-+    LOGFN("IOS-LOADING progress present={}/{} commandLists={} pendingTasks={} compilingTasks={} pipelineQueued={} pipelineStarted={} pipelineCompleted={} pipelineActive={} exitLoading={}/{} commandsReady={} executed={} suspended={} unresolved={} sampleAgeMs={}",
-+        g_diagnosticPresentCompleted.load(std::memory_order_relaxed),
-+        g_diagnosticPresentStarted.load(std::memory_order_relaxed),
-+        g_diagnosticCommandListsCompleted.load(std::memory_order_relaxed),
-+        g_pendingPipelineTaskCount.load(std::memory_order_relaxed),
-+        g_compilingPipelineTaskCount.load(std::memory_order_relaxed),
-+        g_diagnosticPipelineQueued.load(std::memory_order_relaxed),
-+        g_diagnosticPipelineStarted.load(std::memory_order_relaxed),
-+        g_diagnosticPipelineCompleted.load(std::memory_order_relaxed),
-+        g_diagnosticPipelineActive.load(std::memory_order_relaxed),
-+        g_diagnosticExitLoadingEntered.load(std::memory_order_relaxed),
-+        g_diagnosticExitLoadingActive.load(std::memory_order_relaxed),
-+        g_readyForCommands.load(std::memory_order_relaxed),
-+        g_executedCommandList.load(std::memory_order_relaxed),
-+        g_appSuspended.load(std::memory_order_relaxed), unresolvedCount, sampleAgeMs);
++    IOSPerformance::Reports().Submit({nowMs, fmt::format("IOS-LOADING progress present={}/{} commandLists={} pendingTasks={} compilingTasks={} pipelineQueued={} pipelineStarted={} pipelineCompleted={} pipelineActive={} exitLoading={}/{} commandsReady={} executed={} suspended={} unresolved={} sampleAgeMs={}",
++            g_diagnosticPresentCompleted.load(std::memory_order_relaxed),
++            g_diagnosticPresentStarted.load(std::memory_order_relaxed),
++            g_diagnosticCommandListsCompleted.load(std::memory_order_relaxed),
++            g_pendingPipelineTaskCount.load(std::memory_order_relaxed),
++            g_compilingPipelineTaskCount.load(std::memory_order_relaxed),
++            g_diagnosticPipelineQueued.load(std::memory_order_relaxed),
++            g_diagnosticPipelineStarted.load(std::memory_order_relaxed),
++            g_diagnosticPipelineCompleted.load(std::memory_order_relaxed),
++            g_diagnosticPipelineActive.load(std::memory_order_relaxed),
++            g_diagnosticExitLoadingEntered.load(std::memory_order_relaxed),
++            g_diagnosticExitLoadingActive.load(std::memory_order_relaxed),
++            g_readyForCommands.load(std::memory_order_relaxed),
++            g_executedCommandList.load(std::memory_order_relaxed),
++            g_appSuspended.load(std::memory_order_relaxed), unresolvedCount, sampleAgeMs), nullptr});
 +    if (!unresolved.empty())
-+        LOGFN("IOS-LOADING unresolved (up to 8 names): {}", unresolved);
++        IOSPerformance::Reports().Submit({nowMs,
++            fmt::format("IOS-LOADING unresolved (up to 8 names): {}", unresolved), nullptr});
 +#endif
 +}
 +
@@ -1000,16 +1014,24 @@ index 79bca37..cb0f640 100644
  void Video::Present()
  {
 +#ifdef UNLEASHED_RECOMP_IOS
++    using PresentClock = std::chrono::steady_clock;
++    const auto presentStart = PresentClock::now();
 +    g_diagnosticPresentStarted.fetch_add(1, std::memory_order_relaxed);
 +#endif
      g_readyForCommands = false;
  
      RenderCommand cmd;
-@@ -2909,7 +3188,32 @@ void Video::Present()
+@@ -2902,9 +3189,38 @@ void Video::Present()
+         g_shouldPrecompilePipelines = false;
+     }
  
++#ifdef UNLEASHED_RECOMP_IOS
++    const auto waitStart = PresentClock::now();
++#endif
      g_executedCommandList.wait(false);
      g_executedCommandList = false;
 +#ifdef UNLEASHED_RECOMP_IOS
++    const auto waitEnd = PresentClock::now();
 +    g_swapChainValid = g_frameHasDrawable;
 +    const double completedAcquireMs = g_frameHasDrawable ? g_swapChainAcquireProfiler.value.load() : 0.0;
 +#endif
@@ -1038,7 +1060,7 @@ index 79bca37..cb0f640 100644
      if (g_swapChainValid)
      {
          if (g_pendingWaitOnSwapChain)
-@@ -2919,7 +3223,11 @@ void Video::Present()
+@@ -2914,10 +3230,17 @@ void Video::Present()
              g_presentWaitProfiler.End();
          }
  
@@ -1050,7 +1072,13 @@ index 79bca37..cb0f640 100644
          g_swapChainValid = g_swapChain->present(g_backBufferIndex, signalSemaphores, std::size(signalSemaphores));
      }
  
-@@ -2952,30 +3260,195 @@ void Video::Present()
++#ifdef UNLEASHED_RECOMP_IOS
++    const auto swapEnd = PresentClock::now();
++#endif
+     g_pendingWaitOnSwapChain = true;
+ 
+     g_frame = g_nextFrame;
+@@ -2947,30 +3270,212 @@ void Video::Present()
      cmd.type = RenderCommandType::BeginCommandList;
      g_renderQueue.enqueue(cmd);
  
@@ -1065,6 +1093,9 @@ index 79bca37..cb0f640 100644
 -        if (now < s_next)
 -        {
 -            std::this_thread::sleep_for(std::chrono::floor<std::chrono::milliseconds>(s_next - now - 2ms));
++#ifdef UNLEASHED_RECOMP_IOS
++    const auto limiterStart = PresentClock::now();
++#endif
 +    if (!pacePresentation && !paceDragoon)
 +        LimitFrameRate(false);
  
@@ -1072,6 +1103,7 @@ index 79bca37..cb0f640 100644
 -                std::this_thread::yield();
 +    g_presentProfiler.Reset();
 +#ifdef UNLEASHED_RECOMP_IOS
++    const auto limiterEnd = PresentClock::now();
 +    // Profiler samples can refer to adjacent frames. Use whole seconds of
 +    // stable gameplay, never a single asynchronous timestamp, for blur policy.
 +    {
@@ -1113,11 +1145,12 @@ index 79bca37..cb0f640 100644
 +            IOSPerformance::blurBudgetEpoch.store(skipBlur ? epoch : UINT64_MAX, std::memory_order_relaxed);
 +            gpuSum = 0.0;
 +            sampleEpoch = epoch;
-+            LOGFN("IOS-PERF v1 frames={} elapsed_s={} present_ms={} update_ms={} render_ms={} fence_ms={} present_wait_ms={} acquire_ms={} thermal={} footprint_bytes={} memory_valid={} resolution={} fps_limit={} pipeline_active={}",
-+                samples, elapsed, sums[0] / samples, sums[1] / samples, sums[2] / samples,
-+                sums[3] / samples, sums[4] / samples, sums[5] / samples, thermal,
-+                memoryValid ? vm.phys_footprint : 0, memoryValid, static_cast<float>(Config::ResolutionScale), static_cast<int>(Config::FPS),
-+                g_diagnosticPipelineActive.load(std::memory_order_relaxed));
++            IOSPerformance::Reports().Submit({IOSPerformance::TimestampMs(now),
++                fmt::format("IOS-PERF v1 frames={} elapsed_s={} present_ms={} update_ms={} render_ms={} fence_ms={} present_wait_ms={} acquire_ms={} thermal={} footprint_bytes={} memory_valid={} resolution={} fps_limit={} pipeline_active={}",
++                    samples, elapsed, sums[0] / samples, sums[1] / samples, sums[2] / samples,
++                    sums[3] / samples, sums[4] / samples, sums[5] / samples, thermal,
++                    memoryValid ? vm.phys_footprint : 0, memoryValid, static_cast<float>(Config::ResolutionScale), static_cast<int>(Config::FPS),
++                    g_diagnosticPipelineActive.load(std::memory_order_relaxed)), nullptr});
 +            std::fill(std::begin(sums), std::end(sums), 0.0);
 +            samples = 0;
 +            reportStart = now;
@@ -1138,6 +1171,7 @@ index 79bca37..cb0f640 100644
 +        static struct {
 +            double offset, update, render, fence, wait, acquire, gpu;
 +            IOSPhase::Sample updateCost, renderCost;
++            double outside, prepare, drain, swap, retire, pace, report;
 +        } slowest{};
 +        static double gpuTimestampSum = 0.0;
 +        static double acquireSum = 0.0;
@@ -1166,10 +1200,15 @@ index 79bca37..cb0f640 100644
 +            else if (boss != encounter) mixedBoss = true;
 +            if (longest)
 +            {
-+                slowest = {std::chrono::duration<double, std::milli>(now - reportStart).count(),
++                // The same-thread partitions sum to the actual interval.
++                // The director and GPU samples above can overlap them.
++                auto ms = [](auto delta) { return std::chrono::duration<double, std::milli>(delta).count(); };
++                slowest = {ms(now - reportStart),
 +                    g_updateDirectorProfiler.value.load(), g_renderDirectorProfiler.value.load(),
 +                    g_frameFenceProfiler.value.load(), g_presentWaitProfiler.value.load(),
-+                    acquire, g_gpuFrameProfiler.value.load(), g_updateCost.Read(), g_renderCost.Read()};
++                    acquire, g_gpuFrameProfiler.value.load(), g_updateCost.Read(), g_renderCost.Read(),
++                    ms(presentStart - previousPresent), ms(waitStart - presentStart), ms(waitEnd - waitStart),
++                    ms(swapEnd - waitEnd), ms(limiterStart - swapEnd), ms(limiterEnd - limiterStart), ms(now - limiterEnd)};
 +            }
 +            if (IOSPerformance::blurBudgetEpoch.load(std::memory_order_relaxed) == IOSPerformance::GetStageEpoch())
 +            {
@@ -1198,7 +1237,9 @@ index 79bca37..cb0f640 100644
 +            IOSPerformance::Record(fmt::format(
 +                "IOS-EXPERIMENT-FRAME v1 frames={} elapsed_s={} frame_mean_ms={} frame_p50_ms={} frame_p95_ms={} frame_p99_ms={} frame_max_ms={} over33ms={} over50ms={} over1000ms={} percentile_bucket_ms=0.5 limiter_sleep_ms={} limiter_yield_ms={} limiter_wait_frames={} limiter_overshoot_ms={} limiter_max_overshoot_ms={} process_cpu_ms={} process_cpu_valid={} present_thread_cpu_ms={} present_thread_cpu_valid={} gpu_timestamp_ms={} gpu_timestamp_async=true thermal={} footprint_bytes={} memory_valid={} resolution={} fps_limit={} aa={} transparency_aa={} shadow_resolution={} gi_filter={} motion_blur={} epoch_start={} epoch_end={} mixed_stage={} loading_seen={} paused_seen={} acquire_ms={} acquire_over16ms={} titan_frames={} shield_budget_frames={} day_budget_frames={} "
 +                "boss={} mixed_boss={} slowest_offset_ms={} slowest_update_ms={} slowest_render_ms={} slowest_fence_ms={} slowest_wait_ms={} slowest_acquire_ms={} slowest_gpu_async_ms={} "
-+                "update_cpu_ms={} update_contention_ms={} update_upload_ms={} render_cpu_ms={} render_contention_ms={} render_upload_ms={}",
++                "update_cpu_ms={} update_contention_ms={} update_upload_ms={} render_cpu_ms={} render_contention_ms={} render_upload_ms={} "
++                "interval_outside_ms={} interval_prepare_ms={} interval_drain_ms={} interval_swap_ms={} interval_retire_ms={} interval_pace_ms={} interval_report_ms={} "
++                "writer_peak_ms={} writer_drops={} event_pumps={} native_waits={}",
 +                intervals.count, elapsed, double(intervals.sumNs) / double(intervals.count) / 1000000.0,
 +                intervals.PercentileMs(50), intervals.PercentileMs(95), intervals.PercentileMs(99), double(intervals.maxNs) / 1000000.0,
 +                intervals.over33ms, intervals.over50ms, intervals.over1000ms,
@@ -1217,7 +1258,11 @@ index 79bca37..cb0f640 100644
 +                boss ? boss : "none", mixedBoss, slowest.offset, slowest.update, slowest.render,
 +                slowest.fence, slowest.wait, slowest.acquire, slowest.gpu,
 +                slowest.updateCost.cpuMs, slowest.updateCost.contentionMs, slowest.updateCost.uploadMs,
-+                slowest.renderCost.cpuMs, slowest.renderCost.contentionMs, slowest.renderCost.uploadMs));
++                slowest.renderCost.cpuMs, slowest.renderCost.contentionMs, slowest.renderCost.uploadMs,
++                slowest.outside, slowest.prepare, slowest.drain, slowest.swap, slowest.retire, slowest.pace, slowest.report,
++                IOSPerformance::Reports().TakeWriterPeakMs(), IOSPerformance::Reports().Dropped(),
++                IOSPerformance::eventPumps.exchange(0, std::memory_order_relaxed),
++                IOSPerformance::nativeWaits.exchange(0, std::memory_order_relaxed)));
 +
 +            RetryDiagnosticSnapshot retry;
 +            {
@@ -1266,7 +1311,7 @@ index 79bca37..cb0f640 100644
  }
  
  void Video::StartPipelinePrecompilation()
-@@ -2995,7 +3468,7 @@ static void SetRootDescriptor(const UploadAllocation& allocation, size_t index)
+@@ -2990,7 +3495,7 @@ static void SetRootDescriptor(const UploadAllocation& allocation, size_t index)
  
  static void ProcExecuteCommandList(const RenderCommand& cmd)
  {
@@ -1275,7 +1320,7 @@ index 79bca37..cb0f640 100644
      {
          auto swapChainTexture = g_swapChain->getTexture(g_backBufferIndex);
          if (g_backBuffer->texture == g_intermediaryBackBufferTexture.get())
-@@ -3076,7 +3549,7 @@ static void ProcExecuteCommandList(const RenderCommand& cmd)
+@@ -3071,7 +3576,7 @@ static void ProcExecuteCommandList(const RenderCommand& cmd)
      commandList->writeTimestamp(g_queryPools[g_frame].get(), 1);
      commandList->end();
  
@@ -1284,7 +1329,7 @@ index 79bca37..cb0f640 100644
      {
          const RenderCommandList *commandLists[] = { commandList.get() };
          RenderCommandSemaphore *waitSemaphores[] = { g_acquireSemaphores[g_frame].get() };
-@@ -3097,12 +3570,17 @@ static void ProcExecuteCommandList(const RenderCommand& cmd)
+@@ -3092,12 +3597,17 @@ static void ProcExecuteCommandList(const RenderCommand& cmd)
  
      g_executedCommandList = true;
      g_executedCommandList.notify_one();
@@ -1302,7 +1347,7 @@ index 79bca37..cb0f640 100644
  }
  
  static GuestSurface* GetBackBuffer()
-@@ -3361,8 +3839,11 @@ static void StretchRect(GuestDevice* device, uint32_t flags, uint32_t, GuestText
+@@ -3356,8 +3866,11 @@ static void StretchRect(GuestDevice* device, uint32_t flags, uint32_t, GuestText
  static void SetTextureInRenderThread(uint32_t index, GuestTexture* texture);
  static void SetSurface(uint32_t index, GuestSurface* surface);
  
@@ -1314,7 +1359,7 @@ index 79bca37..cb0f640 100644
      const auto& args = cmd.stretchRect;
  
      const bool isDepthStencil = (args.flags & 0x4) != 0;
-@@ -3433,6 +3914,8 @@ static void SetRenderTarget(GuestDevice* device, uint32_t index, GuestSurface* r
+@@ -3428,6 +3941,8 @@ static void SetRenderTarget(GuestDevice* device, uint32_t index, GuestSurface* r
  static void ProcSetRenderTarget(const RenderCommand& cmd)
  {
      const auto& args = cmd.setRenderTarget;
@@ -1323,7 +1368,7 @@ index 79bca37..cb0f640 100644
  
      SetDirtyValue(g_dirtyStates.renderTargetAndDepthStencil, g_renderTarget, args.renderTarget);
      SetDirtyValue(g_dirtyStates.pipelineState, g_pipelineState.renderTargetFormat, args.renderTarget != nullptr ? args.renderTarget->format : RenderFormat::UNKNOWN);
-@@ -3455,6 +3938,8 @@ static void SetDepthStencilSurface(GuestDevice* device, GuestSurface* depthStenc
+@@ -3450,6 +3965,8 @@ static void SetDepthStencilSurface(GuestDevice* device, GuestSurface* depthStenc
  static void ProcSetDepthStencilSurface(const RenderCommand& cmd)
  {
      const auto& args = cmd.setDepthStencilSurface;
@@ -1332,7 +1377,7 @@ index 79bca37..cb0f640 100644
  
      SetDirtyValue(g_dirtyStates.renderTargetAndDepthStencil, g_depthStencil, args.depthStencil);
      SetDirtyValue(g_dirtyStates.pipelineState, g_pipelineState.depthStencilFormat, args.depthStencil != nullptr ? args.depthStencil->format : RenderFormat::UNKNOWN);
-@@ -4293,7 +4778,45 @@ static RenderPipeline* CreateGraphicsPipelineInRenderThread(PipelineState pipeli
+@@ -4288,7 +4805,45 @@ static RenderPipeline* CreateGraphicsPipelineInRenderThread(PipelineState pipeli
      auto& pipeline = g_pipelines[hash];
      if (pipeline == nullptr)
      {
@@ -1378,7 +1423,31 @@ index 79bca37..cb0f640 100644
  
  #ifdef ASYNC_PSO_DEBUG
          bool loading = *SWA::SGlobals::ms_IsLoading;
-@@ -4586,11 +5109,21 @@ static void ProcSetPixelShaderConstants(const RenderCommand& cmd)
+@@ -4565,6 +5120,11 @@ static void ProcSetVertexShaderConstants(const RenderCommand& cmd)
+     auto& args = cmd.setVertexShaderConstants;
+     assert((args.index * sizeof(uint32_t) + args.size) <= sizeof(g_vertexShaderConstants));
+ 
++#ifdef UNLEASHED_RECOMP_IOS
++    if (IOSRender::CanReuseConstants(g_dirtyStates.vertexShaderConstants,
++        &g_vertexShaderConstants[args.index], args.memory, args.size))
++        return;
++#endif
+     memcpy(&g_vertexShaderConstants[args.index], args.memory, args.size);
+     g_dirtyStates.vertexShaderConstants = true;
+ }
+@@ -4574,6 +5134,11 @@ static void ProcSetPixelShaderConstants(const RenderCommand& cmd)
+     auto& args = cmd.setPixelShaderConstants;
+     assert((args.index * sizeof(uint32_t) + args.size) <= sizeof(g_pixelShaderConstants));
+ 
++#ifdef UNLEASHED_RECOMP_IOS
++    if (IOSRender::CanReuseConstants(g_dirtyStates.pixelShaderConstants,
++        &g_pixelShaderConstants[args.index], args.memory, args.size))
++        return;
++#endif
+     memcpy(&g_pixelShaderConstants[args.index], args.memory, args.size);
+     g_dirtyStates.pixelShaderConstants = true;
+ }
+@@ -4581,11 +5146,21 @@ static void ProcSetPixelShaderConstants(const RenderCommand& cmd)
  static void ProcAddPipeline(const RenderCommand& cmd)
  {
      auto& args = cmd.addPipeline;
@@ -1400,7 +1469,7 @@ index 79bca37..cb0f640 100644
  #ifdef ASYNC_PSO_DEBUG
          ++g_pipelinesCreatedAsynchronously;
  #endif
-@@ -4600,18 +5133,17 @@ static void ProcAddPipeline(const RenderCommand& cmd)
+@@ -4595,18 +5170,17 @@ static void ProcAddPipeline(const RenderCommand& cmd)
  #ifdef ASYNC_PSO_DEBUG
          ++g_pipelinesDropped;
  #endif
@@ -1422,7 +1491,7 @@ index 79bca37..cb0f640 100644
      bool foundAny = PopulateBarriersForStretchRect(renderTarget, depthStencil);
  
      for (const auto surface : g_pendingMsaaResolves)
-@@ -4642,6 +5174,13 @@ static void FlushRenderStateForRenderThread()
+@@ -4637,6 +5211,13 @@ static void FlushRenderStateForRenderThread()
  
      SetFramebuffer(renderTarget, depthStencil, false);
      FlushViewport();
@@ -1436,7 +1505,7 @@ index 79bca37..cb0f640 100644
  
      auto& commandList = g_commandLists[g_frame];
  
-@@ -4775,9 +5314,12 @@ static void DrawPrimitive(GuestDevice* device, uint32_t primitiveType, uint32_t
+@@ -4770,9 +5351,12 @@ static void DrawPrimitive(GuestDevice* device, uint32_t primitiveType, uint32_t
      queue.submit();
  }
  
@@ -1449,7 +1518,7 @@ index 79bca37..cb0f640 100644
  
      SetPrimitiveType(args.primitiveType);
  
-@@ -4801,6 +5343,7 @@ static void ProcDrawPrimitive(const RenderCommand& cmd)
+@@ -4796,6 +5380,7 @@ static void ProcDrawPrimitive(const RenderCommand& cmd)
          commandList->drawIndexedInstanced(indexCount, args.primitiveCount / indexCount, 0, 0, 0);
      else
          commandList->drawInstanced(args.primitiveCount, 1, args.startVertex, 0);
@@ -1457,7 +1526,7 @@ index 79bca37..cb0f640 100644
  }
  
  static void DrawIndexedPrimitive(GuestDevice* device, uint32_t primitiveType, int32_t baseVertexIndex, uint32_t startIndex, uint32_t primCount)
-@@ -4818,8 +5361,18 @@ static void DrawIndexedPrimitive(GuestDevice* device, uint32_t primitiveType, in
+@@ -4813,8 +5398,18 @@ static void DrawIndexedPrimitive(GuestDevice* device, uint32_t primitiveType, in
      queue.submit();
  }
  
@@ -1476,7 +1545,7 @@ index 79bca37..cb0f640 100644
      const auto& args = cmd.drawIndexedPrimitive;
  
      uint32_t indexCount = CheckInstancing();
-@@ -4829,7 +5382,31 @@ static void ProcDrawIndexedPrimitive(const RenderCommand& cmd)
+@@ -4824,7 +5419,31 @@ static void ProcDrawIndexedPrimitive(const RenderCommand& cmd)
      SetPrimitiveType(args.primitiveType);
      FlushRenderStateForRenderThread();
  
@@ -1509,7 +1578,7 @@ index 79bca37..cb0f640 100644
  }
  
  static void DrawPrimitiveUP(GuestDevice* device, uint32_t primitiveType, uint32_t primitiveCount, void* vertexStreamZeroData, uint32_t vertexStreamZeroStride)
-@@ -4851,7 +5428,14 @@ static void DrawPrimitiveUP(GuestDevice* device, uint32_t primitiveType, uint32_
+@@ -4846,7 +5465,14 @@ static void DrawPrimitiveUP(GuestDevice* device, uint32_t primitiveType, uint32_
  
  static void ProcDrawPrimitiveUP(const RenderCommand& cmd)
  {
@@ -1524,7 +1593,7 @@ index 79bca37..cb0f640 100644
  
      uint32_t indexCount = CheckInstancing();
      if (indexCount > 0)
-@@ -4888,6 +5472,7 @@ static void ProcDrawPrimitiveUP(const RenderCommand& cmd)
+@@ -4883,6 +5509,7 @@ static void ProcDrawPrimitiveUP(const RenderCommand& cmd)
          g_commandLists[g_frame]->drawIndexedInstanced(indexCount, 1, 0, 0, 0);
      else
          g_commandLists[g_frame]->drawInstanced(args.primitiveCount, 1, 0, 0);
@@ -1532,7 +1601,7 @@ index 79bca37..cb0f640 100644
  }
  
  static const char* ConvertDeclUsage(uint32_t usage)
-@@ -5280,6 +5865,8 @@ static void SetStreamSource(GuestDevice* device, uint32_t index, GuestBuffer* bu
+@@ -5275,6 +5902,8 @@ static void SetStreamSource(GuestDevice* device, uint32_t index, GuestBuffer* bu
  static void ProcSetStreamSource(const RenderCommand& cmd)
  {
      const auto& args = cmd.setStreamSource;
@@ -1541,7 +1610,7 @@ index 79bca37..cb0f640 100644
  
      SetDirtyValue(g_dirtyStates.pipelineState, g_pipelineState.vertexStrides[args.index], uint8_t(args.buffer != nullptr ? args.stride : 0));
  
-@@ -5307,6 +5894,8 @@ static void SetIndices(GuestDevice* device, GuestBuffer* buffer)
+@@ -5302,6 +5931,8 @@ static void SetIndices(GuestDevice* device, GuestBuffer* buffer)
  static void ProcSetIndices(const RenderCommand& cmd)
  {
      const auto& args = cmd.setIndices;
@@ -1550,7 +1619,7 @@ index 79bca37..cb0f640 100644
  
      SetDirtyValue(g_dirtyStates.indices, g_indexBufferView.buffer, args.buffer != nullptr ? args.buffer->buffer->at(0) : RenderBufferReference{});
      SetDirtyValue(g_dirtyStates.indices, g_indexBufferView.format, args.buffer != nullptr ? args.buffer->format : RenderFormat::R16_UINT);
-@@ -6125,28 +6714,38 @@ PPC_FUNC(sub_8258C8A0)
+@@ -6120,28 +6751,38 @@ PPC_FUNC(sub_8258C8A0)
  PPC_FUNC_IMPL(__imp__sub_8258CAE0);
  PPC_FUNC(sub_8258CAE0)
  {
@@ -1604,7 +1673,7 @@ index 79bca37..cb0f640 100644
          union JobValues
          {
              struct
-@@ -6249,17 +6848,29 @@ PPC_FUNC(sub_8258CAE0)
+@@ -6244,17 +6885,29 @@ PPC_FUNC(sub_8258CAE0)
  PPC_FUNC_IMPL(__imp__sub_824EB5B0);
  PPC_FUNC(sub_824EB5B0)
  {
@@ -1634,7 +1703,7 @@ index 79bca37..cb0f640 100644
  }
  
  // World map disables VERT+, so scaling by width does not work for it.
-@@ -6390,6 +7001,9 @@ struct PipelineStateQueueItem
+@@ -6385,6 +7038,9 @@ struct PipelineStateQueueItem
      XXH64_hash_t pipelineHash;
      PipelineState pipelineState;
      std::shared_ptr<PipelineTaskToken> token;
@@ -1644,7 +1713,7 @@ index 79bca37..cb0f640 100644
  #ifdef ASYNC_PSO_DEBUG
      std::string pipelineName;
  #endif
-@@ -6398,11 +7012,20 @@ struct PipelineStateQueueItem
+@@ -6393,11 +7049,20 @@ struct PipelineStateQueueItem
  static moodycamel::BlockingConcurrentQueue<PipelineStateQueueItem> g_pipelineStateQueue;
  
  static void CompilePipeline(XXH64_hash_t pipelineHash, const PipelineState& pipelineState
@@ -1665,7 +1734,7 @@ index 79bca37..cb0f640 100644
      auto pipeline = CreateGraphicsPipeline(pipelineState);
  #ifdef ASYNC_PSO_DEBUG
      pipeline->setName(pipelineName);
-@@ -6412,8 +7035,27 @@ static void CompilePipeline(XXH64_hash_t pipelineHash, const PipelineState& pipe
+@@ -6407,8 +7072,27 @@ static void CompilePipeline(XXH64_hash_t pipelineHash, const PipelineState& pipe
      RenderCommand cmd;
      cmd.type = RenderCommandType::AddPipeline;
      cmd.addPipeline.hash = pipelineHash;
@@ -1693,7 +1762,7 @@ index 79bca37..cb0f640 100644
  }
  
  static void PipelineCompilerThread()
-@@ -6451,6 +7093,9 @@ static void PipelineCompilerThread()
+@@ -6446,6 +7130,9 @@ static void PipelineCompilerThread()
  #endif
  
          CompilePipeline(queueItem.pipelineHash, queueItem.pipelineState
@@ -1703,7 +1772,7 @@ index 79bca37..cb0f640 100644
  #ifdef ASYNC_PSO_DEBUG
              , queueItem.pipelineName.c_str()
  #endif
-@@ -6498,6 +7143,7 @@ static void EnqueueGraphicsPipelineCompilation(
+@@ -6493,6 +7180,7 @@ static void EnqueueGraphicsPipelineCompilation(
  
      if (shouldCompile)
      {
@@ -1711,7 +1780,7 @@ index 79bca37..cb0f640 100644
          bool loading = *SWA::SGlobals::ms_IsLoading;
          if (!loading && isPrecompiledPipeline)
          {
-@@ -6509,7 +7155,9 @@ static void EnqueueGraphicsPipelineCompilation(
+@@ -6504,7 +7192,9 @@ static void EnqueueGraphicsPipelineCompilation(
              );
          }
          else
@@ -1721,7 +1790,7 @@ index 79bca37..cb0f640 100644
              if (tokenPair.sharedToken == nullptr && tokenPair.token.type != PipelineTaskType::Null)
                  tokenPair.sharedToken = std::make_shared<PipelineTaskToken>(std::move(tokenPair.token));
  
-@@ -6517,10 +7165,35 @@ static void EnqueueGraphicsPipelineCompilation(
+@@ -6512,10 +7202,35 @@ static void EnqueueGraphicsPipelineCompilation(
              queueItem.pipelineHash = hash;
              queueItem.pipelineState = pipelineState;
              queueItem.token = tokenPair.sharedToken;
@@ -1757,7 +1826,7 @@ index 79bca37..cb0f640 100644
          }
      }
  
-@@ -7091,27 +7764,85 @@ static void CompileParticleMaterialPipeline(const Hedgehog::Sparkle::CParticleMa
+@@ -7086,27 +7801,85 @@ static void CompileParticleMaterialPipeline(const Hedgehog::Sparkle::CParticleMa
      }
  }
  
@@ -1843,7 +1912,7 @@ index 79bca37..cb0f640 100644
  }
  
  // CModelData::CheckMadeAll
-@@ -7278,6 +8009,11 @@ static void PipelineTaskConsumerThread()
+@@ -7273,6 +8046,11 @@ static void PipelineTaskConsumerThread()
  
      std::vector<PipelineTask> localPipelineTaskQueue;
      std::unique_ptr<GuestThreadContext> ctx;
@@ -1855,7 +1924,7 @@ index 79bca37..cb0f640 100644
  
      while (true)
      {
-@@ -7296,9 +8032,26 @@ static void PipelineTaskConsumerThread()
+@@ -7291,9 +8069,26 @@ static void PipelineTaskConsumerThread()
          }
  
          bool allHandled = true;
@@ -1882,7 +1951,7 @@ index 79bca37..cb0f640 100644
              switch (type)
              {
              case PipelineTaskType::DatabaseData:
-@@ -7363,6 +8116,21 @@ static void PipelineTaskConsumerThread()
+@@ -7358,6 +8153,21 @@ static void PipelineTaskConsumerThread()
                  else
                  {
                      allHandled = false;
@@ -1904,7 +1973,7 @@ index 79bca37..cb0f640 100644
                  }
  
                  break;
-@@ -7370,6 +8138,9 @@ static void PipelineTaskConsumerThread()
+@@ -7365,6 +8175,9 @@ static void PipelineTaskConsumerThread()
  
              case PipelineTaskType::PrecompilePipelines:
              {
@@ -1914,7 +1983,7 @@ index 79bca37..cb0f640 100644
                  // Deliberately leaving the type null to account for the enqueue
                  // call not incrementing the compiling pipeline task counter.
                  PipelineTaskTokenPair tokenPair;
-@@ -7409,6 +8180,10 @@ static void PipelineTaskConsumerThread()
+@@ -7404,6 +8217,10 @@ static void PipelineTaskConsumerThread()
                              EnqueueGraphicsPipelineCompilation(pipelineStateToCreate, tokenPair, name, true);
                          };
  
@@ -1925,7 +1994,7 @@ index 79bca37..cb0f640 100644
                      // Compile both MSAA and non MSAA variants to work with reflection maps. The render formats are an assumption but it should hold true.
                      if (Config::AntiAliasing != EAntiAliasing::None &&
                          pipelineState.renderTargetFormat == RenderFormat::R16G16B16A16_FLOAT &&
-@@ -7518,11 +8293,54 @@ static void PipelineTaskConsumerThread()
+@@ -7513,11 +8330,54 @@ static void PipelineTaskConsumerThread()
                  break;
              }
              }
@@ -1980,7 +2049,7 @@ index 79bca37..cb0f640 100644
          std::this_thread::yield();
      }
  }
-@@ -8033,3 +8851,6 @@ GUEST_FUNCTION_STUB(sub_82BEA018);
+@@ -8028,3 +8888,6 @@ GUEST_FUNCTION_STUB(sub_82BEA018);
  GUEST_FUNCTION_STUB(sub_82BEA7C0);
  GUEST_FUNCTION_STUB(sub_82BFFF88); // D3DXFilterTexture
  GUEST_FUNCTION_STUB(sub_82BD96D0);
@@ -2506,7 +2575,7 @@ index 357b791..31ea7e8 100644
      ByteSwapInplace(state->Gamepad.sThumbLX);
      ByteSwapInplace(state->Gamepad.sThumbLY);
 diff --git a/UnleashedRecomp/main.cpp b/UnleashedRecomp/main.cpp
-index e34d7e1..dc41d5f 100644
+index e34d7e1..64360cb 100644
 --- a/UnleashedRecomp/main.cpp
 +++ b/UnleashedRecomp/main.cpp
 @@ -30,6 +30,9 @@
@@ -2577,7 +2646,7 @@ index e34d7e1..dc41d5f 100644
  
      if (!runInstallerWizard)
      {
-@@ -387,9 +420,31 @@ int main(int argc, char *argv[])
+@@ -387,9 +420,39 @@ int main(int argc, char *argv[])
          }
      }
  
@@ -2601,7 +2670,15 @@ index e34d7e1..dc41d5f 100644
 +        SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
 +        GameWindow::Update();
 +        Video::ReportLoadingDiagnostics();
-+        SDL_Delay(1);
++        // Let UIKit service new events immediately while the guest is playing.
++        // Keep SDL's normal pump, including its controller and tracking modes.
++        IOSPerformance::eventPumps.fetch_add(1, std::memory_order_relaxed);
++        if (ApotosEvents::Active(IOSPerformance::apotosCourse.load(std::memory_order_acquire),
++                IOSPerformance::IsLoading(), IOSPerformance::IsPaused(), IOSPerformance::IsSuspended(),
++                IOSPerformance::GetConfig().adaptiveSleep) && ApotosEvents::Wait())
++            IOSPerformance::nativeWaits.fetch_add(1, std::memory_order_relaxed);
++        else
++            SDL_Delay(1);
 +    }
 +#else
      GuestThread::Start({ entry, 0, 0 });
@@ -2797,13 +2874,14 @@ index 804cc2f..b1d8dc7 100644
      {
          __imp__sub_82E0B500(ctx, base);
 diff --git a/UnleashedRecomp/os/macos/logger_macos.cpp b/UnleashedRecomp/os/macos/logger_macos.cpp
-index 8a284b9..84292cf 100644
+index 8a284b9..177642f 100644
 --- a/UnleashedRecomp/os/macos/logger_macos.cpp
 +++ b/UnleashedRecomp/os/macos/logger_macos.cpp
-@@ -1,21 +1,70 @@
+@@ -1,22 +1,89 @@
  #include <os/logger.h>
  #if TARGET_OS_IPHONE
  #include <os/log.h>
++#include <gpu/frame_log.h>
 +#include <user/paths.h>
 +#include <cstdio>
 +#include <mutex>
@@ -2844,35 +2922,59 @@ index 8a284b9..84292cf 100644
 +#endif
  }
  
- void os::logger::Log(const std::string_view str, ELogType type, const char* func)
+-void os::logger::Log(const std::string_view str, ELogType type, const char* func)
++#if TARGET_OS_IPHONE
++static void WriteDiagnostic(std::string_view str, os::logger::ELogType type, const char* func, int64_t milliseconds)
  {
-     #if TARGET_OS_IPHONE
-+        {
-+            std::lock_guard lock(g_diagnosticMutex);
-+            if (g_diagnosticFile && g_diagnosticBytes < DiagnosticLimit)
-+            {
-+                const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
-+                    std::chrono::steady_clock::now().time_since_epoch()).count();
-+                const int count = std::fprintf(g_diagnosticFile, "%lld [%d] %s: %.*s\n",
-+                    static_cast<long long>(milliseconds), static_cast<int>(type),
-+                    func ? func : "*", static_cast<int>(str.size()), str.data());
-+                if (count > 0)
-+                    g_diagnosticBytes += static_cast<size_t>(count);
-+                std::fflush(g_diagnosticFile);
-+            }
-+        }
-         if (func)
+-    #if TARGET_OS_IPHONE
+-        if (func)
++    {
++        std::lock_guard lock(g_diagnosticMutex);
++        if (g_diagnosticFile && g_diagnosticBytes < DiagnosticLimit)
          {
 -            os_log(OS_LOG_DEFAULT, "%{public}s: %{public}s", func, str.data());
-+            os_log(OS_LOG_DEFAULT, "%{public}s: %{public}.*s", func, static_cast<int>(str.size()), str.data());
-         }
-         else
-         {
+-        }
+-        else
+-        {
 -            os_log(OS_LOG_DEFAULT, "%{public}s", str.data());
-+            os_log(OS_LOG_DEFAULT, "%{public}.*s", static_cast<int>(str.size()), str.data());
++            const int count = std::fprintf(g_diagnosticFile, "%lld [%d] %s: %.*s\n",
++                static_cast<long long>(milliseconds), static_cast<int>(type),
++                func ? func : "*", static_cast<int>(str.size()), str.data());
++            if (count > 0)
++                g_diagnosticBytes += static_cast<size_t>(count);
++            std::fflush(g_diagnosticFile);
          }
++    }
++    if (func)
++    {
++        os_log(OS_LOG_DEFAULT, "%{public}s: %{public}.*s", func, static_cast<int>(str.size()), str.data());
++    }
++    else
++    {
++        os_log(OS_LOG_DEFAULT, "%{public}.*s", static_cast<int>(str.size()), str.data());
++    }
++}
++
++void WriteFrameLog(const FrameLogLine& line)
++{
++    if (line.session)
++    {
++        std::fwrite(line.text.data(), 1, line.text.size(), line.session);
++        std::fputc('\n', line.session);
++        std::fflush(line.session);
++    }
++    WriteDiagnostic(line.text, os::logger::ELogType::None, "*", line.capturedMs);
++}
++#endif
++
++void os::logger::Log(const std::string_view str, ELogType type, const char* func)
++{
++    #if TARGET_OS_IPHONE
++        WriteDiagnostic(str, type, func, std::chrono::duration_cast<std::chrono::milliseconds>(
++            std::chrono::steady_clock::now().time_since_epoch()).count());
      #else
          if (func)
+         {
 diff --git a/UnleashedRecomp/patches/CGameModeStageTitle_patches.cpp b/UnleashedRecomp/patches/CGameModeStageTitle_patches.cpp
 index 1cf6725..f3ce7c9 100644
 --- a/UnleashedRecomp/patches/CGameModeStageTitle_patches.cpp
@@ -3342,14 +3444,14 @@ index 61ac40d..2c7690a 100644
 +#endif
  }
 diff --git a/UnleashedRecomp/patches/aspect_ratio_patches.cpp b/UnleashedRecomp/patches/aspect_ratio_patches.cpp
-index 02f49ee..bc9aee9 100644
+index 02f49ee..65544b6 100644
 --- a/UnleashedRecomp/patches/aspect_ratio_patches.cpp
 +++ b/UnleashedRecomp/patches/aspect_ratio_patches.cpp
 @@ -5,6 +5,11 @@
  #include <ui/black_bar.h>
  #include <gpu/video.h>
  #include <xxHashMap.h>
-+#include <set>
++#include <map>
 +#include <ui/arcade_country_caption.h>
 +#include "arcade_selector.h"
 +#include "phoenix_route.h"
@@ -3357,15 +3459,42 @@ index 02f49ee..bc9aee9 100644
  
  #include "aspect_ratio_patches.h"
  #include "camera_patches.h"
-@@ -78,16 +83,179 @@
+@@ -77,17 +82,198 @@ namespace Chao::CSD
+ }
  
  static Mutex g_pathMutex;
- static std::map<const void*, XXH64_hash_t> g_paths;
+-static std::map<const void*, XXH64_hash_t> g_paths;
++// Path membership is immutable for a loaded CSD node. Classify it once
++// and erase those flags along with the node when its resource unloads.
++// The actual HUD decisions still use the live game state on every draw.
++struct CsdPath
++{
++    XXH64_hash_t hash;
++#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
++    bool dayGauge : 1 = false;
++    bool gaiaScore : 1 = false;
++    bool gaiaTotal : 1 = false;
++    bool gaiaNewRecords : 1 = false;
++    bool titanRecordArrows : 1 = false;
++    bool loading : 1 = false;
++    bool titanGauge : 1 = false;
++    bool dragoonUnusedRows : 1 = false;
++    bool dragoonHostTitle : 1 = false;
++    bool titanTime : 1 = false;
++    bool titanHidden : 1 = false;
++    bool phoenixHostLogo : 1 = false;
++    bool arcadeHiddenTitle : 1 = false;
++    bool arcadeCountryCaption : 1 = false;
++    bool arcadeCountryFlag : 1 = false;
++    bool arcadeHighScore : 1 = false;
++    bool arcadeStagePanel : 1 = false;
++    bool arcadeGuidePanel : 1 = false;
++#endif
++};
++static std::map<const void*, CsdPath> g_paths;
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
 +#include "arcade_music.h"
 +extern bool TitanLiveActive();
-+static std::set<XXH64_hash_t> g_dayGaugePaths, g_gaiaScorePaths, g_gaiaTotalPaths, g_gaiaNewRecords;
-+static std::set<XXH64_hash_t> g_titanRecordArrows, g_loadingPaths;
 +namespace Story { void beginLoadingWipe(); }
 +extern bool TitanOnResults();
 +extern bool TitanImprovedTime();
@@ -3374,21 +3503,13 @@ index 02f49ee..bc9aee9 100644
 +extern bool TitanSharedGauge();
 +namespace TitanNative { extern std::atomic_bool resumeDuelHUD; }
 +extern void TitanShieldHUD();
-+static std::set<XXH64_hash_t> g_titanGaugePaths;
-+static std::set<XXH64_hash_t> g_dragoonUnusedRows, g_dragoonHostTitle;
-+static std::set<XXH64_hash_t> g_titanTimePaths;
-+static std::set<XXH64_hash_t> g_titanHiddenPaths;
-+static std::set<XXH64_hash_t> g_phoenixHostLogo;
-+static std::set<XXH64_hash_t> g_arcadeHiddenTitlePaths;
-+static std::set<XXH64_hash_t> g_arcadeCountryCaptionPaths, g_arcadeCountryFlagPaths, g_arcadeHighScorePaths;
-+static std::set<XXH64_hash_t> g_arcadeStagePanel, g_arcadeGuidePanel;
 +#endif
  
  static XXH64_hash_t HashStr(const std::string_view& value)
  {
      return XXH3_64bits(value.data(), value.size());
  }
-+
+ 
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
 +static bool IsArcadeRedundantDecoration(const std::string_view& value)
 +{
@@ -3409,75 +3530,74 @@ index 02f49ee..bc9aee9 100644
 +         value.ends_with("/cts_cursor_effect") || value.find("/cts_cursor_effect/") != std::string_view::npos);
 +}
 +#endif
- 
++
  static void EmplacePath(const void* key, const std::string_view& value)
  {
-     std::lock_guard lock(g_pathMutex);
-     g_paths.emplace(key, HashStr(value));
++    CsdPath path{HashStr(value)};
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
-+    if (value.starts_with("ui_loading/")) g_loadingPaths.insert(HashStr(value));
++    if (value.starts_with("ui_loading/")) path.loading = true;
 +    if (value.starts_with("ui_playscreen/so_ringenagy_gauge") || value.starts_with("ui_playscreen/so_speed_gauge") ||
 +        value.starts_with("ui_playscreen/gauge_frame") || value.starts_with("ui_playscreen/ring_count") ||
 +        value.starts_with("ui_playscreen/ring_get") || value.starts_with("ui_playscreen/add/speed_count"))
-+        g_dayGaugePaths.insert(HashStr(value));
++        path.dayGauge = true;
 +    if ((value.starts_with("ui_playscreen") || value.starts_with("ui_missionscreen/")) &&
 +        (value.find("/score_count") != std::string_view::npos || value.find("/score_plus") != std::string_view::npos))
-+        g_gaiaScorePaths.insert(HashStr(value));
++        path.gaiaScore = true;
 +    if (value.starts_with("ui_worldmap/contents/guide/cts_guide_1_hiscore"))
-+        g_arcadeHighScorePaths.insert(HashStr(value));
-+    if (value.starts_with("ui_boss_name/")) g_dragoonHostTitle.insert(HashStr(value));
++        path.arcadeHighScore = true;
++    if (value.starts_with("ui_boss_name/")) path.dragoonHostTitle = true;
 +    if (DragoonRoute::unusedResultRow(value))
-+        g_dragoonUnusedRows.insert(HashStr(value));
++        path.dragoonUnusedRows = true;
 +    if (value.starts_with("ui_result/main/result_num_6") ||
 +        value.starts_with("ui_result_ex/main/number/result_num_1/position_6"))
 +    {
 +        if (value.find("/num_bg") == std::string_view::npos)
-+            g_gaiaTotalPaths.insert(HashStr(value));
++            path.gaiaTotal = true;
 +    }
 +    if (value.starts_with("ui_result/newRecode/") || value.starts_with("ui_result_ex/newRecode/"))
 +    {
-+        g_gaiaNewRecords.insert(HashStr(value));
++        path.gaiaNewRecords = true;
 +        // These are three separate chevrons, not part of the localized
 +        // record text. Their original path sweeps through the time digits.
 +        if (value.ends_with("/newR_brilliance1") || value.ends_with("/newR_brilliance2") ||
 +            value.ends_with("/newR_brilliance3"))
-+            g_titanRecordArrows.insert(HashStr(value));
++            path.titanRecordArrows = true;
 +    }
 +    if (value.starts_with("ui_boss_name/"))
-+        g_phoenixHostLogo.insert(HashStr(value));
++        path.phoenixHostLogo = true;
 +    if(value.starts_with("ui_playscreen_su/su_sonic_gauge"))
-+        g_titanGaugePaths.insert(HashStr(value));
++        path.titanGauge = true;
 +    // The shield clock already advances on the stage's time base. Keep its
 +    // CSD scene, including the native digits, between the two encounters.
 +    if(value.starts_with("ui_playscreen/time_count"))
-+        g_titanTimePaths.insert(HashStr(value));
++        path.titanTime = true;
 +    else if((value.starts_with("ui_playscreen") && !value.starts_with("ui_playscreen_su/su_sonic_gauge")) ||
 +        value.starts_with("ui_enemygauge") || value.starts_with("ui_qte") || value.starts_with("ui_lcursor"))
-+        g_titanHiddenPaths.insert(HashStr(value));
++        path.titanHidden = true;
 +    if (IsArcadeRedundantDecoration(value))
-+        g_arcadeHiddenTitlePaths.insert(HashStr(value));
++        path.arcadeHiddenTitle = true;
 +    // Names come from the retail ui_title.yncp, not a replacement overlay.
 +    if (value.starts_with("ui_worldmap/") && value.find("/cts_name_2/") != std::string_view::npos &&
 +        (value.ends_with("/img_1") || value.ends_with("/img_2")))
-+        g_arcadeCountryCaptionPaths.insert(HashStr(value));
++        path.arcadeCountryCaption = true;
 +    if (value == "ui_worldmap/contents/active_parts/cts_parts_flag/position/img")
-+        g_arcadeCountryFlagPaths.insert(HashStr(value));
++        path.arcadeCountryFlag = true;
 +    else if (value.starts_with("ui_worldmap/contents/active_parts/cts_parts_flag/position/"))
-+        g_arcadeHiddenTitlePaths.insert(HashStr(value));
++        path.arcadeHiddenTitle = true;
 +    if (value.starts_with("ui_worldmap/contents/stage/"))
-+        g_arcadeStagePanel.insert(HashStr(value));
++        path.arcadeStagePanel = true;
 +    if (value.starts_with("ui_worldmap/contents/guide/"))
-+        g_arcadeGuidePanel.insert(HashStr(value));
++        path.arcadeGuidePanel = true;
 +    // Include descendants so child draw modifiers cannot restore a hidden row.
 +    if (value.starts_with("ui_title/") &&
 +        (value.ends_with("/new_game") || value.find("/new_game/") != std::string_view::npos ||
 +         value.ends_with("/install") || value.find("/install/") != std::string_view::npos))
-+        g_arcadeHiddenTitlePaths.insert(HashStr(value));
++        path.arcadeHiddenTitle = true;
 +    // The arcade selector has no interactive planet backdrop.
 +    if (value.starts_with("ui_worldmap/") &&
 +        (value.find("/worldmap_background") != std::string_view::npos ||
 +         value.starts_with("ui_worldmap/contents/info/")))
-+        g_arcadeHiddenTitlePaths.insert(HashStr(value));
++        path.arcadeHiddenTitle = true;
 +    // Keep the native Select prompt; Back is deliberately unavailable here.
 +    if (value.starts_with("ui_worldmap/footer/") &&
 +        (value.ends_with("/btn_X") || value.ends_with("/btn_X_txt") ||
@@ -3486,12 +3606,12 @@ index 02f49ee..bc9aee9 100644
 +         value.ends_with("/btn_B") || value.ends_with("/btn_B_txt") ||
 +         value.find("/btn_B/") != std::string_view::npos ||
 +         value.find("/btn_B_txt/") != std::string_view::npos))
-+        g_arcadeHiddenTitlePaths.insert(HashStr(value));
++        path.arcadeHiddenTitle = true;
 +    // Day stages and missions use separate HUD projects. Each player_count
 +    // scene owns both the lives number and the Sonic head icon.
 +    if (value == "ui_playscreen/player_count" || value.starts_with("ui_playscreen/player_count/") ||
 +        value == "ui_missionscreen/player_count" || value.starts_with("ui_missionscreen/player_count/"))
-+        g_arcadeHiddenTitlePaths.insert(HashStr(value));
++        path.arcadeHiddenTitle = true;
 +    // Remove entire medal groups, including their child counters, from native UI.
 +    if ((value.starts_with("ui_worldmap/") || value.starts_with("ui_playscreen/") ||
 +         value.starts_with("ui_playscreen_ev/") || value.starts_with("ui_pause/")) &&
@@ -3509,10 +3629,12 @@ index 02f49ee..bc9aee9 100644
 +         value.find("/sun_position") != std::string_view::npos ||
 +         value.find("/medal_get_s") != std::string_view::npos ||
 +         value.find("/medal_get_m") != std::string_view::npos))
-+        g_arcadeHiddenTitlePaths.insert(HashStr(value));
++        path.arcadeHiddenTitle = true;
 +#endif
- }
- 
++    std::lock_guard lock(g_pathMutex);
++    g_paths.emplace(key, path);
++}
++
 +// The duel skips the shield title on retry. Restore the existing play-screen
 +// renderable once, without changing visibility for other projects or menus.
 +// The CSD actor owns the same project and renderable as sub_825E5890.
@@ -3528,16 +3650,17 @@ index 02f49ee..bc9aee9 100644
 +    if (!renderable) return;
 +    auto &project = *reinterpret_cast<Chao::CSD::RCPtr<Chao::CSD::CProject>*>(base + actor + 192);
 +    if (!project || !project->m_pResource) return;
-+    std::lock_guard lock(g_pathMutex);
+     std::lock_guard lock(g_pathMutex);
+-    g_paths.emplace(key, HashStr(value));
 +    auto path = g_paths.find(project->m_pResource->pRootNode.get());
-+    if (path != g_paths.end() && path->second == HashStr("ui_playscreen") &&
++    if (path != g_paths.end() && path->second.hash == HashStr("ui_playscreen") &&
 +        TitanNative::resumeDuelHUD.exchange(false))
 +        PPC_STORE_U8(renderable + 4, 1); // visibility tested by sub_82E1A4F8
 +#endif
-+}
-+
+ }
+ 
  static void TraverseCast(Chao::CSD::Scene* scene, uint32_t castNodeIndex, Chao::CSD::CastNode* castNode, uint32_t castIndex, const std::string& parentPath)
-@@ -257,7 +401,11 @@
+@@ -257,7 +443,11 @@ PPC_FUNC_IMPL(__imp__sub_8258B558);
  PPC_FUNC(sub_8258B558)
  {
      auto r3 = ctx.r3;
@@ -3550,7 +3673,7 @@ index 02f49ee..bc9aee9 100644
  
      uint32_t worldMapSimpleInfo = PPC_LOAD_U32(r3.u32 + 0x70);
      if (worldMapSimpleInfo != NULL)
-@@ -355,6 +503,13 @@
+@@ -355,6 +545,13 @@ enum
      CONTROL_TUTORIAL = 1 << 22,
  
      LOADING_ARROW = 1 << 23,
@@ -3564,80 +3687,83 @@ index 02f49ee..bc9aee9 100644
  };
  
  struct CsdModifier
-@@ -801,6 +956,72 @@
+@@ -800,7 +997,74 @@ static std::optional<CsdModifier> FindModifier(uint32_t data)
+         if (findResult == g_paths.end())
              return {};
  
-         path = findResult->second;
+-        path = findResult->second;
++        const auto& node = findResult->second;
++        path = node.hash;
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
 +        if (App::s_isLoading && (Story::requested == Story::Movie::Colossus || Story::requested == Story::Movie::Perfect))
 +        {
-+            if (!g_loadingPaths.contains(path)) return CsdModifier{ SKIP };
++            if (!node.loading) return CsdModifier{ SKIP };
 +            Story::beginLoadingWipe();
 +        }
 +        if (path == HashStr("ui_result/main/result_num_1/num/position_1/time_num") &&
 +            PhoenixRoute::selected && TitanOnResults())
 +            return CsdModifier{ PHOENIX_TIME };
-+        if (PhoenixRoute::selected && g_phoenixHostLogo.contains(path)) return CsdModifier{ SKIP };
-+        if (g_dragoonHostTitle.contains(path) && (DragoonRoute::selected || Story::hideGaiaTitle())) return CsdModifier{ SKIP };
-+        if (ArcadeCountryCaption::timeOnly.load(std::memory_order_relaxed) && g_arcadeHighScorePaths.contains(path))
++        if (PhoenixRoute::selected && node.phoenixHostLogo) return CsdModifier{ SKIP };
++        if (node.dragoonHostTitle && (DragoonRoute::selected || Story::hideGaiaTitle())) return CsdModifier{ SKIP };
++        if (ArcadeCountryCaption::timeOnly.load(std::memory_order_relaxed) && node.arcadeHighScore)
 +            return CsdModifier{ SKIP };
 +        const bool dayBoss = ArcadeMusic::isDayBoss();
 +        const bool bossResults = dayBoss || TitanOnResults();
-+        if (bossResults && g_dragoonUnusedRows.contains(path))
++        if (bossResults && node.dragoonUnusedRows)
 +            return CsdModifier{ SKIP };
-+        if (bossResults && g_gaiaNewRecords.contains(path))
++        if (bossResults && node.gaiaNewRecords)
 +        {
 +            // The guest compares the host stage's record. Each custom boss
 +            // uses its own saved time and must beat it to earn this badge.
 +            if (dayBoss && !ArcadeMusic::dayTimeImproved.load()) return CsdModifier{ SKIP };
 +            if (!dayBoss && !TitanImprovedTime())
 +                return CsdModifier{ SKIP };
-+            if (g_titanRecordArrows.contains(path)) return CsdModifier{ SKIP };
++            if (node.titanRecordArrows) return CsdModifier{ SKIP };
 +            return CsdModifier{ GAIA_RECORD };
 +        }
 +        if (ArcadeMusic::superGaia.load(std::memory_order_relaxed) && ArcadeMusic::soloGaia.load() &&
-+            g_dayGaugePaths.contains(path)) return CsdModifier{ SKIP };
-+        if (((dayBoss || ArcadeMusic::soloGaia.load() || TitanLiveActive()) && g_gaiaScorePaths.contains(path)) ||
-+            (bossResults && g_gaiaTotalPaths.contains(path)))
++            node.dayGauge) return CsdModifier{ SKIP };
++        if (((dayBoss || ArcadeMusic::soloGaia.load() || TitanLiveActive()) && node.gaiaScore) ||
++            (bossResults && node.gaiaTotal))
 +            return CsdModifier{ SKIP };
 +        if ((TitanOnResults() || TitanLiveActive() || ArcadeMusic::superGaia.load(std::memory_order_relaxed)) &&
-+            g_titanGaugePaths.contains(path))
++            node.titanGauge)
 +        {
 +            if (TitanOnResults() || (TitanLiveActive() && (TitanMenuActive() || TitanSharedGauge())))
 +                return CsdModifier{ SKIP };
 +            if (!TitanLiveActive() && ArcadeMusic::soloGaia.load())
 +                TitanShieldHUD();
 +        }
-+        if ((TitanOnResults() || (TitanLiveActive() && (TitanMenuActive() || TitanFinishing()))) && g_titanTimePaths.contains(path))
++        if ((TitanOnResults() || (TitanLiveActive() && (TitanMenuActive() || TitanFinishing()))) && node.titanTime)
 +            return CsdModifier{ SKIP };
-+        if (DragoonRoute::selected && TitanLiveActive() && DragoonRoute::intro && g_titanTimePaths.contains(path))
++        if (DragoonRoute::selected && TitanLiveActive() && DragoonRoute::intro && node.titanTime)
 +            return CsdModifier{ SKIP };
 +        if (PhoenixRoute::selected && TitanLiveActive() && PhoenixRoute::hud != PhoenixRoute::Hud::Visible &&
-+            g_titanTimePaths.contains(path))
++            node.titanTime)
 +        {
 +            if (PhoenixRoute::hud == PhoenixRoute::Hud::Intro)
 +                return CsdModifier{ SKIP };
 +            if (path == HashStr("ui_playscreen/time_count"))
 +                PhoenixRoute::hud = PhoenixRoute::Hud::Visible;
 +        }
-+        if (g_arcadeHiddenTitlePaths.contains(path) || (TitanLiveActive() && g_titanHiddenPaths.contains(path)))
++        if (node.arcadeHiddenTitle || (TitanLiveActive() && node.titanHidden))
 +            return CsdModifier{ SKIP };
 +        if (path == HashStr("ui_title/txt/position/txt_1/continue") ||
 +            path == HashStr("ui_title/txt/position/txt_1/continue/pale_02"))
 +            return CsdModifier{ ARCADE_START };
-+        if (g_arcadeCountryCaptionPaths.contains(path))
++        if (node.arcadeCountryCaption)
 +            return CsdModifier{ ARCADE_COUNTRY_CAPTION };
-+        if (g_arcadeCountryFlagPaths.contains(path))
++        if (node.arcadeCountryFlag)
 +            return CsdModifier{ ARCADE_COUNTRY_FLAG };
-+        if (g_arcadeStagePanel.contains(path))
++        if (node.arcadeStagePanel)
 +            return CsdModifier{ ARCADE_STAGE_PANEL };
-+        if (g_arcadeGuidePanel.contains(path))
++        if (node.arcadeGuidePanel)
 +            return CsdModifier{ ARCADE_GUIDE_PANEL };
 +#endif
      }
  
      auto findResult = g_modifiers.find(path);
-@@ -931,6 +1152,9 @@
+@@ -931,6 +1195,9 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
          modifier = g_sceneModifier.value();
      }
  
@@ -3647,7 +3773,7 @@ index 02f49ee..bc9aee9 100644
      if ((modifier.flags & SKIP) != 0)
      {
          return;
-@@ -962,6 +1186,18 @@
+@@ -962,6 +1229,18 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
      // Tornado Defense UI is squashed at 4:3, presumably to work around an explicit translation issue.
      bool squash = Config::AspectRatio == EAspectRatio::OriginalNarrow && (modifier.flags & TORNADO_DEFENSE) != 0;
  
@@ -3666,7 +3792,7 @@ index 02f49ee..bc9aee9 100644
      uint32_t size = ctx.r5.u32 * stride;
      ctx.r1.u32 -= size;
  
-@@ -972,6 +1208,8 @@
+@@ -972,6 +1251,8 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
          {
              return reinterpret_cast<be<float>*>(stack + index * stride);
          };
@@ -3675,7 +3801,7 @@ index 02f49ee..bc9aee9 100644
  
      // Subtract half a pixel from loading arrows to prevent transparent pixels surrounding them from leaking into the texture filtering.
      if (Video::s_viewportHeight > 720 && (modifier.flags & LOADING_ARROW) != 0 && stride == 0x14)
-@@ -1134,6 +1372,65 @@
+@@ -1134,6 +1415,65 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
          BlackBar::g_loadingBlackBarMax = ImVec2{ position[0], position[1] };
      }
  
@@ -3778,17 +3904,21 @@ index 749d1c6..cac1f1b 100644
  
  // Stub volume setter.
 diff --git a/UnleashedRecomp/patches/misc_patches.cpp b/UnleashedRecomp/patches/misc_patches.cpp
-index ec4e1a8..11b219b 100644
+index ec4e1a8..9acc4ee 100644
 --- a/UnleashedRecomp/patches/misc_patches.cpp
 +++ b/UnleashedRecomp/patches/misc_patches.cpp
-@@ -1,3 +1,6 @@
+@@ -1,16 +1,31 @@
 +#if defined(UNLEASHED_RECOMP_DAY_STAGE_ARCADE)
 +#include <patches/arcade_music.h>
 +#endif
  #include <api/SWA.h>
  #include <ui/game_window.h>
  #include <user/achievement_manager.h>
-@@ -6,11 +9,20 @@
+ #include <user/persistent_storage_manager.h>
+ #include <user/config.h>
++#ifdef UNLEASHED_RECOMP_IOS
++#include "scene_kernels.inl"
++#endif
  
  void AchievementManagerUnlockMidAsmHook(PPCRegister& id)
  {
@@ -3809,7 +3939,7 @@ index ec4e1a8..11b219b 100644
      return !Config::Hints;
  }
  
-@@ -20,7 +32,11 @@ PPC_FUNC(sub_82AC36E0)
+@@ -20,7 +35,11 @@ PPC_FUNC(sub_82AC36E0)
  {
      auto pPerfectDarkGaiaChipHintName = (xpointer<char>*)g_memory.Translate(0x8338EF10);
  
@@ -3822,7 +3952,7 @@ index ec4e1a8..11b219b 100644
  
      __imp__sub_82AC36E0(ctx, base);
  }
-@@ -41,7 +57,11 @@ bool DisableEvilControlTutorialMidAsmHook(PPCRegister& r4, PPCRegister& r5)
+@@ -41,7 +60,11 @@ bool DisableEvilControlTutorialMidAsmHook(PPCRegister& r4, PPCRegister& r5)
  
  bool DisableDLCIconMidAsmHook()
  {
@@ -3834,7 +3964,7 @@ index ec4e1a8..11b219b 100644
  }
  
  void WerehogBattleMusicMidAsmHook(PPCRegister& r11)
-@@ -114,8 +134,13 @@ PPC_FUNC(sub_8305D5B8)
+@@ -114,8 +137,13 @@ PPC_FUNC(sub_8305D5B8)
  PPC_FUNC_IMPL(__imp__sub_82586698);
  PPC_FUNC(sub_82586698)
  {
@@ -4427,7 +4557,7 @@ index 817db38..0b3f965 100644
          <true />
          <key>LSApplicationCategoryType</key>
 diff --git a/UnleashedRecomp/res/version.txt b/UnleashedRecomp/res/version.txt
-index d9130f4..812f298 100644
+index d9130f4..cc81198 100644
 --- a/UnleashedRecomp/res/version.txt
 +++ b/UnleashedRecomp/res/version.txt
 @@ -1,4 +1,4 @@
@@ -4435,7 +4565,7 @@ index d9130f4..812f298 100644
  VERSION_MAJOR=1
  VERSION_MINOR=0
 -VERSION_REVISION=3
-+VERSION_REVISION=24
++VERSION_REVISION=25
 diff --git a/UnleashedRecomp/ui/game_window.cpp b/UnleashedRecomp/ui/game_window.cpp
 index 5f1259a..fc2d1f1 100644
 --- a/UnleashedRecomp/ui/game_window.cpp

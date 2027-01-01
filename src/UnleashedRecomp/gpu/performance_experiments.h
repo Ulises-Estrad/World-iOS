@@ -1,6 +1,8 @@
 #pragma once
 #ifdef UNLEASHED_RECOMP_IOS
 #include "performance_profile.h"
+#include "frame_log.h"
+#include "apotos_events.h"
 #include "titan_metal.h"
 #include <plume_performance.h>
 #include <os/logger.h>
@@ -16,7 +18,7 @@
 
 namespace IOSPerformance
 {
-inline constexpr const char* Build = "metal-pacing-1.0.24";
+inline constexpr const char* Build = "metal-pacing-1.0.25";
 struct Config
 {
     bool retryBackoff = false;
@@ -79,6 +81,8 @@ inline std::atomic_bool finalGaia{false}, thermalPressure{false}, dayStage{false
 // An old decision cannot survive a pause, load, movie or stage transition.
 inline std::atomic<uint64_t> blurBudgetEpoch{UINT64_MAX};
 inline std::string movie = "none";
+inline std::atomic_bool apotosCourse{false};
+inline std::atomic<uint64_t> eventPumps{0}, nativeWaits{0};
 inline std::atomic<bool> loading{true}, paused{false}, suspended{false};
 inline std::atomic<uint64_t> stageEpoch{0};
 inline bool IsLoading() { return loading.load(std::memory_order_acquire); }
@@ -96,24 +100,27 @@ inline std::string SafeToken(std::string text)
     return text;
 }
 
+inline FrameLog<>& Reports()
+{
+    static FrameLog<> writer(WriteFrameLog);
+    return writer;
+}
+
+inline int64_t TimestampMs(std::chrono::steady_clock::time_point now)
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
+}
+
 inline void Record(const std::string& message)
 {
-    std::string line;
-    {
-        std::lock_guard lock(recordMutex);
-        const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now().time_since_epoch()).count();
-        line = fmt::format("IOS-LAB v1 build={} session={} profile={} monotonic_ms={} stage={} paused={} loading={} suspended={} movie={} {}",
-            Build, session, GetConfig().profile, now, stage, IsPaused(), IsLoading(), IsSuspended(), movie, message);
-        if (recordFile && recordBytes + line.size() + 1 <= RecordLimit)
-        {
-            const auto bytes = std::fwrite(line.data(), 1, line.size(), recordFile);
-            std::fputc('\n', recordFile);
-            recordBytes += bytes + 1;
-            std::fflush(recordFile); // Survives app termination; only periodic samples/transitions.
-        }
-    }
-    LOGFN("{}", line);
+    std::lock_guard lock(recordMutex);
+    const auto now = TimestampMs(std::chrono::steady_clock::now());
+    auto line = fmt::format("IOS-LAB v1 build={} session={} profile={} monotonic_ms={} stage={} paused={} loading={} suspended={} movie={} {}",
+        Build, session, GetConfig().profile, now, stage, IsPaused(), IsLoading(), IsSuspended(), movie, message);
+    const auto bytes = line.size() + 1;
+    auto* file = recordFile && recordBytes + bytes <= RecordLimit ? recordFile : nullptr;
+    if (Reports().Submit({now, std::move(line), file}) && file)
+        recordBytes += bytes;
 }
 
 inline void SetPaused(bool value)
@@ -146,6 +153,7 @@ inline void SetMovie(const std::string& name)
     {
         std::lock_guard lock(recordMutex);
         movie = name;
+        apotosCourse.store(ApotosEvents::Course(stage, movie), std::memory_order_release);
         stageEpoch.fetch_add(1, std::memory_order_acq_rel);
     }
     Record("IOS-LAB-PHASE v1 event=movie");
@@ -157,6 +165,7 @@ inline void ObserveStage(const char* name)
         std::lock_guard lock(recordMutex);
         if (next == stage) return;
         stage = next;
+        apotosCourse.store(ApotosEvents::Course(stage, movie), std::memory_order_release);
         dayStage.store(TitanMetal::dayCourse(stage), std::memory_order_relaxed);
         finalGaia.store(stage=="BossFinalDarkGaia", std::memory_order_relaxed);
         stageEpoch.fetch_add(1, std::memory_order_acq_rel);

@@ -124,6 +124,33 @@ class SimultaneousEvents(unittest.TestCase):
             "update_cpu_ms": 14.5, "update_contention_ms": 18, "update_upload_ms": 8,
             "render_upload_ms": 0})
 
+    def test_full_interval_and_independent_writer(self):
+        window = self.window() + (
+            " slowest_offset_ms=100 interval_outside_ms=7 interval_prepare_ms=1"
+            " interval_drain_ms=2 interval_swap_ms=1 interval_retire_ms=0.2"
+            " interval_pace_ms=8.7 interval_report_ms=0.1 writer_peak_ms=246.4 writer_drops=0")
+        group, = summarize([window])["groups"]
+        self.assertAlmostEqual(sum(group["slowest_interval_ms"].values()), 20)
+        self.assertEqual(group["slowest_interval_ms"]["outside"], 7)
+        self.assertEqual(group["writer_peak_ms"], 246.4)
+        self.assertEqual(group["writer_drops_seen"], 0)
+        for invalid in ("", "-1", "4", "nan"):
+            bad, = summarize([window.replace("drain_ms=2", "drain_ms=" + invalid)])["groups"]
+            self.assertNotIn("slowest_interval_ms", bad)
+        old, = summarize([self.window()])["groups"]
+        for key in ("slowest_interval_ms", "writer_peak_ms", "writer_drops_seen"):
+            self.assertNotIn(key, old)
+
+    def test_event_loop_counts_use_the_whole_window(self):
+        a = self.window() + " event_pumps=1800 native_waits=1790"
+        b = (self.window().replace("monotonic_ms=6000", "monotonic_ms=11000")
+             + " event_pumps=1600 native_waits=1570")
+        group, = summarize([a, b])["groups"]
+        self.assertEqual(group["event_pumps_per_s"], 340)
+        self.assertEqual(group["native_waits_per_s"], 336)
+        legacy, = summarize([self.window()])["groups"]
+        self.assertNotIn("event_pumps_per_s", legacy)
+
     def test_missing_timing_stays_missing(self):
         group, = summarize([self.window()])["groups"]
         self.assertNotIn("slowest_adjacent_samples", group)

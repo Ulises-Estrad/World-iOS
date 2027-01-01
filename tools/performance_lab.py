@@ -2,7 +2,7 @@
 
 Only the explicit ``profile`` subcommand writes to the phone. Collect never
 changes phone files; analyze works offline and never imports device libraries.
-Build 1.0.24 defaults to profile "retry-paced" when its profile file is absent.
+Builds since 1.0.24 default to profile "retry-paced" when its profile file is absent.
 Invalid file contents fall back to baseline. This helper never writes a default.
 """
 from __future__ import annotations
@@ -384,6 +384,25 @@ def summarize(lines: list[str]) -> dict[str, Any]:
                     if value is not None and value >= 0:
                         adjacent[field] = value
             result["slowest_adjacent_samples"] = adjacent
+            # Unlike the director samples, the sequential boundaries below
+            # must account for the same entire present-to-present interval.
+            phases = ("outside", "prepare", "drain", "swap", "retire", "pace", "report")
+            parts = {key: number(worst["data"].get(f"interval_{key}_ms")) for key in phases}
+            if (all(value is not None and value >= 0 for value in parts.values()) and
+                    abs(sum(parts.values()) - float(worst["data"]["frame_max_ms"])) < 0.01):
+                result["slowest_interval_ms"] = parts
+        # File and system logging run independently of presentation. The
+        # writer peak describes a window and can belong to an earlier frame.
+        peaks = [number(f["data"].get("writer_peak_ms")) for f in frames]
+        if all(x is not None and x >= 0 for x in peaks):
+            result["writer_peak_ms"] = max(peaks)
+        dropped = [number(f["data"].get("writer_drops")) for f in frames]
+        if all(x is not None and x.is_integer() and x >= 0 for x in dropped):
+            result["writer_drops_seen"] = int(max(dropped))
+        for metric in ("event_pumps", "native_waits"):
+            counts = [number(f["data"].get(metric)) for f in frames]
+            if all(x is not None and x.is_integer() and x >= 0 for x in counts):
+                result[f"{metric}_per_s"] = sum(counts) / total_seconds
         gpu = [number(f["data"].get("gpu_timestamp_ms")) for f in frames]
         valid_gpu = [value for value in gpu if value is not None and value >= 0]
         if valid_gpu:
