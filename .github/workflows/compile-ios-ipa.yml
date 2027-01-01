@@ -145,10 +145,15 @@ jobs:
           test -s "out/Sonic World Adventure.ipa"
           unzip -tq "out/Sonic World Adventure.ipa"
           python3 - <<'PY'
+          import os
+          import sys
           import plistlib
           import zipfile
           import json
           from pathlib import Path
+
+          sys.path.insert(0, os.environ["GITHUB_WORKSPACE"])
+          from Package79 import verify_stage_routes
 
           commands = [entry for path in Path('.').rglob('host-tools/XenosRecomp/compile_commands.json')
                       for entry in json.loads(path.read_text())
@@ -179,26 +184,19 @@ jobs:
               assert info["UIViewControllerBasedStatusBarAppearance"] is False
               assert prefix + "Sonic Unleashed" in archive.namelist()
               executable = archive.read(prefix + "Sonic Unleashed")
+              verify_stage_routes(executable, info["CFBundleShortVersionString"])
               markers = (
                   b"SoloGaia/Finale.bin",
                   b"Phoenix.bin",
-                  b"GoToChinaBoss",
-                  b"GoToMykonosETF", b"GoToSnowETF",
-                  b"GoToNYETF", b"GoToPetraBoss",
                   b"SoloGaia/Night.bin", b"SoloGaia/Duel.bin",
                   b"MasterLoading.dds", b"GuardianLoading.dds",
                   b"SoloGaia/BossEffects.bin",
                   b"source/eff_com_blur_belt05", b"source/eff_boss_egb_drill_locus00",
                   b"source/eff_em_titn_shockwave_ray00", b"source/eff_boss_chn_wind1",
                   b"isFramebufferOnly", b"copyTextureRegion", b"resolveAndKeep",
-                  b"SoloGaia/Dragoon/Scene.bin",
-                  b"SoloGaia/Dragoon/Audio.bin",
-                  b"GoToEggManLandBoss",
-                  b"<Archive>BossEggDragoon</Archive>",
                   b"SoloGaia/Titan.bin",
                   b"ja/triangle_growl",
                   b"M8_11_1 begin",
-                  b"BossSuperTitan", b"BossSuperMother", b"BossSuperGuardian", b"BossSuperMaster", b"BossSuperPhoenix",
                   b"metal-pacing-1.0.23", b"super/jab", b"super/kick", b"super/heavy", b"super/slam",
                   b"checkpoint_batch_discarded", b"checkpoint_part_saved", b"acquire_over16ms=",
                   b"shield_budget_frames=", b"day_budget_frames=", b"slowest_acquire_ms=",

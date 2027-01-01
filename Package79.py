@@ -12,6 +12,32 @@ from RestoreWorld import check_runtime, child, digest
 from tools import inject_userdata_into_ipa as package
 
 
+# Validate identifiers the engine actually uses. The XML for the stage
+# node is assembled at runtime and tested in dragoon_route_test.cpp.
+STAGE_ROUTES = (
+    (b"GoToEggManLandBoss", b"SoloGaia/Dragoon/Scene.bin", b"SoloGaia/Dragoon/Audio.bin"),
+    (b"GoToMykonosETF", b"BossSuperTitan"),
+    (b"GoToSnowETF", b"BossSuperMother"),
+    (b"GoToNYETF", b"BossSuperMaster"),
+    (b"GoToPetraBoss", b"BossSuperGuardian"),
+    (b"GoToChinaBoss", b"BossSuperPhoenix"),
+)
+
+
+def verify_stage_routes(binary, version):
+    parts = tuple(int(n) for n in version.split("."))
+    if len(parts) != 3:
+        raise ValueError("Expected a three-part runtime version")
+    if parts < (1, 0, 23):
+        # Older releases used one inline archive node for the shared stage.
+        if b"<Archive>BossEggDragoon</Archive>" not in binary:
+            raise ValueError("Requires the standalone arena runtime")
+        return
+    missing = [key.decode() for route in STAGE_ROUTES for key in route if key not in binary]
+    if missing:
+        raise ValueError("Missing Super Sonic stage markers " + ", ".join(missing))
+
+
 def package79(windows, manifests, runtime=None, destination=None):
     if bool(runtime) != bool(destination):
         raise ValueError("Specify both --runtime and --output, or neither to check the data")
@@ -33,8 +59,7 @@ def package79(windows, manifests, runtime=None, destination=None):
             prefix = package.app_prefix(archive)
             info = plistlib.loads(archive.read(prefix + "Info.plist"))
             binary = archive.read(prefix + info["CFBundleExecutable"])
-            if b"<Archive>BossEggDragoon</Archive>" not in binary:
-                raise ValueError("Requires the new standalone arena runtime")
+            verify_stage_routes(binary, info["CFBundleShortVersionString"])
         destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination.parent if runtime else windows.parent) as folder:
         data = Path(folder) / "data"
