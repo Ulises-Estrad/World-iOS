@@ -4,6 +4,12 @@
 
 Choose **Start** to go straight to the World Map. Use **L1 / R1** to switch countries and the directional pad or stick to choose a stage. The flag follows the selected country while the globe turns. In **Options**, choose English or Japanese voices and adjust audio and graphics. Interface text stays in English.
 
+## Build 95 for iPhone
+
+[Get the full unsigned iPhone package](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-95) · [Apotos measurements and iPhone test route](docs/Check95.md) · [Recovery](docs/Recovery.md#build-95)
+
+Version 1.0.25 reduces repeated CPU work in scene processing, HUD checks and graphics submission. Periodic reports use a background writer. The default profile uses a native event wait during Apotos day stages. The frame cap, settings and game content match build 94. Test warm Act 5 performance and the Act 1 Hard freeze on a physical phone. Windows remains on 92.
+
 ## Build 94 for iPhone
 
 [Get the unsigned iPhone package](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-94) · [Apotos checks and iPhone test route](docs/Check94.md) · [Recovery](docs/Recovery.md#build-94)
@@ -75,11 +81,11 @@ The six shorter Super Sonic encounters last three rounds. A clear through **2:00
 
 ## Building and updating
 
-[World-iOS](https://github.com/Ulises-Estrad/World-iOS) holds the source and recovery files. See the [recovery guide](docs/Recovery.md#build-94) for iPhone 94 and Windows 92. The owner needs access to the draft releases as well as the Git history to restore the full development environment.
+[World-iOS](https://github.com/Ulises-Estrad/World-iOS) holds the source and recovery files. See the [recovery guide](docs/Recovery.md#build-95) for iPhone 95 and Windows 92. The owner needs access to the draft releases as well as the Git history to restore the full development environment.
 
 Since build 89, daytime stages reserve drifting for L2 and R2. Circle slides on the ground and stomps in the air. In Spagonia Act 5, the red balloon before the last rainbow ring is half a unit higher so the 60 FPS launch can reach it. The change ships in the stage data.
 
-The [iPhone release](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-94) contains the complete unsigned IPA in two numbered parts and a Python helper. Run `python Get-World-94.py` in the download folder to assemble and verify it. The raw Actions artifact contains only the runtime. Keep the same signing account and bundle identifier when updating. Back up the entire save folder, including the boss records stored beside SYS-DATA.
+The [iPhone release](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-95) contains the complete unsigned IPA in two numbered parts and a Python helper. Run `python Get-World-95.py` in the download folder to assemble and verify it. The raw Actions artifact contains only the runtime. Keep the same signing account and bundle identifier when updating. Back up the entire save folder, including the boss records stored beside SYS-DATA.
 
 | Source | Purpose |
 | --- | --- |
