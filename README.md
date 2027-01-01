@@ -4,6 +4,14 @@
 
 Choose **Start** to go straight to the World Map. Use **L1 / R1** to switch countries and the directional pad or stick to choose a stage. The flag follows the selected country while the globe turns. In **Options**, choose English or Japanese voices and adjust audio and graphics. Interface text stays in English.
 
+## Build 92
+
+[Get the unsigned iPhone package](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-92) · [Test results and iPhone checklist](docs/Check92.md) · [Recover Windows](docs/Recovery.md#build-92)
+
+A charged Triangle now takes a fixed 19⅓ HP from the five 100 HP bosses. Extra punches and kicks keep their damage, down to 1 HP. The final Triangle impact finishes the fight. Egg Dragoon takes 64 hits of 23 HP per barrage. Perfect Dark Gaia keeps four hits of 240 HP.
+
+Titan, Big Mother, Dark Guardian, Master and Dark Gaia Phoenix each have their own stage call and stage name. A death retry prepares the new encounter during loading so the old defeat stays off screen.
+
 ## Build 90
 
 [Get the unsigned iPhone package](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-90) · [Test results and iPhone checklist](docs/Check90.md) · [Recover Windows](docs/Recovery.md#build-90)
@@ -61,11 +69,11 @@ The six shorter Super Sonic encounters last three rounds. A clear through **2:00
 
 ## Building and updating
 
-[World-iOS](https://github.com/Ulises-Estrad/World-iOS) holds the source and recovery files. See the [build 90 recovery guide](docs/Recovery.md#build-90) for the current Windows and iOS packages. The owner needs access to the draft releases as well as the Git history to restore the full development environment.
+[World-iOS](https://github.com/Ulises-Estrad/World-iOS) holds the source and recovery files. See the [build 92 recovery guide](docs/Recovery.md#build-92) for the current Windows and iOS packages. The owner needs access to the draft releases as well as the Git history to restore the full development environment.
 
 Since build 89, daytime stages reserve drifting for L2 and R2. Circle slides on the ground and stomps in the air. In Spagonia Act 5, the red balloon before the last rainbow ring is half a unit higher so the 60 FPS launch can reach it. The change ships in the stage data.
 
-The [iPhone release](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-90) contains the complete unsigned IPA in two numbered parts and a Python helper. Run `python Get-World-90.py` in the download folder to assemble and verify it. The raw Actions artifact contains only the runtime. Keep the same signing account and bundle identifier when updating. Back up the entire save folder, including the boss records stored beside SYS-DATA.
+The [iPhone release](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-92) contains the complete unsigned IPA in two numbered parts and a Python helper. Run `python Get-World-92.py` in the download folder to assemble and verify it. The raw Actions artifact contains only the runtime. Keep the same signing account and bundle identifier when updating. Back up the entire save folder, including the boss records stored beside SYS-DATA.
 
 | Source | Purpose |
 | --- | --- |

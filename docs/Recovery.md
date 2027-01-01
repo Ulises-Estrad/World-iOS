@@ -1,6 +1,36 @@
 # Recovery from World-iOS
 
-**Ulises-Estrad/World-iOS** contains the source and the recovery releases. Keep the build 73 archive, build 78 base, compiler inputs and build 90 update in the same repository. The draft assets require owner access. A Git clone alone excludes them. Keep a separate backup of personal saves.
+**Ulises-Estrad/World-iOS** contains the source and the recovery releases. Keep the build 73 archive, build 78 base, compiler inputs and build 92 update in the same repository. The draft assets require owner access. A Git clone alone excludes them. Keep a separate backup of personal saves.
+
+## Build 92
+
+[Full iPhone package](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-92) · [Build checks](Check92.md) · [iOS runtime workflow](https://github.com/Ulises-Estrad/World-iOS/actions/runs/53096803209)
+
+Download `Get-World-92.py` into an empty directory. Run `python Get-World-92.py` on Windows or `python3 Get-World-92.py` on macOS. The helper verifies the numbered parts and the complete unsigned IPA. If the repository requires authentication, download both parts while signed in and place them next to the script first.
+
+| File | SHA-256 |
+| --- | --- |
+| World-Adventure-92.ipa | `f05770d76fafdad9ac6f3a640b2b4bf214bc9bcf9cd91218a9907beb4ababb69` |
+| UnleashedRecomp.exe | `8c019a56f1a75ba5ccbb2818f8cbec1a6cb0dfccf9742a25817798f77a1d7659` |
+| World-92-recovery.zip | `626a582810f762f663f4f7d4ac1dfcb2ec9035b0368e401a69675adce742a3ab` |
+
+### Restore Windows 92
+
+1. Run `python RestoreWorld.py D:/Recovered/Base --platform windows` in a clean checkout. Use a new directory to keep the installed game and saves intact.
+2. Open the **World Adventure 92 recovery** draft in [Releases](https://github.com/Ulises-Estrad/World-iOS/releases) with maintainer access. Download and verify `World-92-recovery.zip`. Extract it to `D:/Recovered/Update92`.
+3. Rename the freshly restored `World Adventure 78 - Windows` folder to `Windows92`. Copy the contents of `Update92/overlay` into this new game folder. This cumulative update includes the executable, sound bank, four shared arena files and the corrected Spagonia Act 5 data. No intervening update is needed.
+4. Before playing, run `python Package79.py D:/Recovered/Base/Windows92 D:/Recovered/Update92/manifests`. The verifier checks all 1,614 Windows files and 1,607 iOS data files against the manifests. The filename refers to the manifest format. Start the game with `Windows92/UnleashedRecomp.exe`.
+5. To recover the source offline, run `git clone -b local/story-restoration World-iOS-92.bundle source` from the extracted update directory. The bundle includes the full history through [the release source](https://github.com/Ulises-Estrad/World-iOS/commit/bc8abdf7ff9cb2f6482c3d1e44b4ac6874041e3c).
+
+### Repackage iOS 92
+
+Use the complete release for the original unsigned IPA. For a newly compiled iOS runtime, use clean Windows 92 data with the build 92 manifests.
+
+~~~sh
+python Package79.py D:/Recovered/Base/Windows92 D:/Recovered/Update92/manifests --runtime D:/Recovered/Runtime.ipa --output D:/Recovered/World92.ipa
+~~~
+
+Keep user saves separate from the recovery files. Back up the entire installed profile before signing an update with the same account and bundle identifier.
 
 ## Build 90
 
@@ -24,7 +54,7 @@ In build 90 the new camera and audio behavior ships in each executable. Both use
 
 ### Repackage iOS
 
-Restore Windows 89 first. For a new [compiled runtime](../.github/workflows/compile-ios-ipa.yml), pass the unsigned runtime to `Package79.py` with the clean Windows data and manifests. For a runtime that matches the shipped app, use the original release or rebuild the pinned commit.
+Restore Windows 90 first. For a new [compiled runtime](../.github/workflows/compile-ios-ipa.yml), pass the unsigned runtime to `Package79.py` with the clean Windows data and manifests. For a runtime that matches the shipped app, use the original release or rebuild the pinned commit.
 
 ~~~sh
 python Package79.py D:/Recovered/Base/Windows90 D:/Recovered/Update90/manifests --runtime D:/Recovered/Runtime.ipa --output D:/Recovered/World90.ipa
@@ -69,7 +99,7 @@ python -m unittest discover -s tests
 
 The snapshot includes compiler inputs, the pinned engine, and the source of its bundled dependencies. The helper reverts the archived overlay, accounts for the older Windows save seeding code, applies this checkout's engine patch and refreshes the source, shader headers and routing scripts. The other three dependency patches already match the archive. The optional Clang switch includes the Windows D3D12 exception wrapper and the SDL header fix for Clang 23. Use [the Windows build instructions](Build.md#windows) for toolchain installation and compilation. A clean source build requires a suitable Windows SDK, compiler, libraries and build tools. The binary restore does not require a build toolchain.
 
-For a build 90 runtime, follow [Repackage iOS](#repackage-ios). For older code compatible with build 78 data, run the [compile workflow](../.github/workflows/compile-ios-ipa.yml) on the intended revision. Unzip its artifact, rename the code-only IPA to `code-only.ipa` and package it with the verified data using
+For a build 92 runtime, follow [Repackage iOS 92](#repackage-ios-92). For a build 90 runtime, follow [Repackage iOS](#repackage-ios). For older code compatible with build 78 data, run the [compile workflow](../.github/workflows/compile-ios-ipa.yml) on the intended revision. Unzip its artifact, rename the code-only IPA to `code-only.ipa` and package it with the verified data using
 
 ~~~sh
 python RestoreWorld.py D:/Recovered/NewPhone --platform ios --runtime code-only.ipa
@@ -81,6 +111,8 @@ The output is **World Adventure custom.ipa**. This option is for compatible code
 
 | Location | Contents |
 | --- | --- |
+| [Build 92](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-92) | Complete iPhone package in two parts, helper and checksums |
+| World Adventure 92 recovery, draft 506148728 | Complete history through the release source, seven Windows files and both platform manifests |
 | [Build 90](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-90) | Both iPhone download parts, assembly helper and checksums |
 | World Adventure 90 recovery, draft 506078777 | Complete source history through the runtime commit, seven-file Windows overlay and both platform manifests |
 | [Source at run 78](https://github.com/Ulises-Estrad/World-iOS/commit/60ce57626002a0d95849d6eb1f64958566b405ad) | Gameplay, routing, frontend, iOS workflow and tests |
