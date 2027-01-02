@@ -4,6 +4,14 @@
 
 Choose **Start** to go straight to the World Map. Use **L1 / R1** to switch countries and the directional pad or stick to choose a stage. The flag follows the selected country while the globe turns. In **Options**, choose English or Japanese voices and adjust audio and graphics. Interface text stays in English.
 
+## Build 97 for iPhone and Windows
+
+[Get the full unsigned iPhone package](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-97) · [Display and save checks](docs/Check97.md) · [Recovery](docs/Recovery.md#build-97)
+
+Version 1.0.27 draws the five animated Super Sonic entrance titles at display resolution. You can lower the 3D resolution to 25% and keep the original lettering and glow. The native HUD and timer keep their existing rendering paths.
+
+**Back up the entire save folder before updating.** The combat damage changes start fresh times and ranks for all seven Super Sonic bosses. The globe recalculates the five affected pieces. Completed acts and daytime boss records still count. The previous game can still use your old boss files.
+
 ## Build 96 for iPhone
 
 [Get the full unsigned iPhone package](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-96) · [Apotos measurements and iPhone test route](docs/Check96.md) · [Recovery](docs/Recovery.md#build-96)
@@ -87,11 +95,11 @@ The six shorter Super Sonic encounters last three rounds. A clear through **2:00
 
 ## Building and updating
 
-[World-iOS](https://github.com/Ulises-Estrad/World-iOS) holds the source and recovery files. See the [recovery guide](docs/Recovery.md#build-96) for iPhone 96 and Windows 92. The owner needs access to the draft releases as well as the Git history to restore the full development environment.
+[World-iOS](https://github.com/Ulises-Estrad/World-iOS) holds the source and recovery files. See the [recovery guide](docs/Recovery.md#build-97) for iPhone and Windows 97. The owner needs access to the draft releases as well as the Git history to restore the full development environment.
 
 Since build 89, daytime stages reserve drifting for L2 and R2. Circle slides on the ground and stomps in the air. In Spagonia Act 5, the red balloon before the last rainbow ring is half a unit higher so the 60 FPS launch can reach it. The change ships in the stage data.
 
-The [iPhone release](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-96) contains the complete unsigned IPA in two numbered parts and a Python helper. Run `python Get-World-96.py` in the download folder to assemble and verify it. The raw Actions artifact contains only the runtime. Keep the same signing account and bundle identifier when updating. Back up the entire save folder, including the boss records stored beside SYS-DATA.
+The [iPhone release](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-97) contains the complete unsigned IPA in two numbered parts and a Python helper. Run `python Get-World-97.py` in the download folder to assemble and verify it. The raw Actions artifact contains only the runtime. Keep the same signing account and bundle identifier when updating. Back up the entire save folder, including the boss records stored beside SYS-DATA.
 
 | Source | Purpose |
 | --- | --- |

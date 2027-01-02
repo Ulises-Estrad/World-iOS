@@ -1,6 +1,24 @@
 # Recovery from World-iOS
 
-**Ulises-Estrad/World-iOS** contains the source and the recovery releases. Keep the build 73 archive, build 78 base, compiler inputs, Windows 92 update and iOS 96 source in the same repository. The draft assets require owner access. A Git clone alone excludes them. Keep a separate backup of personal saves.
+**Ulises-Estrad/World-iOS** contains the source and the recovery releases. Keep the build 73 archive, build 78 base, compiler inputs, Windows 92 base and build 97 update in the same repository. The draft assets require owner access. A Git clone alone excludes them. Keep a separate backup of personal saves.
+
+## Build 97
+
+[Complete iPhone package](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-97) · [Test coverage](Check97.md) · [iOS runtime workflow](https://github.com/Ulises-Estrad/World-iOS/actions/runs/53227167753)
+
+Version 1.0.27 replaces the Windows 92 executable. Its 1,607 iPhone data files match build 96. Preserve the full save folder, including SYS-DATA and the files beside it. The new version uses v2 records for the seven Super Sonic fights. Keep the v1 files for earlier builds and for the three daytime bosses.
+
+| File | SHA-256 |
+| --- | --- |
+| World-Adventure-97.ipa | `affe6cb42b5a9b4fa2ac25186d7e2b3d472cddc3e7a5d690604b60d335d0d2b9` |
+| World-97-recovery.zip | `9da51564a0c23f2bd2253c9dc748572a18ead0dc632fe586554fb81738345728` |
+| UnleashedRecomp.exe | `ac2480050fa84ad9301da90b82c96f36ae6022a45e81a55c27d3f847a9542600` |
+| Runtime only | `a13837bff23c4c0495ab11eb32dd447fa739aa8e06368e32b401dae448e39019` |
+
+1. For an iPhone update, run `python Get-World-97.py` in a new folder. For an offline install or a private repository, download both numbered parts first and put them beside the helper. Sign the complete IPA with your existing account and bundle identifier. Install over the current app.
+2. For recovery, extract **World Adventure 97 recovery** from [Releases](https://github.com/Ulises-Estrad/World-iOS/releases) with owner access. Run `git clone -b local/story-restoration World-iOS-97.bundle source` in the extracted folder. Compare `git -C source rev-parse HEAD` with [the release commit](https://github.com/Ulises-Estrad/World-iOS/commit/64c85bc9508f023fe1104565c6f772342a82f635) (`64c85bc9508f023fe1104565c6f772342a82f635`).
+3. [Restore Windows 92](#restore-windows-92) with the 78 base in a fresh folder. Copy that folder to `Windows97`. Replace only the copy's `UnleashedRecomp.exe` with `overlay/UnleashedRecomp.exe` from the 97 draft. Run `python source/Package79.py Windows97 manifests` before loading a personal save.
+4. To repackage, extract the runtime IPA from the linked workflow, or compile the release commit on a Mac. Run `python source/Package79.py Windows97 manifests --runtime Runtime.ipa --output World-Adventure-97.ipa`, using the actual paths. A fresh compilation can change the runtime digest.
 
 ## Build 96
 
@@ -162,6 +180,8 @@ The output is **World Adventure custom.ipa**. This option is for compatible code
 
 | Location | Contents |
 | --- | --- |
+| [Build 97](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-97) | Both iPhone parts, assembly helper and checksums |
+| World Adventure 97 recovery, draft 507097808 | Git bundle through build 97, Windows executable, package manifests and restoration steps |
 | [Build 92](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-92) | Complete iPhone package in two parts, helper and checksums |
 | World Adventure 92 recovery, draft 506148728 | Complete history through the release source, seven Windows files and both platform manifests |
 | [Build 90](https://github.com/Ulises-Estrad/World-iOS/releases/tag/world-adventure-90) | Both iPhone download parts, assembly helper and checksums |
