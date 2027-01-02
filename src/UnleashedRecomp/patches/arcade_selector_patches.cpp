@@ -514,16 +514,8 @@ void readWorldProgress(uint8_t* base, uint32_t table, uint32_t save) {
     Restoration::Checklist checklist;
     for (auto& stage: ArcadeNative::stages) {
         if (!installed(stage)) continue;
-        bool complete=cleared[&stage-ArcadeNative::stages.data()];
-        const auto slot=SuperRecords::slot(stage.sequence);
-        if (slot!=SuperRecords::Slot::None) {
-            const auto best=SuperRecords::read(profile,slot);
-            complete=SuperRecords::validClear(best.time(slot),best.rank(slot));
-        } else if (stage.sequence=="GoToDarkGaia") {
-            const auto best=SuperRecords::gaiaRecord(profile);
-            complete=SuperRecords::validClear(best.seconds,best.rank);
-        }
-        checklist.include(stage.country,complete);
+        const bool native=cleared[&stage-ArcadeNative::stages.data()];
+        checklist.include(stage.country,SuperRecords::clearedForMap(profile,stage.sequence,native));
     }
     progress.read(checklist.complete());
 }

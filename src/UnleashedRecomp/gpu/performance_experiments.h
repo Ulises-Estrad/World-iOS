@@ -18,7 +18,7 @@
 
 namespace IOSPerformance
 {
-inline constexpr const char* Build = "metal-pacing-1.0.26";
+inline constexpr const char* Build = "metal-pacing-1.0.27";
 struct Config
 {
     bool retryBackoff = false;

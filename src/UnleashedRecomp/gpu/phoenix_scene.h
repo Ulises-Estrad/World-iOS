@@ -1689,7 +1689,6 @@ struct Scene
         player(b);
         effects(b);
         cryFront(b, aspect);
-        title(b.nameFrame(), aspect);
     }
 };
 } // namespace Phoenix

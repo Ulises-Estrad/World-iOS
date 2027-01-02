@@ -974,7 +974,6 @@ static void cityWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float seco
             }
         }
     };
-    if(enter)s.title(b.nameFrame(),g_viewport.width/g_viewport.height,b.trial,true);
     if(step==C::Finish || down){
         // These are depth-tested strips in the native particle pass. They share
         // the solid core and feathered tail from the flight and impact materials.

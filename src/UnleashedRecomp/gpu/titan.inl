@@ -1492,6 +1492,12 @@ static void paintHud()
     }
     hud(*current, *live);
 }
+// An intro can have neither CSD nor ImGui vertices. Keep its final display
+// pass scheduled without drawing a dummy pixel or reading render-thread data.
+bool NeedsArcadeHUD()
+{
+    return PhoenixRoute::selected;
+}
 void Paint()
 {
     if (!ReadingDeathFade()) return paintHud();
@@ -1515,7 +1521,7 @@ void BeforeHUD()
     if (restartLoading()) return;
     if (PhoenixRoute::selected)
     {
-        PhoenixArcade::resolveStroke();
+        PhoenixArcade::resolveHUD();
         return;
     }
     if (Egg::active)
@@ -1557,7 +1563,7 @@ void Render()
     if (restartLoading()) return;
     if (PhoenixRoute::selected)
     {
-        PhoenixArcade::resolveStroke();
+        PhoenixArcade::resolveHUD();
         return;
     }
     if ((!live && !shieldWarmup) || failed || !g_swapChainValid)

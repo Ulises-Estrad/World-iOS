@@ -2,6 +2,8 @@
 #undef NDEBUG
 #endif
 #include "super_records.h"
+#include "arcade_native_catalog.h"
+#include "restoration.h"
 #include "phoenix_scene.h"
 #include <cassert>
 #include <chrono>
@@ -9,11 +11,79 @@
 #include <thread>
 #include <atomic>
 using namespace SuperRecords;
+// Simulate an upgrade with a fully completed native save, valid times from
+// the old damage rules, and all three daytime bosses already cleared.
+static void combatReset(const std::filesystem::path& tmp)
+{
+    const auto save=tmp/"profile";
+    std::ofstream(save)<<"native";
+    const char* names[]={"super-titan","super-mother","super-phoenix","super-dragoon",
+                         "super-master","super-guardian","boss-beetle","boss-devil-ray","boss-lancer"};
+    const auto legacy=[&](Slot s){return tmp/("profile."+std::string(names[unsigned(s)])+".v1");};
+    for (unsigned i=0;i<std::size(names);++i)
+        std::ofstream(legacy(Slot(i)))<<"3600 "<<~3600<<"\n";
+    const auto oldGaia=tmp/"profile.boss-perfect-gaia.v1";
+    const auto bits=std::bit_cast<uint32_t>(200.f);
+    const auto gaiaText="9000 "+std::to_string(bits)+" 1 "+std::to_string(~(9000u^bits^1u));
+    std::ofstream(oldGaia)<<gaiaText;
+
+    Restoration::Progress globe;
+    auto refresh=[&](bool allActs=true) {
+        Restoration::Checklist list;
+        for (auto& stage: ArcadeNative::stages) {
+            const bool native=allActs || stage.sequence!="GoToMykonosActionAct5";
+            list.include(stage.country,clearedForMap(save,stage.sequence,native));
+        }
+        globe.read(list.complete());
+    };
+    refresh();
+    // Spagonia and Adabat remain restored. Mazuri shares a piece with Apotos.
+    assert(globe.home==((1u<<2)|(1u<<5)) && !globe.moving);
+    for (auto s:{Slot::Beetle,Slot::DevilRay,Slot::Lancer})
+        assert(read(save,s).ticks==3600);
+    assert(gaiaRecord(save).rank==6 && gaiaRecord(save).score==0 && gaiaRecord(save).seconds==0);
+    for (auto s:{Slot::Titan,Slot::Mother,Slot::Phoenix,Slot::Dragoon,Slot::Master,Slot::Guardian}) {
+        assert(read(save,s).ticks<0 && read(save,s).rank()==6);
+        bool improved=false;
+        assert(record(save,s,7200,&improved) && improved);
+        refresh();
+        // Both Shamar and Empire City must clear, as must both Eggmanland bosses.
+        constexpr unsigned moved[]={1,8,2,0,0,16};
+        assert(globe.moving==moved[unsigned(s)]);
+    }
+    assert(globe.home==63);
+    bool improved=false;
+    gaiaRecord(save,{8000,245.f,3},&improved);
+    refresh();
+    assert(improved && globe.home==Restoration::all && globe.moving==64);
+    refresh();
+    assert(globe.home==Restoration::all && !globe.moving && gaiaRecord(save).seconds==245.f);
+    refresh(false);
+    assert(globe.home==126 && !globe.moving);
+    for (unsigned i=0;i<std::size(names);++i) {
+        const auto s=Slot(i);
+        if (!dayBoss(s)) {
+            assert(read(save,s).ticks==7200);
+            assert(std::filesystem::remove(recordPath(save,s)));
+        }
+        int ticks,check;
+        assert((std::ifstream(legacy(s))>>ticks>>check) && ticks==3600 && check==~3600);
+        assert(std::filesystem::remove(legacy(s)));
+    }
+    std::string value;
+    assert(std::getline(std::ifstream(oldGaia),value) && value==gaiaText);
+    assert((std::ifstream(save)>>value) && value=="native");
+    assert(std::filesystem::remove(tmp/"profile.boss-perfect-gaia.v2"));
+    assert(std::filesystem::remove(oldGaia));
+    assert(std::filesystem::remove(save));
+}
+
 int main()
 {
     const auto tmp=std::filesystem::temp_directory_path()/("super-qa-"+std::to_string(
         std::chrono::steady_clock::now().time_since_epoch().count()));
     assert(std::filesystem::create_directory(tmp));
+    combatReset(tmp);
     for (unsigned i=0;i<limits.size();++i)
     {
         const int t=limits[i];
@@ -69,7 +139,7 @@ int main()
         assert(gaiaRecord(tmp/"second").rank==6);
         std::string original;
         assert((std::ifstream(save)>>original) && original=="legacy");
-        std::filesystem::remove(tmp/"SYS-DATA.boss-perfect-gaia.v1");
+        std::filesystem::remove(tmp/"SYS-DATA.boss-perfect-gaia.v2");
     }
     for (auto boss:{Slot::Beetle,Slot::DevilRay,Slot::Lancer})
     {

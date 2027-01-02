@@ -526,6 +526,18 @@ static void checkFinalGlide()
 }
 int main(int argc, char **argv)
 {
+    {
+        // Keep the full T crossbar and the original pen advance. A slanted
+        // neighbour must not introduce a detached mark below the left edge.
+        Image source{512,512,std::vector<uint32_t>(512*512,0xffffffffu)};
+        const auto atlas=NightNames::compose(source);
+        auto pixel=[&](int x,int y) {
+            const int shear=10-y/2;
+            return atlas.pixels[(NightNames::row(0)+y)*atlas.w+11+shear+x];
+        };
+        assert(pixel(0,8)==0xffffffffu && pixel(0,30)==0 && pixel(1,30)==0);
+        assert(pixel(10,30)==0xffffffffu && pixel(NightNames::T.width,30)==0xffffffffu);
+    }
     static_assert(PhoenixRoute::trialFor("GoToNYETF") == 4);
     static_assert(PhoenixRoute::trialFor("GoToPetraBoss") == 8);
     for (unsigned stage : {4u, 8u})
@@ -934,6 +946,7 @@ int main(int argc, char **argv)
         // contains a single row for Titan and two rows for Big Mother.
         const auto &letters = data.textures.at("mat_trial_names");
         assert(letters.w == NightNames::Width && letters.h == NightNames::Height);
+        for (bool city : {false,true})
         for (unsigned stage : {1u,2u})
         {
             for (float aspect : {4.f/3, 16.f/9, 2496.f/1152, 32.f/9})
@@ -941,14 +954,14 @@ int main(int argc, char **argv)
                 for (int t=0; t<Fight::NameTime; ++t)
                 {
                     scene.count = 0;
-                    scene.title(t,aspect,stage);
+                    scene.title(t,aspect,stage,city);
                     int words = 0;
                     for (size_t i=0; i<scene.count; ++i)
                     {
                         const auto &draw = scene.commands[i];
                         assert(draw.card && !draw.source);
                         if (draw.mode != Mode::Alpha) continue;
-                        assert(draw.texture == "mat_trial_names");
+                        assert(draw.texture == (city ? "mat_city_names" : "mat_trial_names"));
                         words += int(draw.vertices.size()/4);
                         for (const auto &v : draw.vertices)
                         {

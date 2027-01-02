@@ -40,7 +40,7 @@ The necks, eyes and muzzle flares use the world depth buffer before Super Sonicâ
 
 ## Retries and records
 
-Titan, Big Mother, Dark Gaia Phoenix, Egg Dragoon, Master and Dark Guardian restart at zero. The final impact freezes the time for Results. Each fight has its own best clear beside the active save in a `.super-*.v1` file. A slower clear keeps the faster record. The original stage scores stay separate.
+Titan, Big Mother, Dark Gaia Phoenix, Egg Dragoon, Master and Dark Guardian restart at zero. The final impact freezes the time for Results. Each fight has its own best clear beside the active save in a `.super-*.v2` file. A slower clear keeps the faster record. The original stage scores stay separate.
 
 | Rank | Latest clear |
 | --- | --- |

@@ -222,7 +222,7 @@ struct Runtime
 static bool pendingWorld = false, drawingPlayer = false;
 static bool stageTarget();
 static void prepareAssets();
-static void resolveStroke();
+static void resolveHUD();
 static Runtime *runtime = nullptr; // Same lifetime as the shared Titan stage bank.
 static atomic<bool> active{false}, renderError{false}, ready{false}, holdResults{false};
 // Owned by the video thread. The director acknowledges Cleared on a later

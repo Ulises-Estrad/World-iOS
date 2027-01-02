@@ -7,6 +7,7 @@ using Mode = Phoenix::Mode;
 struct Pipelines
 {
     unique_ptr<RenderPipeline> solid, alpha, additive, boost, echo, caster;
+    unique_ptr<RenderPipeline> titleAlpha, titleGlow;
     void create(bool reverseDepth)
     {
         auto vs = make_phoenix_vs(), ps = make_phoenix_ps();
@@ -47,13 +48,23 @@ struct Pipelines
         alpha = g_device->createGraphicsPipeline(desc);
         desc.renderTargetBlend[0].dstBlend = RenderBlend::ONE;
         additive = g_device->createGraphicsPipeline(desc);
+        // Use the original animated CSD material, but target the resolved
+        // display colour only. The stage can have a different format and MSAA.
+        auto title = desc;
+        title.renderTargetFormat[0] = BACKBUFFER_FORMAT;
+        title.depthEnabled = title.depthWriteEnabled = false;
+        title.depthTargetFormat = RenderFormat::UNKNOWN;
+        title.multisampling = {};
+        titleGlow = g_device->createGraphicsPipeline(title);
+        title.renderTargetBlend[0] = RenderBlendDesc::AlphaBlend();
+        titleAlpha = g_device->createGraphicsPipeline(title);
         auto titanVS = make_titan_vs(), titanPS = make_titan_ps();
         desc.vertexShader = titanVS.get();
         desc.pixelShader = titanPS.get();
         boost = g_device->createGraphicsPipeline(desc);
         desc.renderTargetBlend[0] = RenderBlendDesc::AlphaBlend();
         echo = g_device->createGraphicsPipeline(desc);
-        if (!caster || !solid || !alpha || !additive || !boost || !echo)
+        if (!caster || !solid || !alpha || !additive || !titleAlpha || !titleGlow || !boost || !echo)
             throw runtime_error("Phoenix scene pipeline creation failed");
     }
     RenderPipeline *get(Mode mode)
@@ -317,6 +328,14 @@ struct Resources
     }
     size_t uploadFrame = NUM_FRAMES;
     vector<Geometry> batches, actor;
+    struct TitleLayer
+    {
+        Geometry mesh;
+        UploadAllocation constants;
+        RenderPipeline *pipeline;
+    };
+    vector<TitleLayer> title;
+    bool clipTitle = false;
     map<S, unsigned> textures;
     float texture(const S &name) const
     {
@@ -1382,6 +1401,42 @@ static void resolveStroke()
     current->cover(so, current->playerMask, current->playerShape, &so.authored[(tick - 1) * so.N],
                    scale(r.strokeScale) * r.strokeOrientation * tr(r.strokeCenter));
     drawPlayerMotion(*current, tick, r.strokeCenter, eye, forward, r.strokeScale, cam.fov);
+    g_dirtyStates = DirtyStates(true);
+}
+
+// The first native HUD draw owns the title. Frames without native CSD
+// use the same path immediately before ImGui, never once per UI layer.
+static void resolveHUD()
+{
+    resolveStroke();
+    if (!resources || resources->title.empty() || !composited || renderError ||
+        !g_swapChainValid || !g_backBuffer || !g_backBuffer->texture)
+        return;
+    auto &bank = *resources;
+    auto &cmd = g_commandLists[g_frame];
+    AddBarrier(g_backBuffer, RenderTextureLayout::COLOR_WRITE);
+    FlushBarriers();
+    SetFramebuffer(g_backBuffer, nullptr, true);
+    cmd->setGraphicsPipelineLayout(g_pipelineLayout.get());
+    for (unsigned i = 0; i < 3; ++i)
+        cmd->setGraphicsDescriptorSet(g_textureDescriptorSet.get(), i);
+    cmd->setGraphicsDescriptorSet(g_samplerDescriptorSet.get(), 3);
+    const int w = int(g_backBuffer->width), h = int(g_backBuffer->height);
+    // Confine departing highlights to the original 16:9 canvas on phones.
+    const int dx = bank.clipTitle ? std::max(0, int(std::ceil((w-h*16.f/9)*.5f))) : 0;
+    const int dy = bank.clipTitle ? std::max(0, int(std::ceil((h-w*9.f/16)*.5f))) : 0;
+    cmd->setViewports(RenderViewport(0, 0, w, h));
+    cmd->setScissors(RenderRect(dx, dy, w-dx, h-dy));
+    RenderInputSlot slot(0, sizeof(Vertex));
+    for (auto &layer : bank.title)
+    {
+        cmd->setPipeline(layer.pipeline);
+        SetRootDescriptor(layer.constants, 0);
+        cmd->setVertexBuffers(0, &layer.mesh.vb, 1, &slot);
+        cmd->setIndexBuffer(&layer.mesh.ib);
+        cmd->drawIndexedInstanced(layer.mesh.ib.size / 2, 1, 0, 0, 0);
+    }
+    bank.title.clear();
     g_dirtyStates = DirtyStates(true);
 }
 
@@ -2671,8 +2726,6 @@ static void nightWorld(Phoenix::Scene &s, Phoenix::Fight &b, Rig &rig, float sec
         if (b.waterLanding && b.frame>=Fight::Land)
             splash(s,flat(b.sonic)+Y*Fight::Sea,b.frame-Fight::Land,1.f);
         s.effects(b);
-        if (b.phase == P::Arrival)
-            s.title(b.nameFrame(), g_viewport.width / g_viewport.height, b.trial);
     }
 }
 
@@ -2910,7 +2963,14 @@ static void drawWorld()
     };
     // Upload the animated geometry once. Both light views and the actual
     // scene see the same wing strokes, tower fragments and landing pose.
-    bank.batches.resize(scene.count);
+    // Append the name once, using the display aspect even if rounding made
+    // the reduced scene a pixel wider or shorter. Never send these layers
+    // through the shadow, bloom or scaled 3D colour passes.
+    const size_t worldCount = scene.count;
+    if (fight.nameFrame() >= 0 && g_backBuffer && g_backBuffer->width && g_backBuffer->height)
+        scene.title(fight.nameFrame(), float(g_backBuffer->width) / g_backBuffer->height,
+                    fight.trial, fight.cityTrial);
+    bank.batches.resize(worldCount);
     for (size_t i = 0; i < scene.count; ++i)
     {
         auto &b = scene.commands[i];
@@ -2932,8 +2992,26 @@ static void drawWorld()
                 *dst++ = {{p.x, p.y, p.z}, {n.x, n.y, n.z}, {src.u, src.v}, {}, {c.r, c.g, c.b, c.a}};
         }
         auto ix = upload.allocate<false>(b.indices.data(), indexBytes, 2);
-        bank.batches[i] = {RenderVertexBufferView(a.buffer->at(a.offset), vertexBytes),
-                           RenderIndexBufferView(ix.buffer->at(ix.offset), indexBytes, RenderFormat::R16_UINT)};
+        Geometry mesh{RenderVertexBufferView(a.buffer->at(a.offset), vertexBytes),
+                      RenderIndexBufferView(ix.buffer->at(ix.offset), indexBytes, RenderFormat::R16_UINT)};
+        if (i < worldCount)
+            bank.batches[i] = mesh;
+        else
+        {
+            assert(b.card);
+            StageFrame card{};
+            card.obj = card.vp = XMMatrixIdentity();
+            // Both compiled shaders multiply material 7 by .60 for the old
+            // HDR pass. Restore the atlas RGB on the display, leaving the
+            // original keyframed opacity and additive layer coverage intact.
+            constexpr float displayGain = 1.f / .60f;
+            card.tint = XMVectorSet(b.tint.r * displayGain, b.tint.g * displayGain,
+                                    b.tint.b * displayGain, b.tint.a);
+            card.param = XMVectorSet(7.f, 0.f, 0.f, bank.texture(b.texture));
+            bank.title.push_back({mesh, upload.allocate<false>(&card, sizeof(card), 256),
+                                  b.mode == Mode::Glow ? passes.titleGlow.get() : passes.titleAlpha.get()});
+            bank.clipTitle = fight.trial != 0;
+        }
     }
     // Use the Perfect Dark Gaia silhouette mesh with the very same matrices
     // as the guest player. Do not modify the previous-pose trail buffers.
@@ -3000,7 +3078,7 @@ static void drawWorld()
                 continue;
             cast(part->slot == 2 ? &part->texture : nullptr, strip.vertices, strip.indices);
         }
-        for (size_t i = 0; i < scene.count; ++i)
+        for (size_t i = 0; i < worldCount; ++i)
         {
             const auto &b = scene.commands[i];
             // The Phoenix emits the local light. Its body would otherwise
@@ -3041,32 +3119,18 @@ static void drawWorld()
                 drawMoves(*current, motion, fight, orientation, eye, vectorOf(cam.forward), r.camera);
             current->stageEffect = current->stageAlpha = nullptr;
         }
-        bool clipTitle = false;
-        for (size_t i = 0; i < scene.count; i++)
+        for (size_t i = 0; i < worldCount; i++)
         {
             auto &b = scene.commands[i];
             if ((b.mode == Mode::Alpha || b.mode == Mode::Glow) != bool(phase) || b.indices.empty())
                 continue;
-            if (fight.trial && b.card && !clipTitle)
-            {
-                // As on Dragoon, keep the departing highlights inside
-                // the authored canvas on phone and ultrawide displays.
-                const int w = int(g_viewport.width), h = int(g_viewport.height);
-                const int dx = std::max(0, int(std::ceil((w-h*16.f/9)*.5f)));
-                const int dy = std::max(0, int(std::ceil((h-w*9.f/16)*.5f)));
-                cmd->setScissors(RenderRect(dx,dy,w-dx,h-dy));
-                clipTitle = true;
-            }
             const auto &mesh = bank.batches[i];
             draw(b.refract  ? 20
                  : b.terrain  ? 2
-                 : b.card   ? 7
                  : b.source ? 3
                             : 0,
                  b.source, b.texture, b.mode, b.tint, mesh.vb, mesh.ib);
         }
-        if (clipTitle)
-            cmd->setScissors(RenderRect(0,0,int(g_viewport.width),int(g_viewport.height)));
         if (!phase && actor)
         {
             drawPlayer(fight);
@@ -3078,6 +3142,9 @@ static void drawWorld()
 
 void BeginArcadeStage()
 {
+    // Frame upload addresses expire even if a movie or load skipped the HUD.
+    if (PhoenixArcade::resources)
+        PhoenixArcade::resources->title.clear();
     // No new visible skin this frame means there is no owner for a glow.
     resultsAura.beginFrame();
 #if defined(_WIN32)

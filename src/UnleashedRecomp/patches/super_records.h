@@ -106,10 +106,12 @@ struct Best
     }
     unsigned score() const { return ticks<0 ? 0 : points(ticks); }
 };
+// Combat damage changed. Keep the old Super times for rollback and start
+// each fight (including Gaia below) on v2. Daytime boss records carry over.
 inline auto recordPath(std::filesystem::path save,Slot which)
 {
-    constexpr const char *suffix[]={".super-titan.v1",".super-mother.v1",".super-phoenix.v1",".super-dragoon.v1",
-        ".super-master.v1",".super-guardian.v1",
+    constexpr const char *suffix[]={".super-titan.v2",".super-mother.v2",".super-phoenix.v2",".super-dragoon.v2",
+        ".super-master.v2",".super-guardian.v2",
         ".boss-beetle.v1",".boss-devil-ray.v1",".boss-lancer.v1"};
     static_assert(std::size(suffix) == unsigned(Slot::None));
     return save+=suffix[unsigned(which)];
@@ -227,7 +229,7 @@ inline Clear gaiaRecord(std::filesystem::path save, Clear run={}, bool* improved
 {
     if (improved) *improved=false;
     if (save.empty()) return {};
-    save += ".boss-perfect-gaia.v1";
+    save += ".boss-perfect-gaia.v2";
     detail::RecordGuard guard(save);
     if (!guard.acquired) return {};
     Clear best;
@@ -260,6 +262,21 @@ inline Clear gaiaRecord(std::filesystem::path save, Clear run={}, bool* improved
     }
     if (improved) *improved=true;
     return run;
+}
+// Boss rows have their own records. An old native clear must not restore a
+// piece while the currently displayed boss record is empty.
+inline bool clearedForMap(const std::filesystem::path& profile,std::string_view sequence,bool nativeClear)
+{
+    const auto which=slot(sequence);
+    if (which!=Slot::None) {
+        const auto best=read(profile,which);
+        return validClear(best.time(which),best.rank(which));
+    }
+    if (sequence=="GoToDarkGaia") {
+        const auto best=gaiaRecord(profile);
+        return validClear(best.seconds,best.rank);
+    }
+    return nativeClear;
 }
 // Freeze the entry value once per shield clear, including the whole glide.
 // A second death before landing a hit must restore that same checkpoint.

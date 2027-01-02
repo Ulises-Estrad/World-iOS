@@ -771,7 +771,7 @@ index 0205276..1a8a473 100644
  }
  
 +#include <patches/story.h>
-+namespace TitanNative{ void Paint(); void Render(); void BeforeHUD(); bool DragoonHandoff(); bool DragoonPacing(); bool ReadingDeathFade(); void ObserveDeathFade(float alpha); }
++namespace TitanNative{ void Paint(); void Render(); bool NeedsArcadeHUD(); void BeforeHUD(); bool DragoonHandoff(); bool DragoonPacing(); bool ReadingDeathFade(); void ObserveDeathFade(float alpha); }
  static void DrawImGui()
  {
      ImGui_ImplSDL2_NewFrame();
@@ -816,7 +816,7 @@ index 0205276..1a8a473 100644
  
      auto drawData = ImGui::GetDrawData();
 -    if (drawData->CmdListsCount != 0)
-+    if (movieFrame || drawData->CmdListsCount != 0)
++    if (movieFrame || drawData->CmdListsCount != 0 || TitanNative::NeedsArcadeHUD())
      {
          RenderCommand cmd;
          cmd.type = RenderCommandType::DrawImGui;
@@ -836,8 +836,8 @@ index 0205276..1a8a473 100644
 +    if (cmd.movieFrame)
 +    {
 +        commandList->clearColor(0, RenderColor(0.f, 0.f, 0.f, 1.f));
-+        if (!ImGui::GetDrawData()->CmdListsCount) return;
 +    }
++    if (!ImGui::GetDrawData()->CmdListsCount) return;
      auto pipeline = g_imPipeline.get();
  
      commandList->setGraphicsPipelineLayout(g_imPipelineLayout.get());
@@ -4594,7 +4594,7 @@ index d9130f4..fe341cb 100644
  VERSION_MAJOR=1
  VERSION_MINOR=0
 -VERSION_REVISION=3
-+VERSION_REVISION=26
++VERSION_REVISION=27
 diff --git a/UnleashedRecomp/ui/game_window.cpp b/UnleashedRecomp/ui/game_window.cpp
 index 5f1259a..fc2d1f1 100644
 --- a/UnleashedRecomp/ui/game_window.cpp

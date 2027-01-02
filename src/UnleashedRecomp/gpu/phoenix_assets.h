@@ -75,7 +75,10 @@ struct NightNames
                 for (int y=0; y<Rows; ++y)
                 {
                     int shear = 10-y/2;
-                    for (int x=0; x<g.width; ++x)
+                    // Below the T crossbar, the first two columns catch
+                    // the edge of the preceding glyph on the source sheet.
+                    const int left = (g.x == T.x && g.y == T.y && y >= 13) ? 2 : 0;
+                    for (int x=left; x<g.width; ++x)
                     {
                         int sx = g.x + shear + x;
                         if (sx < 0) continue;
